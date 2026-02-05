@@ -30,21 +30,6 @@ if os.environ.get("DEBUG_ANKI"):
 # Add-on logic
 # ---------------------------------------------------------------------------
 from aqt import mw, gui_hooks  # noqa: E402
-from aqt.qt import QAction  # noqa: E402
-from aqt.utils import showInfo  # noqa: E402
-
-
-def hello_world():
-    showInfo("Hello World from Anki!")
-
-
-def _add_menu():
-    action = QAction("Hello World", mw)
-    action.triggered.connect(hello_world)
-    mw.form.menuTools.addAction(action)
-
-
-gui_hooks.profile_did_open.append(_add_menu)
 
 # ---------------------------------------------------------------------------
 # Problematic-cards summary — fires once when the review session ends
@@ -92,7 +77,8 @@ def _on_overview_did_refresh(overview) -> None:
     if overview.mw.col.sched._is_finished():
         if not _shown_this_session:
             _shown_this_session = True
-            html = build_html(overview.mw.col)
+            config = mw.addonManager.getConfig(__name__)
+            html = build_html(overview.mw.col, config)
             if html:
                 _inject_into_congrats(overview, html)
     else:
@@ -100,5 +86,20 @@ def _on_overview_did_refresh(overview) -> None:
 
 
 gui_hooks.overview_did_refresh.append(_on_overview_did_refresh)
+
+# ---------------------------------------------------------------------------
+# Settings — "Config" button in the add-on manager opens our custom dialog
+# ---------------------------------------------------------------------------
+
+
+def _open_settings():
+    from .settings import SettingsDialog  # lazy: settings.py imports Qt widgets
+
+    dlg = SettingsDialog(mw)
+    dlg.exec()
+    return False  # suppress Anki's default JSON config editor
+
+
+mw.addonManager.setConfigAction(__name__, _open_settings)
 
 print("anki_short_story: add-on loaded")

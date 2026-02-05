@@ -1,7 +1,7 @@
 """
 Problematic cards summary — shown on the congrats screen after reviews end.
 
-The single entry point is build_html(col).  Everything else is an
+The single entry point is build_html(col, config).  Everything else is an
 implementation detail.
 
 To change what "problematic" means, edit get_problematic_cards() only.
@@ -44,12 +44,17 @@ def _strip_html(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def build_html(col: Collection) -> str | None:
+def build_html(col: Collection, config: dict | None) -> str | None:
     """Build the HTML snippet for problematic cards, or None if there are none.
 
-    The caller is responsible for displaying it (e.g. injecting into the
-    congrats page).
+    config is the raw dict returned by addonManager.getConfig().  Cards whose
+    Note Type has no complete mapping in config["mappings"] are skipped.
+
+    The caller is responsible for displaying the result (e.g. injecting into
+    the congrats page).
     """
+    mappings: dict[str, dict[str, str]] = (config or {}).get("mappings", {})
+
     results = get_problematic_cards(col)
     if not results:
         return None
@@ -58,12 +63,40 @@ def build_html(col: Collection) -> str | None:
     for cid, again_count in results:
         try:
             card = col.get_card(cid)
-            first_field = _strip_html(card.note().fields[0])
+            note = card.note()
+            mid_str = str(note.mid)
         except Exception:
             continue  # card may have been deleted
-        if not first_field:
-            first_field = "(empty)"
-        lines.append(f"<li><b>Again &times;{again_count}</b> &mdash; {first_field}</li>")
+
+        # skip cards whose Note Type has no (complete) mapping
+        mapping = mappings.get(mid_str)
+        if not mapping:
+            continue
+        tw_field = mapping.get("target_word")
+        df_field = mapping.get("definition")
+        ts_field = mapping.get("target_sentence")
+        if not all([tw_field, df_field, ts_field]):
+            continue  # incomplete mapping — treat as unconfigured
+
+        # resolve field names → indices via the current model definition
+        note_type = col.models.get(note.mid)
+        if note_type is None:
+            continue
+        name_to_idx = {fld["name"]: fld["ord"] for fld in note_type["flds"]}
+
+        try:
+            word     = _strip_html(note.fields[name_to_idx[tw_field]])  or "(empty)"
+            defn     = _strip_html(note.fields[name_to_idx[df_field]])  or "(empty)"
+            sentence = _strip_html(note.fields[name_to_idx[ts_field]])  or "(empty)"
+        except (KeyError, IndexError):
+            continue  # field name no longer exists in the note type
+
+        lines.append(
+            f"<li><b>Again &times;{again_count}</b> &mdash; "
+            f"<b>Word:</b> {word} &middot; "
+            f"<b>Def:</b> {defn} &middot; "
+            f"<b>Sentence:</b> {sentence}</li>"
+        )
 
     if not lines:
         return None

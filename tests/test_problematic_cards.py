@@ -30,16 +30,21 @@ def _col(
     *,
     day_cutoff: int = 1_000_000,
     db_rows: list | None = None,
-    cards: dict[int, str] | None = None,
+    cards: dict[int, tuple[int, list[str]]] | None = None,
+    models: dict[int, list[str]] | None = None,
 ):
     """Build a mock collection.
 
-    cards   – {card_id: first_field_value}.  Any card_id *not* in this dict
-              will raise on get_card() (simulates a deleted card).
+    cards   – {card_id: (model_id, [field_values])}.  Any card_id *not* in
+              this dict will raise on get_card() (simulates a deleted card).
+    models  – {model_id: [field_name, ...]}.  Used by col.models.get(); any
+              model_id not present returns None (simulates a deleted note type).
     db_rows – what db.all() returns.  Defaults to one row per card, count = 1.
     """
     if cards is None:
         cards = {}
+    if models is None:
+        models = {}
     if db_rows is None:
         db_rows = [(cid, 1) for cid in cards]
 
@@ -50,12 +55,29 @@ def _col(
     def _get_card(cid):
         if cid not in cards:
             raise Exception(f"card {cid} not found")
+        mid, fields = cards[cid]
         card = MagicMock()
-        card.note.return_value.fields = [cards[cid]]
+        card.note.return_value.mid = mid
+        card.note.return_value.fields = fields
         return card
 
+    def _get_model(mid):
+        if mid not in models:
+            return None
+        return {"flds": [{"name": name, "ord": i} for i, name in enumerate(models[mid])]}
+
     col.get_card = _get_card
+    col.models.get = _get_model
     return col
+
+
+# ---------------------------------------------------------------------------
+# Reusable config / model fixtures for build_html tests
+# ---------------------------------------------------------------------------
+_MODEL_ID = 100
+_MODEL_FIELDS = ["Front", "Def", "Sent"]
+_FULL_MAPPING = {"target_word": "Front", "definition": "Def", "target_sentence": "Sent"}
+_FULL_CONFIG = {"mappings": {str(_MODEL_ID): _FULL_MAPPING}}
 
 
 # ---------------------------------------------------------------------------
@@ -145,42 +167,173 @@ class TestGetProblematicCards:
 
 
 class TestBuildHtml:
-    def test_none_when_no_problematic_cards(self):
-        assert build_html(_col(db_rows=[])) is None
+    """Core rendering logic — every test uses a fully-configured note type."""
 
-    def test_contains_first_fields(self):
-        html = build_html(_col(cards={1: "apple", 2: "banana"}))
+    def test_none_when_no_problematic_cards(self):
+        assert build_html(_col(db_rows=[]), _FULL_CONFIG) is None
+
+    def test_contains_word_fields(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["apple", "d1", "s1"]),
+                   2: (_MODEL_ID, ["banana", "d2", "s2"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert "apple" in html
         assert "banana" in html
 
     def test_contains_again_count(self):
-        html = build_html(_col(cards={1: "x"}, db_rows=[(1, 7)]))
+        col = _col(
+            cards={1: (_MODEL_ID, ["x", "d", "s"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, 7)],
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert "7" in html
 
     def test_strips_html_from_card_fields(self):
-        html = build_html(_col(cards={1: "<b>bold word</b>"}))
+        col = _col(
+            cards={1: (_MODEL_ID, ["<b>bold word</b>", "d", "s"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert "<b>bold word</b>" not in html
         assert "bold word" in html
 
     def test_deleted_card_is_skipped(self):
         # card 999 is not in cards dict → get_card raises → skipped
-        html = build_html(_col(cards={1: "kept"}, db_rows=[(1, 1), (999, 3)]))
+        col = _col(
+            cards={1: (_MODEL_ID, ["kept", "d", "s"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, 1), (999, 3)],
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert "kept" in html
 
     def test_all_cards_deleted_returns_none(self):
-        assert build_html(_col(cards={}, db_rows=[(999, 1)])) is None
+        assert build_html(_col(cards={}, db_rows=[(999, 1)]), _FULL_CONFIG) is None
 
     def test_empty_field_shows_placeholder(self):
-        html = build_html(_col(cards={1: ""}))
+        col = _col(
+            cards={1: (_MODEL_ID, ["", "d", "s"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert "(empty)" in html
 
     def test_again_marker_present(self):
-        html = build_html(_col(cards={1: "word"}, db_rows=[(1, 3)]))
+        col = _col(
+            cards={1: (_MODEL_ID, ["word", "d", "s"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, 3)],
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert "&times;" in html  # the × character entity
         assert "3" in html
 
     def test_output_survives_json_dumps(self):
         """HTML will be embedded in JS via json.dumps — must not crash."""
-        html = build_html(_col(cards={1: "quotes \" and ' and \\ and <b>tags</b>"}))
+        col = _col(
+            cards={1: (_MODEL_ID, ['quotes " and \' and \\ and <b>tags</b>', "d", "s"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        html = build_html(col, _FULL_CONFIG)
         assert html is not None
         json.dumps(html)  # raises on invalid surrogates etc.
+
+
+# ---------------------------------------------------------------------------
+# build_html  –  config / field-mapping logic
+# ---------------------------------------------------------------------------
+
+
+class TestBuildHtmlWithConfig:
+    """Exercises the config-reading, field-resolution, and skip logic."""
+
+    def _one_card(self, mid=_MODEL_ID, fields=None):
+        """Helper: col with a single card (cid=1) and matching model."""
+        if fields is None:
+            fields = ["word", "def", "sent"]
+        return _col(
+            cards={1: (mid, fields)},
+            models={mid: _MODEL_FIELDS},
+        )
+
+    # --- config absent or empty -----------------------------------------------
+
+    def test_none_config_skips_all(self):
+        """config=None → no mappings → every card skipped → None."""
+        assert build_html(self._one_card(), None) is None
+
+    def test_empty_mappings_skips_all(self):
+        assert build_html(self._one_card(), {"mappings": {}}) is None
+
+    # --- unconfigured / configured note types ---------------------------------
+
+    def test_unconfigured_mid_skipped(self):
+        """Card's mid (100) not in mappings → skipped."""
+        config = {"mappings": {"999": _FULL_MAPPING}}
+        assert build_html(self._one_card(), config) is None
+
+    def test_configured_mid_rendered(self):
+        """Card's mid is in mappings → all three fields appear."""
+        html = build_html(self._one_card(), _FULL_CONFIG)
+        assert html is not None
+        assert "word" in html
+        assert "def" in html
+        assert "sent" in html
+
+    # --- incomplete / stale mappings ------------------------------------------
+
+    def test_partial_mapping_skipped(self):
+        """Mapping missing target_sentence → treated as unconfigured."""
+        config = {"mappings": {str(_MODEL_ID): {"target_word": "Front", "definition": "Def"}}}
+        assert build_html(self._one_card(), config) is None
+
+    def test_field_name_missing_from_model(self):
+        """Mapping references a field name that no longer exists → KeyError → skip."""
+        config = {"mappings": {str(_MODEL_ID): {
+            "target_word": "Nonexistent", "definition": "Def", "target_sentence": "Sent",
+        }}}
+        assert build_html(self._one_card(), config) is None
+
+    # --- mixed note types -----------------------------------------------------
+
+    def test_mixed_configured_unconfigured(self):
+        """Two cards: mid 100 configured, mid 200 not. Only 100 appears."""
+        col = _col(
+            cards={
+                1: (_MODEL_ID, ["visible", "d1", "s1"]),
+                2: (200, ["hidden", "d2", "s2"]),
+            },
+            models={_MODEL_ID: _MODEL_FIELDS, 200: ["A", "B", "C"]},
+        )
+        html = build_html(col, _FULL_CONFIG)
+        assert html is not None
+        assert "visible" in html
+        assert "hidden" not in html
+
+    # --- HTML structure -------------------------------------------------------
+
+    def test_all_three_role_labels_present(self):
+        html = build_html(self._one_card(), _FULL_CONFIG)
+        assert "Word:" in html
+        assert "Def:" in html
+        assert "Sentence:" in html
+
+    def test_empty_definition_placeholder(self):
+        """Empty definition field → "(empty)" next to Def: label."""
+        col = self._one_card(fields=["word", "", "sent"])
+        html = build_html(col, _FULL_CONFIG)
+        assert "(empty)" in html
+
+    # --- model lookup failure -------------------------------------------------
+
+    def test_model_returns_none_skipped(self):
+        """col.models.get returns None (model deleted) → card skipped."""
+        col = _col(
+            cards={1: (999, ["w", "d", "s"])},
+            models={},  # no model 999
+        )
+        config = {"mappings": {"999": _FULL_MAPPING}}
+        assert build_html(col, config) is None
