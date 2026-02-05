@@ -16,27 +16,49 @@ if TYPE_CHECKING:
     from anki.collection import Collection
 
 
-def get_problematic_cards(col: Collection) -> list[tuple[int, int]]:
-    """Return today's most-problematic cards as [(card_id, again_count), ...].
+def get_problematic_cards(
+    col: Collection,
+    limit: int = 10,
+    days_back: int = 0,
+    deck_id: int | None = None
+) -> list[tuple[int, int]]:
+    """Return most-problematic cards as [(card_id, again_count), ...].
 
-    Currently defined as: cards answered Again (ease=1) today, ranked by
+    Args:
+        col: Anki collection
+        limit: Maximum number of cards to return (default: 10)
+        days_back: How many days before today to include (0 = today only, 1 = today + yesterday, etc.)
+        deck_id: Filter to specific deck (None = all decks)
+
+    Currently defined as: cards answered Again (ease=1), ranked by
     how many times Again was pressed.  Edit this function to refine the
     definition (e.g. weight by interval, include Hard, factor in time spent).
     """
-    today_start_ms = (col.sched.day_cutoff - 86400) * 1000
-    return col.db.all(
-        """
-        SELECT cid, count(*) as again_count
-        FROM revlog
-        WHERE id > ?
-          AND ease = 1
-          AND type != 4
-        GROUP BY cid
+    # Calculate time boundary
+    cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
+    today_start_ms = cutoff_seconds * 1000
+
+    # Build SQL with optional deck filter
+    sql = """
+        SELECT r.cid, count(*) as again_count
+        FROM revlog r
+        WHERE r.id > ?
+          AND r.ease = 1
+          AND r.type != 4
+    """
+    params: list = [today_start_ms]
+
+    if deck_id is not None:
+        sql += " AND r.cid IN (SELECT id FROM cards WHERE did = ?)"
+        params.append(deck_id)
+
+    sql += f"""
+        GROUP BY r.cid
         ORDER BY again_count DESC
-        LIMIT 10
-        """,
-        today_start_ms,
-    )
+        LIMIT {limit}
+    """
+
+    return col.db.all(sql, *params)
 
 
 def _strip_html(text: str) -> str:
@@ -44,22 +66,33 @@ def _strip_html(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def build_html(col: Collection, config: dict | None) -> str | None:
-    """Build the HTML snippet for problematic cards, or None if there are none.
+def extract_card_data(
+    col: Collection,
+    config: dict | None,
+    limit: int = 10,
+    days_back: int = 0,
+    deck_id: int | None = None
+) -> list[dict[str, str | int]]:
+    """Return card data for all problematic cards with valid mappings.
 
-    config is the raw dict returned by addonManager.getConfig().  Cards whose
-    Note Type has no complete mapping in config["mappings"] are skipped.
+    Args:
+        col: Anki collection
+        config: Config dict with field mappings
+        limit: Maximum number of cards to return (default: 10)
+        days_back: How many days before today to include (0 = today only, 1 = today + yesterday, etc.)
+        deck_id: Filter to specific deck (None = all decks)
 
-    The caller is responsible for displaying the result (e.g. injecting into
-    the congrats page).
+    Returns:
+        List of dicts with keys: card_id, word, definition, sentence, again_count.
+        Cards whose Note Type is unconfigured or whose model was deleted are skipped.
     """
     mappings: dict[str, dict[str, str]] = (config or {}).get("mappings", {})
 
-    results = get_problematic_cards(col)
+    results = get_problematic_cards(col, limit=limit, days_back=days_back, deck_id=deck_id)
     if not results:
-        return None
+        return []
 
-    lines: list[str] = []
+    card_data: list[dict[str, str | int]] = []
     for cid, again_count in results:
         try:
             card = col.get_card(cid)
@@ -91,15 +124,52 @@ def build_html(col: Collection, config: dict | None) -> str | None:
         except (KeyError, IndexError):
             continue  # field name no longer exists in the note type
 
-        lines.append(
-            f"<li><b>Again &times;{again_count}</b> &mdash; "
-            f"<b>Word:</b> {word} &middot; "
-            f"<b>Def:</b> {defn} &middot; "
-            f"<b>Sentence:</b> {sentence}</li>"
-        )
+        card_data.append({
+            "card_id": cid,
+            "word": word,
+            "definition": defn,
+            "sentence": sentence,
+            "again_count": str(again_count),
+        })
 
-    if not lines:
+    return card_data
+
+
+def build_html(
+    col: Collection,
+    config: dict | None,
+    limit: int = 10,
+    days_back: int = 0,
+    deck_id: int | None = None
+) -> str | None:
+    """Build the HTML snippet for problematic cards, or None if there are none.
+
+    Args:
+        col: Anki collection
+        config: Config dict with field mappings
+        limit: Maximum number of cards to return (default: 10)
+        days_back: How many days before today to include (0 = today only, 1 = today + yesterday, etc.)
+        deck_id: Filter to specific deck (None = all decks)
+
+    Returns:
+        HTML string or None if there are no problematic cards.
+
+    Cards whose Note Type has no complete mapping in config["mappings"] are skipped.
+    The caller is responsible for displaying the result (e.g. injecting into
+    the congrats page).
+    """
+    card_data = extract_card_data(col, config, limit=limit, days_back=days_back, deck_id=deck_id)
+    if not card_data:
         return None
+
+    lines: list[str] = []
+    for card in card_data:
+        lines.append(
+            f"<li><b>Again &times;{card['again_count']}</b> &mdash; "
+            f"<b>Word:</b> {card['word']} &middot; "
+            f"<b>Def:</b> {card['definition']} &middot; "
+            f"<b>Sentence:</b> {card['sentence']}</li>"
+        )
 
     return (
         '<div style="margin-top:24px; text-align:left; display:inline-block;">'

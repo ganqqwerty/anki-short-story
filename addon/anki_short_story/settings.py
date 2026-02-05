@@ -11,6 +11,8 @@ from aqt.qt import (
     QDialogButtonBox,
     QGridLayout,
     QLabel,
+    QLineEdit,
+    QPlainTextEdit,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -19,6 +21,11 @@ from aqt.qt import (
 _NOT_MAPPED = "(not mapped)"
 _ROLES = ("target_word", "definition", "target_sentence")
 _ROLE_LABELS = ("Target Word:", "Definition:", "Sentence:")
+_DEFAULT_TEMPLATE = """Please create a short story with the words I need to learn in German.
+I will give you a list of words, and in brackets, there will be a context in which I encountered them.
+The separator is |||.
+Here is the list:
+{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}"""
 
 
 class SettingsDialog(QDialog):
@@ -84,6 +91,56 @@ class SettingsDialog(QDialog):
         scroll.setWidget(content)
         root.addWidget(scroll)
 
+        # ---------- Card Selection section ----------
+        root.addWidget(QLabel("<b>Card Selection</b>"))
+
+        root.addWidget(QLabel("Number of words to include:"))
+        self._limit_combo = QComboBox()
+        self._limit_combo.addItems(["5", "10", "15"])
+        current_limit = str(self._config.get("card_selection", {}).get("limit", 10))
+        self._limit_combo.setCurrentText(current_limit)
+        root.addWidget(self._limit_combo)
+
+        root.addWidget(QLabel("Days back (0 = today only, 1 = today + yesterday, etc.):"))
+        self._days_back_input = QLineEdit()
+        self._days_back_input.setText(str(self._config.get("card_selection", {}).get("days_back", 0)))
+        root.addWidget(self._days_back_input)
+
+        root.addWidget(QLabel("Deck (leave blank for all decks):"))
+        self._deck_combo = QComboBox()
+        self._deck_combo.addItem("(all decks)")
+        for deck in mw.col.decks.all_names_and_ids():
+            self._deck_combo.addItem(deck.name, deck.id)
+        # Pre-select saved deck if any
+        saved_deck_id = self._config.get("card_selection", {}).get("deck_id")
+        if saved_deck_id:
+            idx = self._deck_combo.findData(saved_deck_id)
+            if idx >= 0:
+                self._deck_combo.setCurrentIndex(idx)
+        root.addWidget(self._deck_combo)
+
+        # ---------- LLM section ----------
+        root.addWidget(QLabel("<b>LLM Story Generation</b>"))
+
+        root.addWidget(QLabel("OpenAI API Key:"))
+        self._api_key_input = QLineEdit()
+        self._api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self._api_key_input.setText(self._config.get("llm", {}).get("api_key", ""))
+        root.addWidget(self._api_key_input)
+
+        root.addWidget(QLabel("Model:"))
+        self._model_input = QLineEdit()
+        self._model_input.setText(self._config.get("llm", {}).get("model", "gpt-4o-mini"))
+        root.addWidget(self._model_input)
+
+        root.addWidget(QLabel("Prompt Template (Jinja2):"))
+        self._template_input = QPlainTextEdit()
+        self._template_input.setPlainText(
+            self._config.get("llm", {}).get("prompt_template", _DEFAULT_TEMPLATE)
+        )
+        self._template_input.setMinimumHeight(150)
+        root.addWidget(self._template_input)
+
         # OK / Cancel
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
@@ -99,5 +156,22 @@ class SettingsDialog(QDialog):
                 continue  # partial mapping → omit (note type stays unconfigured)
             new_mappings[str(model_id)] = dict(zip(_ROLES, values, strict=True))
 
-        mw.addonManager.writeConfig(__name__, {"mappings": new_mappings})
+        selected_deck_id = self._deck_combo.currentData()
+
+        new_config = {
+            "mappings": new_mappings,
+            "card_selection": {
+                "limit": int(self._limit_combo.currentText()),
+                "days_back": int(self._days_back_input.text() or "0"),
+                "deck_id": selected_deck_id if selected_deck_id else None,
+            },
+            "llm": {
+                "provider": "openai",
+                "api_key": self._api_key_input.text(),
+                "model": self._model_input.text(),
+                "prompt_template": self._template_input.toPlainText(),
+                "max_tokens": self._config.get("llm", {}).get("max_tokens", 1000),
+            }
+        }
+        mw.addonManager.writeConfig(__name__, new_config)
         super().accept()

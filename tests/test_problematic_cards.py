@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 from anki_short_story.problematic_cards import (
     _strip_html,
     build_html,
+    extract_card_data,
     get_problematic_cards,
 )
 
@@ -337,3 +338,68 @@ class TestBuildHtmlWithConfig:
         )
         config = {"mappings": {"999": _FULL_MAPPING}}
         assert build_html(col, config) is None
+
+
+# ---------------------------------------------------------------------------
+# extract_card_data — data extraction for LLM prompts
+# ---------------------------------------------------------------------------
+
+
+class TestExtractCardData:
+    """Tests for extract_card_data — used by both build_html and LLM prompt builder."""
+
+    def test_extract_card_data_basic(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["word1", "def1", "sent1"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, 3)],
+        )
+        data = extract_card_data(col, _FULL_CONFIG)
+        assert len(data) == 1
+        assert data[0]["word"] == "word1"
+        assert data[0]["definition"] == "def1"
+        assert data[0]["sentence"] == "sent1"
+        assert data[0]["again_count"] == "3"
+
+    def test_extract_card_data_skips_unconfigured(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["word", "def", "sent"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        data = extract_card_data(col, {"mappings": {}})  # no mapping for _MODEL_ID
+        assert data == []
+
+    def test_extract_card_data_multiple_cards(self):
+        col = _col(
+            cards={
+                1: (_MODEL_ID, ["w1", "d1", "s1"]),
+                2: (_MODEL_ID, ["w2", "d2", "s2"]),
+            },
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, 1), (2, 5)],
+        )
+        data = extract_card_data(col, _FULL_CONFIG)
+        assert len(data) == 2
+        assert data[0]["word"] == "w1"
+        assert data[1]["word"] == "w2"
+        assert data[1]["again_count"] == "5"
+
+    def test_extract_card_data_strips_html(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["<b>word</b>", "<i>def</i>", "<br>sent"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        data = extract_card_data(col, _FULL_CONFIG)
+        assert len(data) == 1
+        assert data[0]["word"] == "word"
+        assert data[0]["definition"] == "def"
+        assert data[0]["sentence"] == "sent"
+
+    def test_extract_card_data_empty_field(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["", "def", "sent"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+        )
+        data = extract_card_data(col, _FULL_CONFIG)
+        assert len(data) == 1
+        assert data[0]["word"] == "(empty)"

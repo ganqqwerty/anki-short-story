@@ -1,3 +1,15 @@
 {
-    "mappings": {}
+    "mappings": {},
+    "card_selection": {
+        "limit": 10,
+        "days_back": 0,
+        "deck_id": null
+    },
+    "llm": {
+        "provider": "openai",
+        "api_key": "",
+        "model": "gpt-4o-mini",
+        "prompt_template": "Please create a short story with the words I need to learn in German.\nI will give you a list of words, and in brackets, there will be a context in which I encountered them.\nThe separator is |||.\nHere is the list:\n{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}",
+        "max_tokens": 1000
+    }
 }

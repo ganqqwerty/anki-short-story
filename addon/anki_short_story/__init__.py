@@ -7,6 +7,14 @@ and how to attach a debugger.
 
 import os
 import sys
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Vendor path setup — must come before any imports that need vendored packages
+# ---------------------------------------------------------------------------
+_VENDOR = Path(__file__).parent / "vendor"
+if str(_VENDOR) not in sys.path:
+    sys.path.insert(0, str(_VENDOR))
 
 # ---------------------------------------------------------------------------
 # Optional debugger hook — see DEBUGGING.md for the full workflow.
@@ -72,20 +80,142 @@ def _inject_into_congrats(overview, html: str) -> None:
     )
 
 
+def _inject_story_button(overview) -> None:
+    """Inject 'Generate Story' button below the problematic-cards list."""
+    overview.mw.web.eval(
+        """
+        (function() {
+            if (document.getElementById('story-button-container')) return;
+            var container = document.querySelector('#problematic-cards');
+            if (!container) return;
+
+            var div = document.createElement('div');
+            div.id = 'story-button-container';
+            div.innerHTML = '<button onclick="pycmd(\\'generate_story\\'); return false;" style="margin-top:12px; padding:8px 16px; cursor:pointer;">Generate Story</button><div id="story-status" style="margin-top:8px;"></div><div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>';
+            container.appendChild(div);
+        })();
+        """
+    )
+
+
 def _on_overview_did_refresh(overview) -> None:
     global _shown_this_session
     if overview.mw.col.sched._is_finished():
         if not _shown_this_session:
             _shown_this_session = True
             config = mw.addonManager.getConfig(__name__)
-            html = build_html(overview.mw.col, config)
+
+            # Read card selection settings
+            card_sel = config.get("card_selection", {})
+            html = build_html(
+                overview.mw.col,
+                config,
+                limit=card_sel.get("limit", 10),
+                days_back=card_sel.get("days_back", 0),
+                deck_id=card_sel.get("deck_id")
+            )
             if html:
                 _inject_into_congrats(overview, html)
+                _inject_story_button(overview)
     else:
         _shown_this_session = False
 
 
 gui_hooks.overview_did_refresh.append(_on_overview_did_refresh)
+
+# ---------------------------------------------------------------------------
+# LLM Story Generation — "Generate Story" button + bridge command
+# ---------------------------------------------------------------------------
+import html as html_module  # noqa: E402
+import threading  # noqa: E402
+
+
+def _wrap_link_handler(original_handler, _links):
+    """Wrap the overview link handler to intercept generate_story commands."""
+    def wrapped(url: str) -> bool:
+        if url == "generate_story":
+            _handle_generate_story()
+            return True  # handled
+        return original_handler(url)  # delegate to original
+    return wrapped
+
+
+def _handle_generate_story() -> None:
+    """Generate a short story from problematic cards using LLM."""
+    from .problematic_cards import extract_card_data  # noqa: E402
+    from .prompt import render_prompt  # noqa: E402
+    from .llm import call_llm  # noqa: E402
+
+    # Show "Generating..." status
+    mw.web.eval("document.getElementById('story-status').innerText = 'Generating story...';")
+
+    config = mw.addonManager.getConfig(__name__)
+    llm_config = config.get("llm", {})
+    card_sel = config.get("card_selection", {})
+    api_key = llm_config.get("api_key", "")
+
+    if not api_key:
+        mw.web.eval(
+            "document.getElementById('story-status').innerText = "
+            "'Error: OpenAI API key not configured. Open Settings to add it.';"
+        )
+        return
+
+    # Extract card data with filters
+    card_data = extract_card_data(
+        mw.col,
+        config,
+        limit=card_sel.get("limit", 10),
+        days_back=card_sel.get("days_back", 0),
+        deck_id=card_sel.get("deck_id")
+    )
+    if not card_data:
+        mw.web.eval(
+            "document.getElementById('story-status').innerText = 'No problematic cards found.';"
+        )
+        return
+
+    # Render prompt
+    template = llm_config.get("prompt_template", "")
+    prompt = render_prompt(card_data, template)
+    if prompt is None:
+        mw.web.eval(
+            "document.getElementById('story-status').innerText = 'Error: Invalid prompt template.';"
+        )
+        return
+
+    # Call LLM in background thread
+    def _do_call():
+        story = call_llm(prompt, llm_config)
+
+        # Update UI on main thread (Qt requirement)
+        def _update_ui():
+            if story:
+                # Store conversation history in JS for future refinements (Feature 7)
+                escaped_story = html_module.escape(story)
+                messages = [
+                    {"role": "user", "content": prompt},
+                    {"role": "assistant", "content": story}
+                ]
+                messages_json = json.dumps(messages)
+
+                mw.web.eval(
+                    f"document.getElementById('story-status').innerText = ''; "
+                    f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)}; "
+                    f"window.storyConversation = {messages_json};"
+                )
+            else:
+                mw.web.eval(
+                    "document.getElementById('story-status').innerText = "
+                    "'Error: Failed to generate story. Check your API key and internet connection.';"
+                )
+
+        mw.taskman.run_on_main(_update_ui)
+
+    threading.Thread(target=_do_call, daemon=True).start()
+
+
+gui_hooks.overview_will_render_bottom.append(_wrap_link_handler)
 
 # ---------------------------------------------------------------------------
 # Settings — "Config" button in the add-on manager opens our custom dialog
