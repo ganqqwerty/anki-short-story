@@ -1,0 +1,28 @@
+[project]
+name = "anki-short-story"
+version = "0.1.0"
+requires-python = ">=3.13"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+# ---------------------------------------------------------------------------
+# ruff — bug-detection rules only, no style / formatting
+#
+# F   Pyflakes          – undefined names, unused imports, redefined vars,
+#                         star-import pollution, etc.
+# E9  pycodestyle       – syntax errors (E901, E902).  Module won't load.
+# B   flake8-bugbear    – common Python gotchas: mutable default args,
+#                         bare except, unreachable code, etc.
+# ---------------------------------------------------------------------------
+[tool.ruff]
+src = ["addon", "tests"]
+
+[tool.ruff.lint]
+select = ["F", "E9", "B"]

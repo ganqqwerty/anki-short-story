@@ -21,7 +21,7 @@ Each subdirectory in `addons21/` that contains an `__init__.py` is loaded as an 
 This is what's already done for the other add-ons in this project (see `addons21/11111111111` as an example).
 
 ```bash
-ln -s /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/hello_world \
+ln -s /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/anki_short_story \
       "/Users/iuriikatkov/Library/Application Support/Anki2/addons21/1000000001"
 ```
 
@@ -81,7 +81,7 @@ Create or edit `<project>/.vscode/launch.json`:
 
 #### How it works
 
-The add-on ships with an optional debug hook (see `addon/hello_world/__init__.py`).
+The add-on ships with an optional debug hook (see `addon/anki_short_story/__init__.py`).
 When the environment variable `DEBUG_ANKI` is set, it activates `debugpy` on port 5678
 and pauses until VS Code connects. The hook points `sys.path` at VS Code's bundled
 `debugpy` so nothing needs to be pip-installed into Anki's Python.
@@ -111,7 +111,7 @@ The hook uses an absolute path to VS Code's bundled `debugpy`:
 ~/.vscode/extensions/ms-python.debugpy-2025.18.0-darwin-arm64/bundled/libs/
 ```
 If VS Code updates the debugpy extension, this path will change. Update the path in
-`addon/hello_world/__init__.py` accordingly. You can find the current path with:
+`addon/anki_short_story/__init__.py` accordingly. You can find the current path with:
 ```bash
 find ~/.vscode/extensions -name "debugpy" -type d | head -5
 ```

@@ -4,15 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Anki add-on project. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. Remote: https://github.com/ganqqwerty/anki-short-story.git
+Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. Remote: https://github.com/ganqqwerty/anki-short-story.git
 
 ## Layout
 
 ```
 addon/
-  hello_world/          — minimal hello-world add-on (entry point: __init__.py)
-DEBUGGING.md            — how to connect add-ons to Anki, how to debug (read this first)
-CLAUDE.md               — this file
+  anki_short_story/         — the add-on package (entry point: __init__.py)
+      problematic_cards.py  — isolated query + display logic
+tests/
+  conftest.py               — mocks aqt/anki so tests run outside Anki
+  test_problematic_cards.py
+pyproject.toml              — pytest config, ruff (bug-only linter) config
+DEBUGGING.md                — how to connect the add-on to Anki, how to debug
+TESTING.md                  — how to run tests and linter
 ```
 
 ## Key facts
@@ -20,13 +25,24 @@ CLAUDE.md               — this file
 - Anki desktop add-ons are **Python**, not Java. The IntelliJ `.idea/` config is a leftover from project init.
 - Anki on this machine is version **25.09** (uv-based launcher) and uses **Python 3.13.5**.
 - Add-ons directory: `~/Library/Application Support/Anki2/addons21/`
-- Each add-on is symlinked from `addons21/<numeric-id>` into `addon/<name>/` in this repo. The symlink for `hello_world` already exists at id `1000000001`.
+- Each add-on is symlinked from `addons21/<numeric-id>` into `addon/<name>/` in this repo. The symlink for `anki_short_story` already exists at id `1000000001`.
 - To re-symlink (e.g. after cloning fresh):
   ```bash
-  ln -sf /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/hello_world \
+  ln -sf /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/anki_short_story \
          "$HOME/Library/Application Support/Anki2/addons21/1000000001"
   ```
 - **No build step.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
+
+## Running tests and linter
+
+```bash
+export UV=/Applications/Anki.app/Contents/MacOS/uv   # uv is bundled with Anki
+
+$UV run pytest          # tests (no Anki needed)
+$UV run ruff check      # bug-only linter
+```
+
+See `TESTING.md` for details on what's covered and what isn't.
 
 ## Debugging
 

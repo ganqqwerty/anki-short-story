@@ -1,8 +1,8 @@
 """
-Problematic cards summary — shown after the review session ends.
+Problematic cards summary — shown on the congrats screen after reviews end.
 
-The single entry point is show_problematic_cards(col).  Everything else is
-an implementation detail.
+The single entry point is build_html(col).  Everything else is an
+implementation detail.
 
 To change what "problematic" means, edit get_problematic_cards() only.
 """
@@ -11,8 +11,6 @@ from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING
-
-from aqt.utils import showInfo
 
 if TYPE_CHECKING:
     from anki.collection import Collection
@@ -46,11 +44,15 @@ def _strip_html(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def show_problematic_cards(col: Collection) -> None:
-    """Fetch today's problematic cards and display their first fields."""
+def build_html(col: Collection) -> str | None:
+    """Build the HTML snippet for problematic cards, or None if there are none.
+
+    The caller is responsible for displaying it (e.g. injecting into the
+    congrats page).
+    """
     results = get_problematic_cards(col)
     if not results:
-        return
+        return None
 
     lines: list[str] = []
     for cid, again_count in results:
@@ -64,6 +66,11 @@ def show_problematic_cards(col: Collection) -> None:
         lines.append(f"<li><b>Again &times;{again_count}</b> &mdash; {first_field}</li>")
 
     if not lines:
-        return
+        return None
 
-    showInfo("<b>Cards you struggled with today:</b><ul>" + "".join(lines) + "</ul>")
+    return (
+        '<div style="margin-top:24px; text-align:left; display:inline-block;">'
+        "<b>Cards you struggled with today:</b>"
+        "<ul>" + "".join(lines) + "</ul>"
+        "</div>"
+    )
