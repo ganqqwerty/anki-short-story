@@ -166,8 +166,7 @@ def build_html(
     for card in card_data:
         lines.append(
             f"<li><b>Again &times;{card['again_count']}</b> &mdash; "
-            f"<b>Word:</b> <a href=\"#\" onclick=\"pycmd('open_browser:{card['card_id']}'); return false;\" "
-            f"style=\"cursor:pointer; color:#0066cc; text-decoration:underline;\">{card['word']}</a> &middot; "
+            f"<b>Word:</b> {card['word']} &middot; "
             f"<b>Def:</b> {card['definition']} &middot; "
             f"<b>Sentence:</b> {card['sentence']}</li>"
         )

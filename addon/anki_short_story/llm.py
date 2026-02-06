@@ -77,44 +77,14 @@ def _call_openai(prompt: str | list[dict[str, str]], config: dict) -> str | None
 def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | None:
     """Call Anthropic Messages API.
 
-        Args:
+    Placeholder for future implementation (Feature 1).
+
+    Args:
         prompt: Either a string or a messages list
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
         Assistant's message content, or None on error.
     """
-    api_key = config.get("api_key", "")
-    model = config.get("model", "claude-3-5-sonnet-20241022")
-    max_tokens = config.get("max_tokens", 1000)
-
-    # Convert string prompt to messages format
-    if isinstance(prompt, str):
-        messages = [{"role": "user", "content": prompt}]
-    else:
-        messages = prompt
-
-    url = "https://api.anthropic.com/v1/messages"
-    headers = {
-        "x-api-key": api_key,
-        "anthropic-version": "2023-06-01",
-        "Content-Type": "application/json",
-    }
-    body = {
-        "model": model,
-        "messages": messages,
-        "max_tokens": max_tokens,
-    }
-
-    try:
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(body).encode("utf-8"),
-            headers=headers,
-        )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            # Anthropic returns {content: [{type: "text", text: "..."}]}
-            return data["content"][0]["text"]
-    except (urllib.error.URLError, KeyError, json.JSONDecodeError, TimeoutError):
-        return None
+    # TODO: Implement when Feature 1 (Anthropic support) is requested
+    return None

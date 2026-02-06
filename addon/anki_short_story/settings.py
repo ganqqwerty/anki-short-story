@@ -122,14 +122,7 @@ class SettingsDialog(QDialog):
         # ---------- LLM section ----------
         root.addWidget(QLabel("<b>LLM Story Generation</b>"))
 
-        root.addWidget(QLabel("Provider:"))
-        self._provider_combo = QComboBox()
-        self._provider_combo.addItems(["openai", "anthropic"])
-        current_provider = self._config.get("llm", {}).get("provider", "openai")
-        self._provider_combo.setCurrentText(current_provider)
-        root.addWidget(self._provider_combo)
-
-        root.addWidget(QLabel("API Key:"))
+        root.addWidget(QLabel("OpenAI API Key:"))
         self._api_key_input = QLineEdit()
         self._api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
         self._api_key_input.setText(self._config.get("llm", {}).get("api_key", ""))
@@ -139,17 +132,6 @@ class SettingsDialog(QDialog):
         self._model_input = QLineEdit()
         self._model_input.setText(self._config.get("llm", {}).get("model", "gpt-4o-mini"))
         root.addWidget(self._model_input)
-
-        # Update model placeholder when provider changes
-        def _update_model_placeholder():
-            provider = self._provider_combo.currentText()
-            if provider == "openai":
-                self._model_input.setPlaceholderText("gpt-4o-mini")
-            elif provider == "anthropic":
-                self._model_input.setPlaceholderText("claude-3-5-sonnet-20241022")
-
-        self._provider_combo.currentTextChanged.connect(_update_model_placeholder)
-        _update_model_placeholder()  # Set initial placeholder
 
         root.addWidget(QLabel("Prompt Template (Jinja2):"))
         self._template_input = QPlainTextEdit()
@@ -184,7 +166,7 @@ class SettingsDialog(QDialog):
                 "deck_id": selected_deck_id if selected_deck_id else None,
             },
             "llm": {
-                "provider": self._provider_combo.currentText(),
+                "provider": "openai",
                 "api_key": self._api_key_input.text(),
                 "model": self._model_input.text(),
                 "prompt_template": self._template_input.toPlainText(),
