@@ -91,7 +91,7 @@ def _inject_story_button(overview) -> None:
 
             var div = document.createElement('div');
             div.id = 'story-button-container';
-            div.innerHTML = '<button onclick="pycmd(\\'generate_story\\'); return false;" style="margin-top:12px; padding:8px 16px; cursor:pointer;">Generate Story</button><div id="story-status" style="margin-top:8px;"></div><div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>';
+            div.innerHTML = '<button onclick="pycmd(\\'generate_story\\'); return false;" style="margin-top:12px; padding:8px 16px; cursor:pointer;">Generate Story</button><button id="regenerate-button" onclick="pycmd(\\'regenerate_story\\'); return false;" style="margin-left:8px; padding:8px 16px; cursor:pointer; display:none;">Regenerate</button><div id="story-status" style="margin-top:8px;"></div><div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>';
             container.appendChild(div);
         })();
         """
@@ -136,6 +136,13 @@ def _wrap_link_handler(original_handler, _links):
         if url == "generate_story":
             _handle_generate_story()
             return True  # handled
+        elif url == "regenerate_story":
+            _handle_regenerate_story()
+            return True
+        elif url.startswith("open_browser:"):
+            card_id = int(url.split(":")[1])
+            _handle_open_browser(card_id)
+            return True
         return original_handler(url)  # delegate to original
     return wrapped
 
@@ -202,7 +209,8 @@ def _handle_generate_story() -> None:
                 mw.web.eval(
                     f"document.getElementById('story-status').innerText = ''; "
                     f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)}; "
-                    f"window.storyConversation = {messages_json};"
+                    f"window.storyConversation = {messages_json}; "
+                    f"document.getElementById('regenerate-button').style.display = 'inline-block';"
                 )
             else:
                 mw.web.eval(
@@ -213,6 +221,30 @@ def _handle_generate_story() -> None:
         mw.taskman.run_on_main(_update_ui)
 
     threading.Thread(target=_do_call, daemon=True).start()
+
+
+def _handle_regenerate_story() -> None:
+    """Clear current story and generate a new one."""
+    # Clear the story display
+    mw.web.eval(
+        "document.getElementById('story-result').innerHTML = ''; "
+        "document.getElementById('regenerate-button').style.display = 'none';"
+    )
+    # Call the normal generation flow
+    _handle_generate_story()
+
+
+def _handle_open_browser(card_id: int) -> None:
+    """Open Anki browser with the specified card selected."""
+    from aqt import dialogs  # noqa: E402
+
+    try:
+        card = mw.col.get_card(card_id)
+        dialogs.open("Browser", mw, card=card)
+    except Exception:
+        # Card may have been deleted since the list was generated
+        # Just open browser without selection
+        dialogs.open("Browser", mw)
 
 
 gui_hooks.overview_will_render_bottom.append(_wrap_link_handler)
