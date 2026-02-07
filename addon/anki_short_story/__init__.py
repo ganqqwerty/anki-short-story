@@ -38,6 +38,7 @@ if os.environ.get("DEBUG_ANKI"):
 # Add-on logic
 # ---------------------------------------------------------------------------
 from aqt import mw, gui_hooks  # noqa: E402
+from aqt.qt import qconnect  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Problematic-cards summary — fires once when the review session ends
@@ -59,6 +60,17 @@ def _open_settings():
     return False  # suppress Anki's default JSON config editor
 
 
+def _setup_menu():
+    """Add submenu to Tools menu when the main window initializes"""
+    submenu = mw.form.menuTools.addMenu("Anki Short Story")
+    action = submenu.addAction("Short Story Settings")
+    qconnect(action.triggered, _open_settings)
+
+
+# Register menu setup (for Tools menu)
+gui_hooks.main_window_did_init.append(_setup_menu)
+
+# Keep config action for backwards compatibility (Tools → Add-ons → Config)
 mw.addonManager.setConfigAction(__name__, _open_settings)
 
 print("anki_short_story: add-on loaded")

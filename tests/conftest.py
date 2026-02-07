@@ -17,6 +17,7 @@ from unittest.mock import MagicMock
 # ---------------------------------------------------------------------------
 _qt = types.ModuleType("aqt.qt")
 _qt.QAction = MagicMock()
+_qt.qconnect = MagicMock()
 sys.modules.setdefault("aqt.qt", _qt)
 
 # ---------------------------------------------------------------------------
