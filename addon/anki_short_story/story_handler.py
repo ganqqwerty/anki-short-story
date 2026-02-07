@@ -7,16 +7,6 @@ import json
 import threading
 
 
-def wrap_link_handler(original_handler, _links):
-    """Wrap the overview link handler to intercept generate_story commands."""
-    def wrapped(url: str) -> bool:
-        if url == "generate_story":
-            handle_generate_story()
-            return True  # handled
-        return original_handler(url)  # delegate to original
-    return wrapped
-
-
 def handle_generate_story() -> None:
     """Generate a short story from problematic cards using LLM."""
     from aqt import mw

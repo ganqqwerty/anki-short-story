@@ -39,24 +39,6 @@ def inject_into_congrats(overview, html: str) -> None:
     )
 
 
-def inject_story_button(overview) -> None:
-    """Inject 'Generate Story' button below the problematic-cards list."""
-    overview.mw.web.eval(
-        """
-        (function() {
-            if (document.getElementById('story-button-container')) return;
-            var container = document.querySelector('#problematic-cards');
-            if (!container) return;
-
-            var div = document.createElement('div');
-            div.id = 'story-button-container';
-            div.innerHTML = '<button onclick="pycmd(\\'generate_story\\'); return false;" style="margin-top:12px; padding:8px 16px; cursor:pointer;">Generate Story</button><div id="story-status" style="margin-top:8px;"></div><div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>';
-            container.appendChild(div);
-        })();
-        """
-    )
-
-
 def on_overview_did_refresh(overview) -> None:
     """Hook callback: show problematic cards when review session ends."""
     global _shown_this_session
@@ -79,6 +61,25 @@ def on_overview_did_refresh(overview) -> None:
             )
             if html:
                 inject_into_congrats(overview, html)
-                inject_story_button(overview)
+                _setup_bridge_handler(overview)
     else:
         _shown_this_session = False
+
+
+def _setup_bridge_handler(overview) -> None:
+    """Wrap the overview's link handler to intercept generate_story commands."""
+    from .story_handler import handle_generate_story
+
+    # Save the original handler
+    original_handler = overview._linkHandler
+
+    # Create wrapped handler
+    def wrapped_handler(url: str) -> bool:
+        if url == "generate_story":
+            handle_generate_story()
+            return True
+        return original_handler(url)
+
+    # Replace the handler
+    overview._linkHandler = wrapped_handler
+    overview.web.set_bridge_command(wrapped_handler, overview)

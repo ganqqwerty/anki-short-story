@@ -175,5 +175,9 @@ def build_html(
         '<div style="margin-top:24px; text-align:left; display:inline-block;">'
         "<b>Cards you struggled with today:</b>"
         "<ul>" + "".join(lines) + "</ul>"
+        '<button onclick="pycmd(\'generate_story\'); return false;" '
+        'style="margin-top:12px; padding:8px 16px; cursor:pointer;">Generate Story</button>'
+        '<div id="story-status" style="margin-top:8px;"></div>'
+        '<div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>'
         "</div>"
     )

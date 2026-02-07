@@ -47,11 +47,9 @@ from .overview_ui import on_overview_did_refresh  # noqa: E402
 gui_hooks.overview_did_refresh.append(on_overview_did_refresh)
 
 # ---------------------------------------------------------------------------
-# LLM Story Generation — "Generate Story" button + bridge command
+# Settings — "Config" button in the add-on manager opens our custom dialog
 # ---------------------------------------------------------------------------
-from .story_handler import wrap_link_handler  # noqa: E402
 
-gui_hooks.overview_will_render_bottom.append(wrap_link_handler)
 
 def _open_settings():
     from .settings import SettingsDialog  # lazy: settings.py imports Qt widgets
