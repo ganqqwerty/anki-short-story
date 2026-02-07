@@ -21,9 +21,13 @@ on first run, and caches everything.  Subsequent runs are fast.
 
 | Module / function | What's verified |
 |---|---|
+| **problematic_cards.py** ||
 | `_strip_html` | Tag removal, whitespace collapsing, edge cases |
 | `get_problematic_cards` | SQL: correct date boundary, ease=1 filter, type!=4 filter, ORDER BY … DESC, LIMIT 10 |
-| `build_html` | First-field extraction, HTML stripping, deleted-card resilience, empty-field placeholder, Again-count display, json.dumps safety |
+| `build_html` | First-field extraction, HTML stripping, deleted-card resilience, empty-field placeholder, Again-count display, json.dumps safety, config mapping logic, instruction message |
+| `extract_card_data` | Field extraction with config mappings, HTML stripping, empty field handling, note type filtering |
+| **prompt.py** ||
+| `render_prompt` | Jinja2 template rendering, loops, conditionals, loop variables (loop.last, loop.index), invalid syntax handling |
 
 ### How it works
 
@@ -31,9 +35,13 @@ Tests live in `tests/`.  `conftest.py` injects mock modules for `aqt` and
 `anki` into `sys.modules` so that the add-on package can be imported in a
 normal Python process — no running Anki required.
 
-Only `problematic_cards.py` is exercised directly.  `__init__.py` is thin
+**Test files**:
+- `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping (39 tests)
+- `test_prompt.py` - Tests for Jinja2 prompt rendering (9 tests)
+
+Only `problematic_cards.py` and `prompt.py` are exercised directly.  `__init__.py` is thin
 hook-wiring glue; keep it that way so that new logic is automatically
-testable.
+testable. UI modules (`overview_ui.py`, `story_handler.py`, settings) require Anki and are verified manually.
 
 ### What tests can't catch (manual checks after an Anki update)
 

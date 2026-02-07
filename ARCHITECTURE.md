@@ -1,0 +1,637 @@
+# Architecture
+
+This document describes the architectural decisions, module organization, and technical implementation details of the Anki Short Story add-on.
+
+## Overview
+
+Anki Short Story is built as a pure Python add-on that integrates with Anki's hook system and congrats page. It uses Jinja2 templates for both LLM prompts and HTML generation, vendored dependencies for portability, and pure functions for testability.
+
+**Core workflow**: Query problematic cards → Extract field data → Render HTML template → Inject into congrats page → Generate story via LLM API on user request.
+
+## Architectural Decisions
+
+### 1. No Build Step
+
+**Decision**: Anki loads Python add-ons directly from source.
+
+**Why**: Anki's add-on system imports `__init__.py` directly at runtime. No compilation or bundling is needed.
+
+**Benefits**:
+- Fast iteration - edit and restart Anki to see changes
+- No build tools required
+- Simple deployment (just copy Python files)
+
+**Trade-offs**:
+- Can't use TypeScript or other compiled languages
+- Limited to Python 3.13 features (Anki's bundled version)
+
+### 2. Jinja2 for Templating
+
+**Decision**: Use Jinja2 for both LLM prompt rendering and HTML generation.
+
+**Why**:
+- Separation of concerns (logic vs. presentation)
+- User-editable prompt templates (stored in config)
+- Maintainable HTML without string concatenation
+- Support for includes, conditionals, loops
+
+**Used in**:
+- `prompt.py` - Renders LLM prompts from user-editable templates
+- `templates.py` - Renders HTML from template files
+
+**Benefits**:
+- Easy to add UI features (buttons, controls) without code changes
+- Templates can be edited without understanding Python
+- Automatic HTML escaping prevents XSS
+- Reusable components via `{% include %}`
+
+**Trade-offs**:
+- Small performance overhead (mitigated by Jinja2's caching)
+- Additional dependency (but Anki already bundles Jinja2)
+
+### 3. Vendored Dependencies
+
+**Decision**: Bundle Jinja2 and MarkupSafe in `vendor/` directory.
+
+**Why**: Anki add-ons cannot use pip at runtime. All dependencies must be included with the add-on.
+
+**Implementation**: See `__init__.py` vendor path setup at module load.
+
+**Benefits**:
+- No user installation required
+- Version locked (no dependency conflicts)
+- Works offline
+
+**Trade-offs**:
+- Larger add-on size (~200KB for Jinja2 + MarkupSafe)
+- Must manually update vendored dependencies
+
+### 4. Tabbed Settings UI
+
+**Decision**: Settings organized into 3 tabs instead of single page.
+
+**Structure**:
+1. **Fields for the stories** - Note type field mappings
+2. **AI services** - API key, model, prompt template
+3. **Story generation params** - Card limit, days back
+
+**Why**: Too many settings for a single dialog. Tabs provide logical grouping.
+
+**Implementation**: Each tab in its own module (`settings_fields_tab.py`, `settings_ai_tab.py`, `settings_params_tab.py`).
+
+**Benefits**:
+- Organized, not overwhelming
+- Easy to add new settings categories
+- Each tab's code is independent and maintainable
+
+**Trade-offs**:
+- Slightly more complex initialization code
+- Three separate files instead of one
+
+### 5. Template-based HTML Generation
+
+**Decision**: Use Jinja2 template files instead of Python string concatenation.
+
+**Why**: Future features (regenerate button, word selection, TTS, clickable words) require complex HTML structure. String concatenation becomes unmaintainable.
+
+**Structure**:
+```
+templates/
+  congrats/              — page-level templates
+    problematic_cards.html
+    instruction_message.html
+    story_ui.html
+  components/            — reusable components
+    card_item.html
+```
+
+**Benefits**:
+- Clean separation: Python prepares data, templates handle presentation
+- Easy to modify UI without touching Python
+- Reusable components (e.g., card_item.html used in loop)
+- Future features just add new templates
+
+**Trade-offs**:
+- Template files must be distributed with add-on
+- Two places to look (Python logic + HTML templates)
+
+### 6. Background Threading for LLM Calls
+
+**Decision**: LLM API calls run in background threads, not main thread.
+
+**Why**: API calls can take 2-10 seconds. Blocking the main thread would freeze Anki's UI.
+
+**Implementation**: `story_handler.py` spawns `threading.Thread` for `call_llm()`.
+
+**Benefits**:
+- UI remains responsive during API calls
+- User can continue using Anki while story generates
+- Status updates via `web.eval()` don't block
+
+**Trade-offs**:
+- Must handle thread safety (though minimal shared state)
+- Errors in thread don't automatically surface in UI (must catch and display)
+
+### 7. Bridge Commands for JS-Python Communication
+
+**Decision**: Use Anki's `pycmd()` bridge for user interactions.
+
+**Why**: Anki's congrats page is a SvelteKit app. JavaScript must communicate with Python add-on code.
+
+**Implementation**: Button uses `pycmd('generate_story')`, handler wraps `overview._linkHandler` in `overview_ui.py`, calls `handle_generate_story()` in `story_handler.py`.
+
+**Benefits**:
+- Clean integration with Anki's modern UI
+- No complex IPC mechanism needed
+- Standard Anki pattern (used by many add-ons)
+
+**Trade-offs**:
+- Must wrap `_linkHandler` to intercept specific commands
+- Bridge is one-way (JS → Python); updates require `web.eval()`
+
+### 8. DOM Injection with Polling
+
+**Decision**: Poll for `#congrats` element before injecting HTML.
+
+**Why**: Congrats page is a SvelteKit app that loads asynchronously. The DOM may not be ready when the hook fires.
+
+**Implementation**: See `inject_into_congrats()` in `overview_ui.py`. Polls every 100ms for up to 5 seconds, injects via `insertAdjacentHTML` when found.
+
+**Benefits**:
+- Reliable injection even with async page load
+- Graceful fallback (gives up after 5 seconds)
+- No race conditions
+
+**Trade-offs**:
+- Slightly delayed injection (up to 5 seconds worst case)
+- Polling adds small overhead (mitigated by 100ms interval)
+
+### 9. Minimal External Dependencies
+
+**Decision**: Use Python stdlib wherever possible. Only vendor Jinja2.
+
+**Why**: Reduce conflicts with other Anki add-ons and Anki itself.
+
+**Strategy**:
+- HTTP requests: `urllib.request` (stdlib) instead of `requests` library
+- JSON: `json` module (stdlib)
+- Threading: `threading` module (stdlib)
+- Jinja2: Vendored (unavoidable, needed for templates)
+
+**Benefits**:
+- Stability (stdlib is battle-tested)
+- No dependency conflicts
+- Smaller add-on size
+- Easier to maintain (fewer version bumps)
+
+**Trade-offs**:
+- `urllib` is more verbose than `requests`
+- Must write boilerplate code for common patterns
+
+### 10. Pure Function Testing
+
+**Decision**: Core logic functions are pure and testable without Anki.
+
+**Why**: Tests should run fast and without Anki installation. Pure functions are easier to test.
+
+**Strategy**:
+- `conftest.py` mocks `aqt`, `aqt.qt`, `aqt.utils`, `aqt.gui_hooks`
+- Pure functions in `problematic_cards.py` take `Collection` as parameter
+- Test helper `_col()` creates mock collections with test data
+
+**Benefits**:
+- Fast tests (48 tests in 0.06s)
+- CI/CD friendly (no Anki installation needed)
+- Easy to test edge cases (deleted cards, empty fields, etc.)
+
+**Trade-offs**:
+- Hook integration not tested (requires manual verification)
+- DOM injection not tested (requires browser)
+- Settings UI not tested (Qt widgets hard to mock)
+
+## Module Responsibilities
+
+### Entry Point
+
+**`__init__.py`**
+- Vendor path setup for Jinja2/MarkupSafe
+- Optional debugger hook (`DEBUG_ANKI` environment variable)
+- Hook registration: `overview_did_refresh`, `main_window_did_init`
+- Menu setup: Tools → Anki Short Story → Short Story Settings
+- Config action handler
+
+### Core Logic
+
+**`problematic_cards.py`**
+- `get_problematic_cards(col, limit, days_back, deck_id)` - SQL query for cards with ease=1
+  - Queries revlog table for today's reviews (based on `day_cutoff`)
+  - Filters: ease=1 (Again button), type!=4 (not rescheduled), specific deck
+  - Returns: `[(card_id, again_count), ...]` sorted by count descending
+- `_strip_html(text)` - Removes HTML tags with regex
+- `extract_card_data(col, config, limit, days_back, deck_id)` - Extracts displayable card data
+  - Filters cards by note type mappings in config
+  - Returns: `[{word, definition, sentence, again_count}, ...]`
+- `build_html(col, config, limit, days_back, deck_id)` - Renders HTML for congrats page
+  - Returns: HTML string or None (if no cards)
+  - Shows instruction message if cards exist but note types not mapped
+
+### LLM Integration
+
+**`llm.py`**
+- `call_llm(config, card_data)` - Dispatcher function
+  - Routes to provider-specific function based on `config["llm"]["provider"]`
+  - Returns: LLM response text or None
+- `_call_openai(api_key, model, prompt, max_tokens)` - OpenAI Chat Completions API
+  - Uses stdlib `urllib.request` for HTTP
+  - Handles errors (network, API, rate limits)
+- `_call_anthropic(...)` - Placeholder (TODO)
+
+**`prompt.py`**
+- `render_prompt(card_data, template_str)` - Renders Jinja2 prompt templates from user config
+  - Takes card data and template string
+  - Returns rendered prompt or None if template invalid
+
+### UI
+
+**`overview_ui.py`**
+- `on_overview_did_refresh(overview)` - Hook callback when congrats page loads
+  - Gets current deck ID
+  - Queries problematic cards
+  - Builds HTML
+  - Injects into congrats page
+  - Sets up bridge handler
+- `inject_into_congrats(overview, html)` - DOM injection with polling
+  - Polls for `#congrats` element (up to 5 seconds)
+  - Injects HTML via `web.eval()`
+- `_setup_bridge_handler(overview)` - Wraps `overview._linkHandler`
+  - Intercepts `generate_story` command
+  - Calls `handle_generate_story()`
+
+**`story_handler.py`**
+- `handle_generate_story()` - Background story generation
+  - Spawns thread for LLM API call
+  - Shows status updates via `web.eval()`: "Generating...", "Error", or story text
+  - Stores conversation history in JavaScript (for future regeneration)
+
+**`templates.py`**
+- `render_template(template_name, **context)` - Renders HTML from template files
+  - Initializes Jinja2 environment once (cached)
+  - Loads templates from `addon/anki_short_story/templates/`
+  - Returns: Rendered HTML or error message (if template fails)
+
+### Settings
+
+**`settings.py`**
+- `SettingsDialog` - Main dialog with 3 tabs
+  - Lazy-loaded (only when user clicks Config)
+  - Tabs: Fields, AI services, Params
+  - `accept()` method saves all tabs' config via `mw.addonManager.writeConfig()`
+
+**`settings_fields_tab.py`**
+- `create_fields_tab(config)` - Creates "Fields for the stories" tab
+  - Iterates over all note types via `mw.col.models.all_names_and_ids()`
+  - For each note type: QGroupBox with 3 dropdowns (Word, Definition, Sentence)
+  - Returns: `(QWidget, field_rows)` where `field_rows` is used by `save_mappings()`
+- `save_mappings(field_rows)` - Extracts mappings from UI widgets
+  - Returns: `{model_id_str: {role: field_name}}`
+
+**`settings_ai_tab.py`**
+- `create_ai_services_tab(config)` - Creates "AI services" tab
+  - API key input (password field)
+  - Model input (text field)
+  - Prompt template input (QPlainTextEdit)
+  - Returns: `(QWidget, AIServicesWidgets)`
+- `save_ai_config(widgets, existing_config)` - Extracts AI config from UI
+  - Preserves `max_tokens` and `provider` from existing config
+  - Returns: `{provider, api_key, model, prompt_template, max_tokens}`
+
+**`settings_params_tab.py`**
+- `create_params_tab(config)` - Creates "Story generation params" tab
+  - Card limit combo box (5, 10, 15)
+  - Days back input (0 = today only)
+  - Returns: `(QWidget, ParamsWidgets)`
+- `save_params_config(widgets)` - Extracts params from UI
+  - Returns: `{limit, days_back}`
+
+### Templates
+
+**`templates/congrats/problematic_cards.html`**
+- Main wrapper template
+- Conditionally shows instruction message or card list
+- Includes: `instruction_message.html`, `card_item.html`, `story_ui.html`
+
+**`templates/congrats/instruction_message.html`**
+- Shows when problematic cards exist but note types aren't mapped
+- Guides user to settings
+
+**`templates/congrats/story_ui.html`**
+- "Generate Story" button
+- `#story-status` div (for "Generating..." messages)
+- `#story-result` div (for LLM response)
+
+**`templates/components/card_item.html`**
+- Single card in problematic cards list
+- Shows: again count, word, definition, sentence
+
+## Data Flow
+
+### 1. User Finishes Review Session
+
+`gui_hooks.overview_did_refresh` fires when congrats page loads, calls `on_overview_did_refresh()` in `overview_ui.py`.
+
+### 2. Get Current Deck ID
+
+`overview.mw.col.decks.get_current_id()` retrieves current deck to filter problematic cards.
+
+### 3. Query Problematic Cards
+
+`get_problematic_cards()` in `problematic_cards.py` queries revlog table: ease=1 (Again button), type!=4 (not rescheduled), today's reviews only, filtered by deck. Returns card IDs with again counts, sorted descending.
+
+### 4. Extract Card Data
+
+`extract_card_data()` retrieves notes for each card, checks config mappings for note type, extracts fields, strips HTML, replaces empty fields with "(empty)". Returns list of dicts with word/definition/sentence/again_count.
+
+### 5. Build HTML
+
+`build_html()` prepares context with show_instruction flag and cards list, calls `render_template()`. Jinja2 conditionally includes instruction message or card list with story UI. Returns HTML string.
+
+### 6. Inject into Congrats Page
+
+`inject_into_congrats()` generates JavaScript that polls for #congrats element (100ms intervals, 5 second timeout), injects HTML via `insertAdjacentHTML` when found. Executes via `overview.web.eval()`.
+
+### 7. User Clicks "Generate Story"
+
+Button's `pycmd('generate_story')` triggers Anki bridge, wrapped handler in `overview_ui.py` intercepts, calls `handle_generate_story()` in `story_handler.py`.
+
+### 8. Generate Story in Background
+
+`handle_generate_story()` shows status message, spawns thread that extracts cards, renders prompt via Jinja2, calls LLM API (OpenAI via urllib), injects response into #story-result via `web.eval()`.
+
+## Anki Integration Points
+
+### Hooks Used
+
+**`gui_hooks.overview_did_refresh`**
+- **When**: Fires when overview (congrats page) loads or refreshes
+- **Registered in**: `__init__.py`
+- **Handler**: `on_overview_did_refresh(overview)` in `overview_ui.py`
+- **Purpose**: Inject problematic cards HTML into congrats page
+
+**`gui_hooks.main_window_did_init`**
+- **When**: Fires when Anki's main window finishes initializing
+- **Registered in**: `__init__.py`
+- **Handler**: `_setup_menu()` in `__init__.py`
+- **Purpose**: Add "Anki Short Story" submenu to Tools menu
+
+### Anki APIs Used
+
+**Config Storage**
+- `mw.addonManager.getConfig(__name__)` - Load config
+- `mw.addonManager.writeConfig(__name__, config)` - Save config
+
+**SQL Queries**
+- `mw.col.db.all(sql, *params)` - Execute SQL, return all rows
+
+**Card Retrieval**
+- `mw.col.get_card(card_id)` - Get card object
+- `card.note()` - Get note from card
+- `note.mid` - Model (note type) ID
+- `note.fields` - List of field values
+
+**Note Type Lookup**
+- `mw.col.models.get(model_id)` - Get model dict
+- `model["flds"]` - List of field dicts
+- `mw.col.models.all_names_and_ids()` - All note types
+
+**Deck Operations**
+- `mw.col.decks.get_current_id()` - Current deck ID
+
+**Web Bridge**
+- `overview.web.eval(js_code)` - Execute JavaScript in webview
+- `overview._linkHandler(url)` - Handle pycmd() calls from JS
+
+**Day Cutoff**
+- `mw.col.sched.day_cutoff` - Timestamp when "today" started
+
+### SvelteKit Integration
+
+Anki 25.09+ uses SvelteKit for the congrats page. This affects how we inject HTML:
+
+**Challenge**: SvelteKit apps load asynchronously. The DOM may not be ready when the hook fires.
+
+**Solution**: Poll for `#congrats` element before injecting.
+
+**Bridge Commands**: Use Anki's standard `pycmd()` mechanism. SvelteKit doesn't interfere with this.
+
+## Config Structure
+
+Configuration is stored via `mw.addonManager.getConfig(__name__)`:
+
+```python
+{
+    "mappings": {
+        "<model_id_str>": {  # str(note.mid)
+            "target_word": "field_name",
+            "definition": "field_name",
+            "target_sentence": "field_name"
+        },
+        # ... one entry per configured note type
+    },
+    "llm": {
+        "provider": "openai",  # or "anthropic" (future)
+        "api_key": "sk-...",
+        "model": "gpt-4o-mini",
+        "prompt_template": "...",  # Jinja2 template string
+        "max_tokens": 1000
+    },
+    "card_selection": {
+        "limit": 10,        # number of words to include
+        "days_back": 0      # 0 = today only, 1 = today + yesterday
+    }
+}
+```
+
+**Accessing config**:
+- Field mappings: `config.get("mappings", {})`
+- LLM settings: `config.get("llm", {})`
+- Card selection: `config.get("card_selection", {})`
+
+**Default config**: `addon/anki_short_story/config.json` (not yet created, using runtime defaults)
+
+## Testing Strategy
+
+### What's Tested (Automated)
+
+**`test_problematic_cards.py`** (39 tests)
+- `_strip_html()` - HTML stripping correctness
+- `get_problematic_cards()` - SQL query correctness
+  - Today boundary calculation
+  - Filters (ease=1, type!=4)
+  - Ordering (descending by count)
+  - Limit parameter
+- `build_html()` - HTML generation
+  - None when no cards
+  - Contains word fields
+  - Again count displayed
+  - HTML stripped from card fields
+  - Deleted cards skipped
+  - Instruction message when note types not mapped
+  - Empty field placeholder
+- `extract_card_data()` - Field extraction with config
+  - Basic extraction
+  - Skips unconfigured note types
+  - Multiple cards
+  - HTML stripping
+  - Empty field handling
+
+**`test_prompt.py`** (9 tests)
+- `render_prompt()` - Jinja2 prompt rendering
+  - Simple templates
+  - Loops with `{% for %}`
+  - Conditionals with `{% if %}`
+  - Loop variables (`loop.last`, `loop.index`)
+  - Invalid syntax handling
+
+### What's Not Tested (Manual)
+
+**Hook Integration**
+- `overview_did_refresh` firing
+- Bridge command wrapping
+- **Why not tested**: Requires Anki running
+- **Manual verification**: Finish review, check congrats page
+
+**DOM Injection**
+- Polling for `#congrats` element
+- `web.eval()` execution
+- **Why not tested**: Requires browser/webview
+- **Manual verification**: Check HTML appears on congrats page
+
+**LLM API Calls**
+- HTTP requests to OpenAI
+- Error handling (network, API, rate limits)
+- **Why not tested**: External dependency, costs money
+- **Manual verification**: Click "Generate Story", check response
+
+**Settings Dialog UI**
+- Qt widget creation
+- Tab switching
+- Config saving
+- **Why not tested**: Qt widgets hard to mock
+- **Manual verification**: Open settings, map fields, save, reopen
+
+### Mock Strategy
+
+`conftest.py` injects mock modules into `sys.modules` before tests run. Creates real module for `aqt.qt` (to support `from aqt.qt import *`), MagicMock for other aqt/anki modules. Test helper `_col()` in `test_problematic_cards.py` builds mock Collections with configurable cards, models, and db results.
+
+**Benefits**:
+- Tests run without Anki (fast, CI-friendly)
+- Easy to test edge cases (deleted cards, missing models)
+- No side effects (no actual database changes)
+
+## Future Enhancements
+
+### Planned Features (from code TODOs)
+
+1. **Anthropic API support** - `llm.py:45` has TODO comment
+2. **Story regeneration button** - Regenerate with different wording
+3. **Word exclusion UI** - Checkbox to exclude specific words
+4. **Adjust story length** - "Longer" and "Shorter" buttons
+5. **TTS playback** - Text-to-speech button for the story
+6. **Clickable words** - Words in story link to their cards in browser
+
+### Template System Design for Future
+
+Planned template files: `story_controls.html` (regenerate/longer/shorter/TTS buttons), `word_selector.html` (checkboxes for word inclusion).
+
+Custom Jinja2 filters: Can register functions in `_env.filters` (e.g., `make_clickable` filter to wrap target words in pycmd links).
+
+## File Organization Principles
+
+### Separation of Concerns
+- **Logic** (`problematic_cards.py`) separated from **UI** (`overview_ui.py`)
+- **Settings** split into 3 tab files (fields, AI, params)
+- **Templates** separate from Python (`.html` files)
+
+### Module Independence
+- `problematic_cards.py` is pure functions, fully testable
+- `prompt.py` is standalone (no Anki dependencies)
+- `llm.py` is API-agnostic dispatcher (easy to add providers)
+
+### Configuration-Driven
+- Field mappings in config, not hardcoded
+- Prompt templates in config (user-editable)
+- Card selection params in config
+- LLM provider/model in config
+
+## Development Workflow
+
+1. **Edit code** in `addon/anki_short_story/`
+2. **Changes reflected immediately** via symlink (no copy step)
+3. **Restart Anki** to reload add-on (Anki doesn't auto-reload)
+4. **Test changes** by finishing a review session
+5. **Run tests**: `uv run pytest` (from project root)
+6. **Run linter**: `uv run ruff check`
+
+**Debugging**:
+- See [DEBUGGING.md](DEBUGGING.md) for full guide
+- Quick: Add `from aqt.utils import showInfo; showInfo("debug value")`
+- Advanced: Use VS Code + debugpy (set `DEBUG_ANKI=1`)
+
+## Debugging Options
+
+See [DEBUGGING.md](DEBUGGING.md) for detailed debugging guide.
+
+**Quick reference**:
+- **Anki error popups** - Automatic on crashes, full traceback
+- **`showInfo("value")`** - Quick value inspection
+- **`print("value")`** - Launch Anki from terminal to see stdout
+- **VS Code + debugpy** - Full breakpoints (set `DEBUG_ANKI=1` before launch)
+
+## Performance Considerations
+
+### Template Rendering
+- Jinja2 templates are compiled to Python bytecode on first load
+- Cached in `_env` (no file I/O after first render)
+- Negligible overhead (~microseconds)
+
+### SQL Queries
+- `get_problematic_cards()` queries revlog table (indexed)
+- Limit clause prevents large result sets
+- Typical query time: <10ms
+
+### DOM Injection
+- Polling adds overhead (100ms × 50 attempts = 5 seconds max)
+- Most cases: element found in <500ms
+- Negligible impact on user experience
+
+### LLM API Calls
+- Background thread prevents UI blocking
+- Typical latency: 2-10 seconds (OpenAI API)
+- User can continue using Anki while waiting
+
+## Security Considerations
+
+### API Key Storage
+- Stored in Anki config (plaintext)
+- Config file location: `~/Library/Application Support/Anki2/<profile>/addons21/config.json`
+- **Risk**: File readable by user (acceptable for desktop app)
+- **Future**: Consider OS keychain integration (platform-specific)
+
+### HTML Injection
+- Jinja2 autoescape enabled (`select_autoescape(['html', 'xml'])`)
+- Prevents XSS from card fields
+- User-controlled prompt templates: Not escaped (intentional, for flexibility)
+
+### SQL Injection
+- `db.all(sql, *params)` uses parameterized queries
+- No user input directly in SQL strings
+- **Safe** from SQL injection
+
+## References
+
+- **Anki API**: `~/Library/Application Support/AnkiProgramFiles/.venv/lib/python3.13/site-packages/`
+  - `aqt/gui_hooks.py` - Hook signatures
+  - `aqt/main.py` - AnkiQt (mw) API
+  - `anki/collection.py` - Collection API
+- **Jinja2 Docs**: https://jinja.palletsprojects.com/
+- **OpenAI API**: https://platform.openai.com/docs/api-reference

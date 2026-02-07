@@ -10,14 +10,37 @@ Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each su
 
 ```
 addon/
-  anki_short_story/         — the add-on package (entry point: __init__.py)
-      problematic_cards.py  — isolated query + display logic
+  anki_short_story/              — the add-on package
+    __init__.py                  — entry point, hook registration, menu setup
+    problematic_cards.py         — SQL queries, card extraction, HTML building
+    llm.py                       — LLM API integration (OpenAI, Anthropic TODO)
+    prompt.py                    — Jinja2 prompt template rendering
+    templates.py                 — HTML template rendering
+    overview_ui.py               — DOM injection, bridge command wrapping
+    story_handler.py             — background story generation (threading)
+    settings.py                  — main settings dialog (3 tabs)
+    settings_fields_tab.py       — note type field mappings
+    settings_ai_tab.py           — API key, model, prompt template
+    settings_params_tab.py       — card limit, days back
+    templates/
+      congrats/                  — congrats page templates
+        problematic_cards.html   — main wrapper
+        instruction_message.html — unmapped note types message
+        story_ui.html            — story button and result area
+      components/                — reusable UI components
+        card_item.html           — single card list item
+    vendor/                      — bundled dependencies
+      jinja2/                    — template engine
+      markupsafe/                — Jinja2 dependency
 tests/
-  conftest.py               — mocks aqt/anki so tests run outside Anki
-  test_problematic_cards.py
-pyproject.toml              — pytest config, ruff (bug-only linter) config
-DEBUGGING.md                — how to connect the add-on to Anki, how to debug
-TESTING.md                  — how to run tests and linter
+  conftest.py                    — mocks aqt/anki so tests run outside Anki
+  test_problematic_cards.py      — tests for SQL, HTML generation, field mapping
+  test_prompt.py                 — tests for Jinja2 prompt rendering
+pyproject.toml                   — pytest config, ruff (bug-only linter) config
+README.md                        — user-facing documentation
+ARCHITECTURE.md                  — architectural decisions and module design
+DEBUGGING.md                     — how to connect the add-on to Anki, how to debug
+TESTING.md                       — how to run tests and linter
 ```
 
 ## Key facts
@@ -35,16 +58,71 @@ TESTING.md                  — how to run tests and linter
 
 ## Template System
 
-The add-on uses **Jinja2** (bundled with Anki 25.09) for templating:
+The add-on uses **Jinja2** (bundled with Anki 25.09) for two purposes:
 
-- **LLM prompts**: `prompt.py` renders prompts using Jinja2 template strings from config
-- **HTML generation**: `templates.py` renders HTML for the congrats page from template files in `addon/anki_short_story/templates/`
+### 1. LLM Prompt Rendering (`prompt.py`)
 
-Template files are organized by purpose:
-- `templates/congrats/` — congrats page UI components
-- `templates/components/` — reusable UI elements
+Renders prompts using Jinja2 template strings from config (user-editable in settings). Templates access `cards` variable with word/definition/sentence/again_count fields. Returns rendered prompt or None if invalid.
 
-Benefits: Clean separation of logic and presentation, easy to add UI features without string concatenation.
+### 2. HTML Generation (`templates.py`)
+
+Renders HTML for the congrats page from template files:
+- Templates located in `addon/anki_short_story/templates/`
+- Organized by purpose:
+  - `templates/congrats/` — page-level templates
+  - `templates/components/` — reusable UI elements
+- Jinja2 environment with autoescape enabled (prevents XSS)
+- Template loading cached (no file I/O after first render)
+
+**Template Files**:
+- `problematic_cards.html` - Main wrapper with conditional logic
+- `instruction_message.html` - Unmapped note types message
+- `story_ui.html` - Story button and result divs
+- `card_item.html` - Single card list item
+
+Python prepares context dict (show_instruction flag, cards list), `render_template()` renders. See `build_html()` in `problematic_cards.py`.
+
+**Benefits**:
+- Clean separation of logic and presentation
+- Easy to add UI features without string concatenation
+- Jinja2 handles HTML escaping automatically
+- Reusable components via `{% include %}`
+- Future features (buttons, controls) just add new templates
+
+## Config Structure
+
+Configuration is stored via `mw.addonManager.getConfig(__name__)` and has three main sections:
+
+```python
+{
+    "mappings": {
+        "<model_id>": {           # str(note_type_id)
+            "target_word": "field_name",
+            "definition": "field_name",
+            "target_sentence": "field_name"
+        },
+        # ... one entry per configured note type
+    },
+    "llm": {
+        "provider": "openai",     # or "anthropic" (future)
+        "api_key": "sk-...",
+        "model": "gpt-4o-mini",
+        "prompt_template": "...", # Jinja2 template string
+        "max_tokens": 1000
+    },
+    "card_selection": {
+        "limit": 10,              # number of words to include in story
+        "days_back": 0            # 0 = today only, 1 = today + yesterday, etc.
+    }
+}
+```
+
+**Accessing config**:
+- Field mappings: `config.get("mappings", {})`
+- LLM settings: `config.get("llm", {})`
+- Card selection: `config.get("card_selection", {})`
+
+**Note**: A note type only appears on the congrats page if all three fields (target_word, definition, target_sentence) are mapped. Partial or missing mappings cause that note type to be skipped.
 
 ## Running tests and linter
 
@@ -91,7 +169,15 @@ Key files to read before writing add-on code:
 | `anki/notes.py` | Note object and operations |
 | `anki/decks.py` | Deck operations |
 
-## Code style
+## Code Style
 
-Use types wherever possible. 
-Don't make too many comments. If a logic block deserves a comment, it should be a function call instead of comment. 
+- **Use types wherever possible** - Function signatures, return types, local variables
+- **Functions should be self-documenting** - Avoid excessive comments
+- **If logic needs a comment, extract it into a named function** - Code clarity over inline comments
+- **Docstrings for public APIs** - Document what functions do, their parameters, and return values
+- **Pure functions preferred** - Easier to test, no hidden state or side effects
+- **Configuration-driven** - Use config for user preferences, not hardcoded values
+
+## IDE
+
+Use **VS Code** for Python/add-on work (has Python extension + debugpy). IntelliJ on this machine does not have the Python plugin. 
