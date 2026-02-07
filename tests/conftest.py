@@ -18,6 +18,14 @@ from unittest.mock import MagicMock
 _qt = types.ModuleType("aqt.qt")
 _qt.QAction = MagicMock()
 _qt.qconnect = MagicMock()
+# Qt widgets for reviewer_menu.py
+_qt.QDialog = MagicMock()
+_qt.QVBoxLayout = MagicMock()
+_qt.QHBoxLayout = MagicMock()
+_qt.QLabel = MagicMock()
+_qt.QTextEdit = MagicMock()
+_qt.QPushButton = MagicMock()
+_qt.Qt = MagicMock()
 sys.modules.setdefault("aqt.qt", _qt)
 
 # ---------------------------------------------------------------------------

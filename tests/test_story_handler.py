@@ -5,7 +5,7 @@ These tests run outside Anki via mocks in conftest.py.
 
 import json
 
-from anki_short_story.story_handler import filter_cards_by_ids
+from anki_short_story.story_service import filter_cards_by_ids
 
 
 # ---------------------------------------------------------------------------

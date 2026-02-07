@@ -55,8 +55,10 @@ from aqt.qt import qconnect  # noqa: E402
 # Problematic-cards summary — fires once when the review session ends
 # ---------------------------------------------------------------------------
 from .overview_ui import on_overview_did_refresh  # noqa: E402
+from .reviewer_menu import setup_reviewer_menu  # noqa: E402
 
 gui_hooks.overview_did_refresh.append(on_overview_did_refresh)
+setup_reviewer_menu()
 
 # ---------------------------------------------------------------------------
 # Settings — "Config" button in the add-on manager opens our custom dialog

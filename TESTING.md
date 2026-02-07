@@ -28,8 +28,10 @@ on first run, and caches everything.  Subsequent runs are fast.
 | `extract_card_data` | Field extraction with config mappings, HTML stripping, empty field handling, note type filtering, card_id inclusion |
 | **prompt.py** ||
 | `render_prompt` | Jinja2 template rendering, loops, conditionals, loop variables (loop.last, loop.index), invalid syntax handling |
-| **story_handler.py** ||
+| **story_service.py** ||
 | `filter_cards_by_ids` | Card filtering for interactive word removal, None handling, empty list, order preservation, field preservation |
+| `generate_story` | API key validation, card extraction, filtering, prompt rendering, LLM call, error handling |
+| **story_handler.py** ||
 | Bridge command parsing | generate_story: and open_browser: command formats, JSON parsing, large IDs |
 
 ### How it works
@@ -41,7 +43,8 @@ normal Python process — no running Anki required.
 **Test files**:
 - `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping, interactive UI (58 tests)
 - `test_prompt.py` - Tests for Jinja2 prompt rendering (9 tests)
-- `test_story_handler.py` - Tests for card filtering and bridge command parsing (17 tests)
+- `test_story_handler.py` - Tests for bridge command parsing (7 tests)
+- `test_story_service.py` - Tests for pure story generation logic (21 tests)
 
 Pure functions in `problematic_cards.py`, `prompt.py`, and `story_handler.py` are tested directly.
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically

@@ -17,7 +17,9 @@ addon/
     prompt.py                    — Jinja2 prompt template rendering
     templates.py                 — HTML template rendering
     overview_ui.py               — DOM injection, bridge command wrapping
-    story_handler.py             — background story generation (threading)
+    story_service.py             — pure story generation logic (no UI)
+    story_handler.py             — congrats page story generation (threading)
+    reviewer_menu.py             — reviewer More menu integration
     settings.py                  — main settings dialog (3 tabs)
     settings_fields_tab.py       — note type field mappings
     settings_ai_tab.py           — API key, model, prompt template
@@ -36,6 +38,8 @@ tests/
   conftest.py                    — mocks aqt/anki so tests run outside Anki
   test_problematic_cards.py      — tests for SQL, HTML generation, field mapping
   test_prompt.py                 — tests for Jinja2 prompt rendering
+  test_story_handler.py          — tests for bridge command parsing
+  test_story_service.py          — tests for story generation logic
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
 README.md                        — user-facing documentation
 ARCHITECTURE.md                  — architectural decisions and module design
