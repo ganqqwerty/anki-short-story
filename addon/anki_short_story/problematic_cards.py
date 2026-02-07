@@ -153,15 +153,37 @@ def build_html(
 
     Returns:
         HTML string or None if there are no problematic cards.
+        If problematic cards exist but note types aren't mapped, returns an instruction message.
 
     Cards whose Note Type has no complete mapping in config["mappings"] are skipped.
     The caller is responsible for displaying the result (e.g. injecting into
     the congrats page).
     """
-    card_data = extract_card_data(col, config, limit=limit, days_back=days_back, deck_id=deck_id)
-    if not card_data:
-        return None
+    # First check if there are any problematic cards at all
+    raw_cards = get_problematic_cards(col, limit=limit, days_back=days_back, deck_id=deck_id)
+    if not raw_cards:
+        return None  # No problematic cards at all
 
+    # Now filter by mappings
+    card_data = extract_card_data(col, config, limit=limit, days_back=days_back, deck_id=deck_id)
+
+    # If we had problematic cards but they were all filtered out, show instruction message
+    if not card_data:
+        return (
+            '<div style="margin-top:24px; text-align:left; display:inline-block;">'
+            "<b>Cards you struggled with today:</b>"
+            '<p style="margin-top:8px; color:#d32f2f;">You have problematic cards, but their note types are not configured yet.</p>'
+            '<p style="margin-top:8px;">To see them and generate stories:</p>'
+            '<ol style="margin-top:4px; margin-left:20px;">'
+            '<li>Go to <b>Tools → Add-ons → Anki Short Story → Config</b></li>'
+            '<li>Find your note type in the list</li>'
+            '<li>Map the fields: <b>Word</b>, <b>Definition</b>, and <b>Sentence</b></li>'
+            '<li>Click OK and restart your review session</li>'
+            '</ol>'
+            "</div>"
+        )
+
+    # We have displayable cards, show them
     lines: list[str] = []
     for card in card_data:
         lines.append(

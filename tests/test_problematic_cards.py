@@ -211,8 +211,12 @@ class TestBuildHtml:
         html = build_html(col, _FULL_CONFIG)
         assert "kept" in html
 
-    def test_all_cards_deleted_returns_none(self):
-        assert build_html(_col(cards={}, db_rows=[(999, 1)]), _FULL_CONFIG) is None
+    def test_all_cards_deleted_shows_instruction(self):
+        """Problematic cards exist in revlog but can't be retrieved → show instruction."""
+        html = build_html(_col(cards={}, db_rows=[(999, 1)]), _FULL_CONFIG)
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
     def test_empty_field_shows_placeholder(self):
         col = _col(
@@ -262,19 +266,29 @@ class TestBuildHtmlWithConfig:
 
     # --- config absent or empty -----------------------------------------------
 
-    def test_none_config_skips_all(self):
-        """config=None → no mappings → every card skipped → None."""
-        assert build_html(self._one_card(), None) is None
+    def test_none_config_shows_instruction(self):
+        """config=None → no mappings → show instruction message."""
+        html = build_html(self._one_card(), None)
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
-    def test_empty_mappings_skips_all(self):
-        assert build_html(self._one_card(), {"mappings": {}}) is None
+    def test_empty_mappings_shows_instruction(self):
+        """Empty mappings dict → show instruction message."""
+        html = build_html(self._one_card(), {"mappings": {}})
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
     # --- unconfigured / configured note types ---------------------------------
 
-    def test_unconfigured_mid_skipped(self):
-        """Card's mid (100) not in mappings → skipped."""
+    def test_unconfigured_mid_shows_instruction(self):
+        """Card's mid (100) not in mappings → show instruction."""
         config = {"mappings": {"999": _FULL_MAPPING}}
-        assert build_html(self._one_card(), config) is None
+        html = build_html(self._one_card(), config)
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
     def test_configured_mid_rendered(self):
         """Card's mid is in mappings → all three fields appear."""
@@ -286,17 +300,23 @@ class TestBuildHtmlWithConfig:
 
     # --- incomplete / stale mappings ------------------------------------------
 
-    def test_partial_mapping_skipped(self):
-        """Mapping missing target_sentence → treated as unconfigured."""
+    def test_partial_mapping_shows_instruction(self):
+        """Mapping missing target_sentence → show instruction."""
         config = {"mappings": {str(_MODEL_ID): {"target_word": "Front", "definition": "Def"}}}
-        assert build_html(self._one_card(), config) is None
+        html = build_html(self._one_card(), config)
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
-    def test_field_name_missing_from_model(self):
-        """Mapping references a field name that no longer exists → KeyError → skip."""
+    def test_field_name_missing_from_model_shows_instruction(self):
+        """Mapping references a field name that no longer exists → show instruction."""
         config = {"mappings": {str(_MODEL_ID): {
             "target_word": "Nonexistent", "definition": "Def", "target_sentence": "Sent",
         }}}
-        assert build_html(self._one_card(), config) is None
+        html = build_html(self._one_card(), config)
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
     # --- mixed note types -----------------------------------------------------
 
@@ -330,14 +350,17 @@ class TestBuildHtmlWithConfig:
 
     # --- model lookup failure -------------------------------------------------
 
-    def test_model_returns_none_skipped(self):
-        """col.models.get returns None (model deleted) → card skipped."""
+    def test_model_returns_none_shows_instruction(self):
+        """col.models.get returns None (model deleted) → show instruction."""
         col = _col(
             cards={1: (999, ["w", "d", "s"])},
             models={},  # no model 999
         )
         config = {"mappings": {"999": _FULL_MAPPING}}
-        assert build_html(col, config) is None
+        html = build_html(col, config)
+        assert html is not None
+        assert "not configured yet" in html
+        assert "Tools → Add-ons" in html
 
 
 # ---------------------------------------------------------------------------
