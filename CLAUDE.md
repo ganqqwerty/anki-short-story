@@ -28,7 +28,8 @@ addon/
       congrats/                  — congrats page templates
         problematic_cards.html   — main wrapper
         instruction_message.html — unmapped note types message
-        story_ui.html            — story button and result area
+      story/                     — reusable story generator
+        story_generator.html     — complete UI (tags, button, result, JS)
       components/                — reusable UI components
         card_tag.html            — interactive word tag (clickable, removable)
     vendor/                      — bundled dependencies
@@ -79,12 +80,19 @@ Renders HTML for the congrats page from template files:
 - Template loading cached (no file I/O after first render)
 
 **Template Files**:
-- `problematic_cards.html` - Main wrapper with conditional logic
-- `instruction_message.html` - Unmapped note types message
-- `story_ui.html` - Story button and result divs
-- `card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
+- `congrats/problematic_cards.html` - Main wrapper with conditional logic
+- `congrats/instruction_message.html` - Unmapped note types message
+- `story/story_generator.html` - Complete story UI (word tags, generate button, result area, all JS)
+- `components/card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
 
 Python prepares context dict (show_instruction flag, cards list), `render_template()` renders. See `build_html()` in `problematic_cards.py`.
+
+**Story Generator Architecture**:
+The `story_generator.html` template is a self-contained UI component used by both:
+- **Congrats page** (injected via `overview_ui.py`)
+- **Reviewer dialog** (standalone `AnkiWebView` via `reviewer_menu.py`)
+
+Both places show identical UI: word tags + Generate button + story result area.
 
 **Benefits**:
 - Clean separation of logic and presentation

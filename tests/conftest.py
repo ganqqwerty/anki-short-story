@@ -29,6 +29,13 @@ _qt.Qt = MagicMock()
 sys.modules.setdefault("aqt.qt", _qt)
 
 # ---------------------------------------------------------------------------
+# aqt.webview: mock for AnkiWebView used in reviewer_menu.py
+# ---------------------------------------------------------------------------
+_webview = types.ModuleType("aqt.webview")
+_webview.AnkiWebView = MagicMock()
+sys.modules.setdefault("aqt.webview", _webview)
+
+# ---------------------------------------------------------------------------
 # Everything else: MagicMock auto-creates any accessed attribute, so
 # ``from aqt import mw`` and ``from aqt.utils import showInfo`` just work.
 # ---------------------------------------------------------------------------

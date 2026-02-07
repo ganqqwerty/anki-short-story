@@ -1,9 +1,10 @@
 """Template rendering utilities using Jinja2.
 
-Renders HTML templates for the congrats page. Templates are stored in the
-templates/ directory and are rendered with structured data.
+Renders HTML templates for the congrats page and story dialogs. Templates are
+stored in the templates/ directory and are rendered with structured data.
 """
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -38,3 +39,51 @@ def render_template(template_name: str, **context: Any) -> str:
     except TemplateError as e:
         # Fallback to error message if template fails
         return f'<div style="color:red;">Template error: {e}</div>'
+
+
+def render_story_generator(cards: list[dict]) -> str:
+    """Render the complete story generator UI for use in a standalone webview.
+
+    This wraps the story_generator template in a full HTML document suitable
+    for loading directly into an AnkiWebView.
+
+    Args:
+        cards: List of card data dicts with word, definition, sentence,
+               again_count, and card_id fields.
+
+    Returns:
+        Complete HTML document string.
+    """
+    # Prepare JSON data for JavaScript
+    cards_json = json.dumps([{
+        "card_id": c["card_id"],
+        "word": c["word"],
+        "definition": c["definition"],
+        "again_count": c["again_count"]
+    } for c in cards])
+
+    # Render the story generator template
+    content = render_template(
+        "story/story_generator.html",
+        cards=cards,
+        cards_json=cards_json
+    )
+
+    # Wrap in full HTML document for standalone webview
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        body {{
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            padding: 16px;
+            margin: 0;
+            line-height: 1.5;
+        }}
+    </style>
+</head>
+<body>
+{content}
+</body>
+</html>"""

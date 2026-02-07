@@ -10,55 +10,6 @@ logger = logging.getLogger(__name__)
 
 _shown_this_session = False
 
-# JavaScript for interactive word tags - injected separately since innerHTML doesn't execute scripts
-# Functions must be on window object to be accessible from onclick handlers
-_INTERACTIVE_JS = """
-window.removedCardIds = new Set();
-
-window.getRemainingCardIds = function() {
-    var allCards = JSON.parse(document.getElementById('card-data').textContent);
-    console.log('[AnkiStory] getRemainingCardIds - allCards:', allCards);
-    console.log('[AnkiStory] getRemainingCardIds - removedCardIds:', Array.from(window.removedCardIds));
-    var remaining = allCards
-        .filter(function(c) { return !window.removedCardIds.has(c.card_id); })
-        .map(function(c) { return c.card_id; });
-    console.log('[AnkiStory] getRemainingCardIds - remaining:', remaining);
-    return remaining;
-};
-
-window.removeCard = function(cardId) {
-    console.log('[AnkiStory] removeCard called with cardId:', cardId, 'type:', typeof cardId);
-    window.removedCardIds.add(cardId);
-    console.log('[AnkiStory] removedCardIds after add:', Array.from(window.removedCardIds));
-    var el = document.querySelector('[data-card-id="' + cardId + '"]');
-    if (el) el.remove();
-};
-
-window.openBrowser = function(cardId) {
-    pycmd('open_browser:' + cardId);
-};
-
-window.generateStory = function() {
-    console.log('[AnkiStory] generateStory called');
-    var remainingIds = window.getRemainingCardIds();
-    console.log('[AnkiStory] remainingIds to send:', remainingIds);
-    if (remainingIds.length === 0) {
-        document.getElementById('story-status').innerText =
-            'No words remaining. Refresh page to restore.';
-        return;
-    }
-    document.getElementById('generate-btn').disabled = true;
-    document.getElementById('story-status').innerText = 'Generating...';
-    document.getElementById('story-result').innerHTML = '';
-    pycmd('generate_story:' + JSON.stringify(remainingIds));
-};
-
-window.onStoryComplete = function(success) {
-    document.getElementById('generate-btn').disabled = false;
-    if (success) document.getElementById('story-status').innerText = '';
-};
-"""
-
 
 def inject_into_congrats(overview, html: str) -> None:
     """Append HTML into the congrats page.
@@ -68,8 +19,8 @@ def inject_into_congrats(overview, html: str) -> None:
     appends our content once it appears.  json.dumps handles all escaping
     so the HTML is safe to embed in the JS string literal.
 
-    Note: Scripts in innerHTML don't execute, so we inject the interactive
-    JavaScript separately after the HTML is added.
+    Note: Scripts in innerHTML don't execute automatically, so after injection
+    we find any <script> tags and eval() their content manually.
     """
     overview.mw.web.eval(
         f"""
@@ -84,8 +35,13 @@ def inject_into_congrats(overview, html: str) -> None:
                     div.innerHTML = {json.dumps(html)};
                     container.appendChild(div);
 
-                    // Inject interactive JavaScript (scripts in innerHTML don't execute)
-                    {_INTERACTIVE_JS}
+                    // Execute scripts (innerHTML doesn't run them automatically)
+                    var scripts = div.querySelectorAll('script');
+                    scripts.forEach(function(script) {{
+                        if (script.type === '' || script.type === 'text/javascript') {{
+                            eval(script.textContent);
+                        }}
+                    }});
                 }} else if (attempts < 100) {{
                     attempts++;
                     setTimeout(tryInject, 50);

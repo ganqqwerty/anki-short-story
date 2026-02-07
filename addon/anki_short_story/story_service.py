@@ -36,6 +36,38 @@ def filter_cards_by_ids(
     return filtered
 
 
+def get_cards_for_story(
+    col,
+    config: dict,
+    deck_id: int | None = None,
+) -> list[dict]:
+    """Get problematic cards for story generation.
+
+    This is a convenience function to get card data without generating a story.
+    Useful for displaying word tags before the user clicks Generate.
+
+    Args:
+        col: Anki collection object
+        config: Add-on config dict
+        deck_id: Filter to specific deck (None = all decks)
+
+    Returns:
+        List of card data dicts with word, definition, sentence, again_count, card_id.
+    """
+    from .problematic_cards import extract_card_data
+
+    card_sel = config.get("card_selection", {})
+    cards = extract_card_data(
+        col,
+        config,
+        limit=card_sel.get("limit", 10),
+        days_back=card_sel.get("days_back", 0),
+        deck_id=deck_id
+    )
+    print(f"[AnkiStory] get_cards_for_story: found {len(cards)} cards for deck_id={deck_id}")
+    return cards
+
+
 def generate_story(
     col,
     config: dict,

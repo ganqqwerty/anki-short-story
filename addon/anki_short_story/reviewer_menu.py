@@ -2,9 +2,12 @@
 Reviewer menu integration — adds 'Generate Short Story' to the reviewer's More menu.
 
 This module provides the UI for generating stories during card review.
+It uses the same story generator template as the congrats page for consistent UX.
 The core story generation logic is in story_service.py.
 """
 
+import html as html_module
+import json
 import logging
 import threading
 
@@ -13,64 +16,114 @@ from aqt.qt import (
     QDialog,
     QVBoxLayout,
     QHBoxLayout,
-    QLabel,
-    QTextEdit,
     QPushButton,
     qconnect,
 )
 from aqt.utils import showInfo
+from aqt.webview import AnkiWebView
 
 logger = logging.getLogger(__name__)
 
 
-class StoryDialog(QDialog):
-    """Modal dialog to display generated story."""
+class StoryWebDialog(QDialog):
+    """Modal dialog with webview to display story generator UI.
 
-    def __init__(self, parent=None):
+    Uses the same story_generator.html template as the congrats page,
+    providing identical interactive functionality (word tags, generate button, etc.).
+    """
+
+    def __init__(self, parent, cards: list[dict], deck_id: int | None = None):
         super().__init__(parent)
+        self.cards = cards
+        self.deck_id = deck_id
         self.setWindowTitle("Short Story")
-        self.setMinimumSize(600, 450)
+        self.setMinimumSize(650, 550)
         self.setModal(True)
 
         layout = QVBoxLayout(self)
 
-        # Status label
-        self.status_label = QLabel("Generating story...")
-        self.status_label.setStyleSheet("font-weight: bold; color: #555;")
-        layout.addWidget(self.status_label)
+        # Web view for rich HTML content
+        self.webview = AnkiWebView(parent=self)
+        self.webview.set_bridge_command(self._on_bridge_cmd, self)
+        layout.addWidget(self.webview)
 
-        # Story text area
-        self.text_edit = QTextEdit()
-        self.text_edit.setReadOnly(True)
-        self.text_edit.setStyleSheet("font-size: 14px; line-height: 1.5;")
-        layout.addWidget(self.text_edit)
+        # Close button
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        close_btn = QPushButton("Close")
+        qconnect(close_btn.clicked, self.close)
+        btn_layout.addWidget(close_btn)
+        layout.addLayout(btn_layout)
 
-        # Button row
-        button_layout = QHBoxLayout()
-        button_layout.addStretch()
+        # Load the story generator UI
+        self._load_ui()
 
-        self.close_btn = QPushButton("Close")
-        qconnect(self.close_btn.clicked, self.close)
-        button_layout.addWidget(self.close_btn)
+    def _load_ui(self):
+        """Render and load the story generator template."""
+        from .templates import render_story_generator
 
-        layout.addLayout(button_layout)
+        html = render_story_generator(self.cards)
+        self.webview.setHtml(html)
+        print(f"[AnkiStory] StoryWebDialog loaded with {len(self.cards)} cards")
 
-    def set_loading(self):
-        """Show loading state."""
-        self.status_label.setText("Generating story...")
-        self.status_label.setStyleSheet("font-weight: bold; color: #555;")
-        self.text_edit.clear()
+    def _on_bridge_cmd(self, cmd: str):
+        """Handle pycmd() calls from JavaScript."""
+        print(f"[AnkiStory] StoryWebDialog bridge received: {cmd}")
 
-    def set_story(self, story: str):
-        """Display the generated story."""
-        self.status_label.setText("Story generated!")
-        self.status_label.setStyleSheet("font-weight: bold; color: #2e7d32;")
-        self.text_edit.setPlainText(story)
+        if cmd.startswith("generate_story:"):
+            self._handle_generate(cmd)
+        elif cmd.startswith("open_browser:"):
+            try:
+                card_id = int(cmd[len("open_browser:"):])
+                self._open_browser(card_id)
+            except ValueError:
+                pass
+        return None
 
-    def set_error(self, error: str):
-        """Display an error message."""
-        self.status_label.setText(f"Error: {error}")
-        self.status_label.setStyleSheet("font-weight: bold; color: #c62828;")
+    def _handle_generate(self, cmd: str):
+        """Generate story in background thread, update webview on complete."""
+        card_ids_json = cmd[len("generate_story:"):]
+        print(f"[AnkiStory] StoryWebDialog generating story for: {card_ids_json}")
+
+        try:
+            card_ids = json.loads(card_ids_json)
+        except json.JSONDecodeError as e:
+            print(f"[AnkiStory] JSON decode error: {e}")
+            return
+
+        config = mw.addonManager.getConfig(__name__.split('.')[0])
+
+        def _background():
+            from .story_service import generate_story
+
+            print(f"[AnkiStory] Starting background story generation from dialog, deck_id={self.deck_id}")
+            story, error = generate_story(mw.col, config, deck_id=self.deck_id, card_ids=card_ids)
+            print(f"[AnkiStory] Story generation complete: story={story is not None}, error={error}")
+
+            def _update():
+                if error:
+                    self.webview.eval(
+                        f"document.getElementById('story-status').innerText = 'Error: {error}';"
+                        "onStoryComplete(false);"
+                    )
+                else:
+                    escaped_story = html_module.escape(story)
+                    self.webview.eval(
+                        f"document.getElementById('story-status').innerText = '';"
+                        f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)};"
+                        "onStoryComplete(true);"
+                    )
+
+            mw.taskman.run_on_main(_update)
+
+        threading.Thread(target=_background, daemon=True).start()
+
+    def _open_browser(self, card_id: int):
+        """Open browser filtered to specific card."""
+        from aqt.browser import Browser
+
+        browser = Browser(mw, search=(f"cid:{card_id}",))
+        browser.show()
 
 
 def on_reviewer_context_menu(reviewer, menu) -> None:
@@ -83,7 +136,7 @@ def on_reviewer_context_menu(reviewer, menu) -> None:
 
 
 def _generate_from_reviewer(reviewer) -> None:
-    """Generate story for current deck from reviewer."""
+    """Open story dialog for current deck from reviewer."""
     print("[AnkiStory] _generate_from_reviewer called")
 
     card = reviewer.card
@@ -93,31 +146,21 @@ def _generate_from_reviewer(reviewer) -> None:
 
     # Get deck ID from the current card
     deck_id = card.did
-    print(f"[AnkiStory] Generating story for deck_id: {deck_id}")
+    print(f"[AnkiStory] Getting cards for deck_id: {deck_id}")
 
     config = mw.addonManager.getConfig(__name__.split('.')[0])
 
-    # Show dialog
-    dialog = StoryDialog(mw)
-    dialog.set_loading()
-    dialog.show()
+    # Get cards for story generation
+    from .story_service import get_cards_for_story
+    cards = get_cards_for_story(mw.col, config, deck_id=deck_id)
 
-    def _background():
-        from .story_service import generate_story
+    if not cards:
+        showInfo("No problematic cards found for this deck.")
+        return
 
-        print("[AnkiStory] Starting background story generation from reviewer")
-        story, error = generate_story(mw.col, config, deck_id=deck_id)
-        print(f"[AnkiStory] Story generation complete: story={story is not None}, error={error}")
-
-        def _update():
-            if error:
-                dialog.set_error(error)
-            else:
-                dialog.set_story(story)
-
-        mw.taskman.run_on_main(_update)
-
-    threading.Thread(target=_background, daemon=True).start()
+    # Show dialog with cards - user clicks Generate button
+    dialog = StoryWebDialog(mw, cards, deck_id=deck_id)
+    dialog.exec()
 
 
 def setup_reviewer_menu() -> None:

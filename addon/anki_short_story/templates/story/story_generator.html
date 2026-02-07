@@ -1,0 +1,73 @@
+<!-- Complete story generation UI - reusable in any webview context -->
+<!-- This template contains word tags, generate button, story result, and all JavaScript -->
+
+<!-- Hidden JSON data for JavaScript -->
+<script type="application/json" id="card-data">{{ cards_json|safe }}</script>
+
+<!-- Word tags section -->
+<b>Cards you struggled with today:</b>
+<div id="word-tags" style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px;">
+{%- for card in cards %}
+{% include 'components/card_tag.html' %}
+{%- endfor %}
+</div>
+
+<!-- Generate button and status -->
+<div style="margin-top:16px;">
+  <button id="generate-btn" onclick="generateStory();"
+          style="padding:8px 16px; cursor:pointer;">
+    Generate Story
+  </button>
+  <span id="story-status" style="margin-left:8px;"></span>
+</div>
+
+<!-- Story result area -->
+<div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>
+
+<!-- Interactive JavaScript -->
+<script>
+window.removedCardIds = new Set();
+
+window.getRemainingCardIds = function() {
+    var allCards = JSON.parse(document.getElementById('card-data').textContent);
+    console.log('[AnkiStory] getRemainingCardIds - allCards:', allCards);
+    console.log('[AnkiStory] getRemainingCardIds - removedCardIds:', Array.from(window.removedCardIds));
+    var remaining = allCards
+        .filter(function(c) { return !window.removedCardIds.has(c.card_id); })
+        .map(function(c) { return c.card_id; });
+    console.log('[AnkiStory] getRemainingCardIds - remaining:', remaining);
+    return remaining;
+};
+
+window.removeCard = function(cardId) {
+    console.log('[AnkiStory] removeCard called with cardId:', cardId, 'type:', typeof cardId);
+    window.removedCardIds.add(cardId);
+    console.log('[AnkiStory] removedCardIds after add:', Array.from(window.removedCardIds));
+    var el = document.querySelector('[data-card-id="' + cardId + '"]');
+    if (el) el.remove();
+};
+
+window.openBrowser = function(cardId) {
+    pycmd('open_browser:' + cardId);
+};
+
+window.generateStory = function() {
+    console.log('[AnkiStory] generateStory called');
+    var remainingIds = window.getRemainingCardIds();
+    console.log('[AnkiStory] remainingIds to send:', remainingIds);
+    if (remainingIds.length === 0) {
+        document.getElementById('story-status').innerText =
+            'No words remaining. Refresh page to restore.';
+        return;
+    }
+    document.getElementById('generate-btn').disabled = true;
+    document.getElementById('story-status').innerText = 'Generating...';
+    document.getElementById('story-result').innerHTML = '';
+    pycmd('generate_story:' + JSON.stringify(remainingIds));
+};
+
+window.onStoryComplete = function(success) {
+    document.getElementById('generate-btn').disabled = false;
+    if (success) document.getElementById('story-status').innerText = '';
+};
+</script>
