@@ -16,9 +16,8 @@ addon/
     llm.py                       — LLM API integration (OpenAI, Anthropic TODO)
     prompt.py                    — Jinja2 prompt template rendering
     templates.py                 — HTML template rendering
-    overview_ui.py               — DOM injection, bridge command wrapping
+    congrats_page.py             — congrats page UI (injection, bridge, story generation)
     story_service.py             — pure story generation logic (no UI)
-    story_handler.py             — congrats page story generation (threading)
     reviewer_menu.py             — reviewer More menu integration
     settings.py                  — main settings dialog (3 tabs)
     settings_fields_tab.py       — note type field mappings
@@ -39,7 +38,7 @@ tests/
   conftest.py                    — mocks aqt/anki so tests run outside Anki
   test_problematic_cards.py      — tests for SQL, HTML generation, field mapping
   test_prompt.py                 — tests for Jinja2 prompt rendering
-  test_story_handler.py          — tests for bridge command parsing
+  test_bridge_commands.py        — tests for bridge command parsing
   test_story_service.py          — tests for story generation logic
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
 README.md                        — user-facing documentation
@@ -89,7 +88,7 @@ Python prepares context dict (show_instruction flag, cards list), `render_templa
 
 **Story Generator Architecture**:
 The `story_generator.html` template is a self-contained UI component used by both:
-- **Congrats page** (injected via `overview_ui.py`)
+- **Congrats page** (injected via `congrats_page.py`)
 - **Reviewer dialog** (standalone `AnkiWebView` via `reviewer_menu.py`)
 
 Both places show identical UI: word tags + Generate button + story result area.
@@ -163,7 +162,7 @@ The JSON is already safely escaped by Python's `json.dumps()`, so `|safe` is app
 
 ### 4. Current JavaScript location
 
-Interactive JavaScript is defined in `overview_ui.py` as `_INTERACTIVE_JS` constant and injected via `web.eval()` after the HTML is added. This keeps all JS in one place and ensures it executes.
+Interactive JavaScript is defined in `templates/story/story_generator.html` as inline `<script>` tags. When injecting HTML via `innerHTML`, the scripts are manually executed using `eval(script.textContent)` — see `inject_into_congrats()` in `congrats_page.py`.
 
 ## Config Structure
 

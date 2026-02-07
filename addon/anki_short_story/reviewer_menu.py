@@ -64,11 +64,11 @@ class StoryWebDialog(QDialog):
 
         html = render_story_generator(self.cards)
         self.webview.setHtml(html)
-        print(f"[AnkiStory] StoryWebDialog loaded with {len(self.cards)} cards")
+        logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
 
     def _on_bridge_cmd(self, cmd: str):
         """Handle pycmd() calls from JavaScript."""
-        print(f"[AnkiStory] StoryWebDialog bridge received: {cmd}")
+        logger.debug("StoryWebDialog bridge received: %s", cmd)
 
         if cmd.startswith("generate_story:"):
             self._handle_generate(cmd)
@@ -83,12 +83,12 @@ class StoryWebDialog(QDialog):
     def _handle_generate(self, cmd: str):
         """Generate story in background thread, update webview on complete."""
         card_ids_json = cmd[len("generate_story:"):]
-        print(f"[AnkiStory] StoryWebDialog generating story for: {card_ids_json}")
+        logger.debug("StoryWebDialog generating story for: %s", card_ids_json)
 
         try:
             card_ids = json.loads(card_ids_json)
         except json.JSONDecodeError as e:
-            print(f"[AnkiStory] JSON decode error: {e}")
+            logger.debug("JSON decode error: %s", e)
             return
 
         config = mw.addonManager.getConfig(__name__.split('.')[0])
@@ -96,9 +96,9 @@ class StoryWebDialog(QDialog):
         def _background():
             from .story_service import generate_story
 
-            print(f"[AnkiStory] Starting background story generation from dialog, deck_id={self.deck_id}")
-            story, error = generate_story(mw.col, config, deck_id=self.deck_id, card_ids=card_ids)
-            print(f"[AnkiStory] Story generation complete: story={story is not None}, error={error}")
+            logger.debug("Starting background story generation from dialog, deck_id=%s", self.deck_id)
+            story, _prompt, error = generate_story(mw.col, config, deck_id=self.deck_id, card_ids=card_ids)
+            logger.debug("Story generation complete: story=%s, error=%s", story is not None, error)
 
             def _update():
                 if error:
@@ -137,7 +137,7 @@ def on_reviewer_context_menu(reviewer, menu) -> None:
 
 def _generate_from_reviewer(reviewer) -> None:
     """Open story dialog for current deck from reviewer."""
-    print("[AnkiStory] _generate_from_reviewer called")
+    logger.debug("_generate_from_reviewer called")
 
     card = reviewer.card
     if not card:
@@ -146,7 +146,7 @@ def _generate_from_reviewer(reviewer) -> None:
 
     # Get deck ID from the current card
     deck_id = card.did
-    print(f"[AnkiStory] Getting cards for deck_id: {deck_id}")
+    logger.debug("Getting cards for deck_id: %s", deck_id)
 
     config = mw.addonManager.getConfig(__name__.split('.')[0])
 
@@ -166,4 +166,4 @@ def _generate_from_reviewer(reviewer) -> None:
 def setup_reviewer_menu() -> None:
     """Register the hook for reviewer context menu."""
     gui_hooks.reviewer_will_show_context_menu.append(on_reviewer_context_menu)
-    print("[AnkiStory] Reviewer menu hook registered")
+    logger.debug("Reviewer menu hook registered")

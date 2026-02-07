@@ -1,9 +1,19 @@
 """
-Overview page UI — injects problematic cards list into the congrats screen.
+Congrats page UI — injects problematic cards and story generator into the congrats screen.
+
+This module handles:
+- DOM injection into Anki's congrats page (SvelteKit app)
+- Bridge command handling for JavaScript-Python communication
+- Background story generation with LLM
+
+The core story generation logic is in story_service.py.
 """
 
+import html as html_module
 import json
 import logging
+import threading
+
 from .problematic_cards import build_html
 
 logger = logging.getLogger(__name__)
@@ -82,8 +92,6 @@ def on_overview_did_refresh(overview) -> None:
 
 def _setup_bridge_handler(overview) -> None:
     """Wrap the overview's link handler to intercept our commands."""
-    from .story_handler import handle_generate_story
-
     # Save the original handler
     original_handler = overview._linkHandler
 
@@ -92,14 +100,14 @@ def _setup_bridge_handler(overview) -> None:
         # Handle generate_story with card IDs
         if url.startswith("generate_story:"):
             card_ids_json = url[len("generate_story:"):]
-            print(f"[AnkiStory] Bridge received generate_story, raw JSON: {card_ids_json}")
+            logger.debug("Bridge received generate_story, raw JSON: %s", card_ids_json)
             try:
                 card_ids = json.loads(card_ids_json)
-                print(f"[AnkiStory] Parsed card_ids: {card_ids}, types: {[type(x) for x in card_ids]}")
+                logger.debug("Parsed card_ids: %s, types: %s", card_ids, [type(x) for x in card_ids])
             except json.JSONDecodeError as e:
-                print(f"[AnkiStory] JSON decode error: {e}")
+                logger.debug("JSON decode error: %s", e)
                 card_ids = None
-            handle_generate_story(card_ids)
+            _handle_generate_story(card_ids)
             return True
 
         # Handle open browser
@@ -125,3 +133,60 @@ def _open_browser_for_card(card_id: int) -> None:
 
     browser = Browser(mw, search=(f"cid:{card_id}",))
     browser.show()
+
+
+def _handle_generate_story(card_ids: list[int] | None = None) -> None:
+    """Generate a short story from problematic cards using LLM.
+
+    This is called from the congrats page bridge command. It shows loading state,
+    calls the story service in a background thread, and updates the congrats page UI.
+
+    Args:
+        card_ids: Optional list of card IDs to include. If None, uses all cards
+                  from extract_card_data(). If provided, filters to just these cards.
+    """
+    logger.debug("_handle_generate_story called with card_ids: %s", card_ids)
+    logger.debug("card_ids type: %s, element types: %s", type(card_ids), [type(x) for x in (card_ids or [])])
+
+    from aqt import mw
+    from .story_service import generate_story
+
+    # Show "Generating..." status
+    mw.web.eval("document.getElementById('story-status').innerText = 'Generating story...';")
+
+    config = mw.addonManager.getConfig(__name__.split('.')[0])
+    deck_id = mw.col.decks.get_current_id()
+
+    # Call LLM in background thread
+    def _do_call():
+        logger.debug("Starting LLM call in background thread")
+        story, prompt, error = generate_story(mw.col, config, deck_id=deck_id, card_ids=card_ids)
+        logger.debug("generate_story completed, story=%s, error=%s", story is not None, error)
+
+        # Update UI on main thread (Qt requirement)
+        def _update_ui():
+            if error:
+                mw.web.eval(
+                    f"document.getElementById('story-status').innerText = 'Error: {error}';"
+                    "onStoryComplete(false);"
+                )
+            else:
+                # Store conversation history in JS for future refinements
+                escaped_story = html_module.escape(story)
+
+                messages = [
+                    {"role": "user", "content": prompt or ""},
+                    {"role": "assistant", "content": story}
+                ]
+                messages_json = json.dumps(messages)
+
+                mw.web.eval(
+                    f"document.getElementById('story-status').innerText = ''; "
+                    f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)}; "
+                    f"window.storyConversation = {messages_json};"
+                    f"onStoryComplete(true);"
+                )
+
+        mw.taskman.run_on_main(_update_ui)
+
+    threading.Thread(target=_do_call, daemon=True).start()

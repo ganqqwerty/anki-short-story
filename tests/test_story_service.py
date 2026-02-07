@@ -137,9 +137,10 @@ class TestGenerateStory:
         config = {"llm": {"api_key": ""}}
         col = MagicMock()
 
-        story, error = generate_story(col, config)
+        story, prompt, error = generate_story(col, config)
 
         assert story is None
+        assert prompt is None
         assert "API key not configured" in error
 
     def test_returns_error_on_empty_api_key(self):
@@ -147,9 +148,10 @@ class TestGenerateStory:
         config = {"llm": {}}  # No api_key at all
         col = MagicMock()
 
-        story, error = generate_story(col, config)
+        story, prompt, error = generate_story(col, config)
 
         assert story is None
+        assert prompt is None
         assert "API key not configured" in error
 
     @patch("anki_short_story.problematic_cards.extract_card_data")
@@ -159,9 +161,10 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, error = generate_story(col, config)
+        story, prompt, error = generate_story(col, config)
 
         assert story is None
+        assert prompt is None
         assert "No problematic cards" in error
 
     @patch("anki_short_story.prompt.render_prompt")
@@ -173,9 +176,10 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, error = generate_story(col, config)
+        story, prompt, error = generate_story(col, config)
 
         assert story is None
+        assert prompt is None
         assert "Invalid prompt template" in error
 
     @patch("anki_short_story.llm.call_llm")
@@ -189,25 +193,27 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, error = generate_story(col, config)
+        story, prompt, error = generate_story(col, config)
 
         assert story is None
+        assert prompt == "rendered prompt"  # Prompt was rendered before LLM failure
         assert "Failed to generate story" in error
 
     @patch("anki_short_story.llm.call_llm")
     @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.problematic_cards.extract_card_data")
     def test_returns_story_on_success(self, mock_extract, mock_render, mock_llm):
-        """Should return story text on successful generation."""
+        """Should return story text and prompt on successful generation."""
         mock_extract.return_value = [{"card_id": 1, "word": "apple"}]
         mock_render.return_value = "rendered prompt"
         mock_llm.return_value = "Once upon a time there was an apple."
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, error = generate_story(col, config)
+        story, prompt, error = generate_story(col, config)
 
         assert story == "Once upon a time there was an apple."
+        assert prompt == "rendered prompt"
         assert error is None
 
     @patch("anki_short_story.llm.call_llm")
@@ -261,9 +267,10 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, error = generate_story(col, config, card_ids=[999])
+        story, prompt, error = generate_story(col, config, card_ids=[999])
 
         assert story is None
+        assert prompt is None
         assert "No problematic cards" in error
 
     @patch("anki_short_story.llm.call_llm")

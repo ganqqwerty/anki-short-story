@@ -100,15 +100,16 @@ templates/
   congrats/              — page-level templates
     problematic_cards.html
     instruction_message.html
-    story_ui.html
+  story/                 — story generator UI
+    story_generator.html  — complete UI with word tags, button, and JS
   components/            — reusable components
-    card_item.html
+    card_tag.html         — single word tag with remove button
 ```
 
 **Benefits**:
 - Clean separation: Python prepares data, templates handle presentation
 - Easy to modify UI without touching Python
-- Reusable components (e.g., card_item.html used in loop)
+- Reusable components (e.g., card_tag.html used in loop)
 - Future features just add new templates
 
 **Trade-offs**:
@@ -121,7 +122,7 @@ templates/
 
 **Why**: API calls can take 2-10 seconds. Blocking the main thread would freeze Anki's UI.
 
-**Implementation**: `story_handler.py` spawns `threading.Thread` for `call_llm()`.
+**Implementation**: `congrats_page.py` spawns `threading.Thread` for `call_llm()`.
 
 **Benefits**:
 - UI remains responsive during API calls
@@ -138,7 +139,7 @@ templates/
 
 **Why**: Anki's congrats page is a SvelteKit app. JavaScript must communicate with Python add-on code.
 
-**Implementation**: Button uses `pycmd('generate_story')`, handler wraps `overview._linkHandler` in `overview_ui.py`, calls `handle_generate_story()` in `story_handler.py`.
+**Implementation**: Button uses `pycmd('generate_story')`, handler wraps `overview._linkHandler` in `congrats_page.py`, which handles story generation directly.
 
 **Benefits**:
 - Clean integration with Anki's modern UI
@@ -155,7 +156,7 @@ templates/
 
 **Why**: Congrats page is a SvelteKit app that loads asynchronously. The DOM may not be ready when the hook fires.
 
-**Implementation**: See `inject_into_congrats()` in `overview_ui.py`. Polls every 100ms for up to 5 seconds, injects via `insertAdjacentHTML` when found.
+**Implementation**: See `inject_into_congrats()` in `congrats_page.py`. Polls every 50ms for up to 5 seconds, injects when found.
 
 **Benefits**:
 - Reliable injection even with async page load
@@ -200,7 +201,7 @@ templates/
 - Test helper `_col()` creates mock collections with test data
 
 **Benefits**:
-- Fast tests (48 tests in 0.06s)
+- Fast tests (85 tests in ~0.1s)
 - CI/CD friendly (no Anki installation needed)
 - Easy to test edge cases (deleted cards, empty fields, etc.)
 
@@ -253,7 +254,7 @@ templates/
 
 ### UI
 
-**`overview_ui.py`**
+**`congrats_page.py`**
 - `on_overview_did_refresh(overview)` - Hook callback when congrats page loads
   - Gets current deck ID
   - Queries problematic cards
@@ -261,17 +262,29 @@ templates/
   - Injects into congrats page
   - Sets up bridge handler
 - `inject_into_congrats(overview, html)` - DOM injection with polling
-  - Polls for `#congrats` element (up to 5 seconds)
+  - Polls for `.congrats` element (up to 5 seconds)
   - Injects HTML via `web.eval()`
 - `_setup_bridge_handler(overview)` - Wraps `overview._linkHandler`
-  - Intercepts `generate_story` command
-  - Calls `handle_generate_story()`
-
-**`story_handler.py`**
-- `handle_generate_story()` - Background story generation
+  - Intercepts `generate_story` and `open_browser` commands
+- `_handle_generate_story(card_ids)` - Background story generation
   - Spawns thread for LLM API call
   - Shows status updates via `web.eval()`: "Generating...", "Error", or story text
   - Stores conversation history in JavaScript (for future regeneration)
+
+**`reviewer_menu.py`**
+- `StoryWebDialog` - Modal dialog for story generation during review
+  - Uses `AnkiWebView` with same `story_generator.html` template
+  - Bridge command handling for generate/open_browser
+- `setup_reviewer_menu()` - Registers hook for reviewer context menu
+  - Adds "Generate Short Story" to reviewer's More menu
+
+**`story_service.py`**
+- `get_cards_for_story(col, config, deck_id)` - Get problematic cards for display
+- `filter_cards_by_ids(all_cards, card_ids)` - Filter to specific card IDs
+- `generate_story(col, config, deck_id, card_ids)` - Core story generation
+  - Returns `(story, prompt, error)` tuple
+  - Pure function, no UI dependencies
+  - Called by both congrats page and reviewer dialog
 
 **`templates.py`**
 - `render_template(template_name, **context)` - Renders HTML from template files
@@ -316,28 +329,32 @@ templates/
 ### Templates
 
 **`templates/congrats/problematic_cards.html`**
-- Main wrapper template
-- Conditionally shows instruction message or card list
-- Includes: `instruction_message.html`, `card_item.html`, `story_ui.html`
+- Main wrapper template for congrats page
+- Conditionally shows instruction message or story generator
+- Includes: `instruction_message.html`, `story/story_generator.html`
 
 **`templates/congrats/instruction_message.html`**
 - Shows when problematic cards exist but note types aren't mapped
 - Guides user to settings
 
-**`templates/congrats/story_ui.html`**
-- "Generate Story" button
+**`templates/story/story_generator.html`**
+- Self-contained story generator UI (used by both congrats page and reviewer dialog)
+- Word tags with click-to-browse and remove functionality
+- "Generate Story" button with loading state
 - `#story-status` div (for "Generating..." messages)
 - `#story-result` div (for LLM response)
+- All JavaScript embedded (handles card selection, pycmd bridge calls)
 
-**`templates/components/card_item.html`**
-- Single card in problematic cards list
-- Shows: again count, word, definition, sentence
+**`templates/components/card_tag.html`**
+- Interactive word tag with count badge
+- Click to open card in Browser (via `pycmd('open_browser:...')`)
+- X button to remove from selection
 
 ## Data Flow
 
 ### 1. User Finishes Review Session
 
-`gui_hooks.overview_did_refresh` fires when congrats page loads, calls `on_overview_did_refresh()` in `overview_ui.py`.
+`gui_hooks.overview_did_refresh` fires when congrats page loads, calls `on_overview_did_refresh()` in `congrats_page.py`.
 
 ### 2. Get Current Deck ID
 
@@ -361,11 +378,11 @@ templates/
 
 ### 7. User Clicks "Generate Story"
 
-Button's `pycmd('generate_story')` triggers Anki bridge, wrapped handler in `overview_ui.py` intercepts, calls `handle_generate_story()` in `story_handler.py`.
+Button's `pycmd('generate_story:[...]')` triggers Anki bridge with selected card IDs as JSON. Wrapped handler in `congrats_page.py` intercepts, calls `_handle_generate_story(card_ids)`.
 
 ### 8. Generate Story in Background
 
-`handle_generate_story()` shows status message, spawns thread that extracts cards, renders prompt via Jinja2, calls LLM API (OpenAI via urllib), injects response into #story-result via `web.eval()`.
+`_handle_generate_story()` shows status message, spawns background thread that calls `generate_story()` from `story_service.py` (which extracts cards, renders prompt via Jinja2, calls LLM API), then injects response into #story-result via `web.eval()` on main thread.
 
 ## Anki Integration Points
 
@@ -374,7 +391,7 @@ Button's `pycmd('generate_story')` triggers Anki bridge, wrapped handler in `ove
 **`gui_hooks.overview_did_refresh`**
 - **When**: Fires when overview (congrats page) loads or refreshes
 - **Registered in**: `__init__.py`
-- **Handler**: `on_overview_did_refresh(overview)` in `overview_ui.py`
+- **Handler**: `on_overview_did_refresh(overview)` in `congrats_page.py`
 - **Purpose**: Inject problematic cards HTML into congrats page
 
 **`gui_hooks.main_window_did_init`**
@@ -548,7 +565,7 @@ Custom Jinja2 filters: Can register functions in `_env.filters` (e.g., `make_cli
 ## File Organization Principles
 
 ### Separation of Concerns
-- **Logic** (`problematic_cards.py`) separated from **UI** (`overview_ui.py`)
+- **Logic** (`problematic_cards.py`, `story_service.py`) separated from **UI** (`congrats_page.py`, `reviewer_menu.py`)
 - **Settings** split into 3 tab files (fields, AI, params)
 - **Templates** separate from Python (`.html` files)
 

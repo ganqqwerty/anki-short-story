@@ -9,11 +9,10 @@ To change what "problematic" means, edit get_problematic_cards() only.
 
 from __future__ import annotations
 
-import json
 import re
 from typing import TYPE_CHECKING
 
-from .templates import render_template
+from .templates import render_template, safe_json_for_html
 
 if TYPE_CHECKING:
     from anki.collection import Collection
@@ -174,7 +173,7 @@ def build_html(
     context = {
         "show_instruction": len(card_data) == 0,
         "cards": card_data,
-        "cards_json": json.dumps(card_data),
+        "cards_json": safe_json_for_html(card_data),
     }
 
     return render_template("congrats/problematic_cards.html", **context)

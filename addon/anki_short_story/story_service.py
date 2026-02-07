@@ -24,14 +24,14 @@ def filter_cards_by_ids(
         Filtered list of card data dicts.
     """
     if card_ids is None:
-        print("[AnkiStory] filter_cards_by_ids: card_ids is None, returning all cards")
+        logger.debug("filter_cards_by_ids: card_ids is None, returning all cards")
         return all_card_data
 
     card_id_set = set(card_ids)
-    print(f"[AnkiStory] filter_cards_by_ids: filtering to {len(card_id_set)} card IDs: {card_id_set}")
+    logger.debug("filter_cards_by_ids: filtering to %d card IDs: %s", len(card_id_set), card_id_set)
 
     filtered = [c for c in all_card_data if c["card_id"] in card_id_set]
-    print(f"[AnkiStory] filter_cards_by_ids: result has {len(filtered)} cards")
+    logger.debug("filter_cards_by_ids: result has %d cards", len(filtered))
 
     return filtered
 
@@ -64,7 +64,7 @@ def get_cards_for_story(
         days_back=card_sel.get("days_back", 0),
         deck_id=deck_id
     )
-    print(f"[AnkiStory] get_cards_for_story: found {len(cards)} cards for deck_id={deck_id}")
+    logger.debug("get_cards_for_story: found %d cards for deck_id=%s", len(cards), deck_id)
     return cards
 
 
@@ -73,7 +73,7 @@ def generate_story(
     config: dict,
     deck_id: int | None = None,
     card_ids: list[int] | None = None,
-) -> tuple[str | None, str | None]:
+) -> tuple[str | None, str | None, str | None]:
     """Generate a story from problematic cards.
 
     This is the core story generation function with no UI dependencies.
@@ -86,23 +86,23 @@ def generate_story(
         card_ids: Filter to specific cards (None = all matching cards)
 
     Returns:
-        Tuple of (story_text, error_message). One will always be None:
-        - (story, None) on success
-        - (None, error_message) on failure
+        Tuple of (story_text, prompt, error_message):
+        - On success: (story, prompt, None)
+        - On failure: (None, None, error_message)
     """
     from .problematic_cards import extract_card_data
     from .prompt import render_prompt
     from .llm import call_llm
 
-    print(f"[AnkiStory] generate_story called with deck_id={deck_id}, card_ids={card_ids}")
+    logger.debug("generate_story called with deck_id=%s, card_ids=%s", deck_id, card_ids)
 
     # Validate API key
     llm_config = config.get("llm", {})
     api_key = llm_config.get("api_key", "")
 
     if not api_key:
-        print("[AnkiStory] generate_story: No API key configured")
-        return None, "OpenAI API key not configured. Open Settings to add it."
+        logger.debug("generate_story: No API key configured")
+        return None, None, "OpenAI API key not configured. Open Settings to add it."
 
     # Extract card data
     card_sel = config.get("card_selection", {})
@@ -113,36 +113,36 @@ def generate_story(
         days_back=card_sel.get("days_back", 0),
         deck_id=deck_id
     )
-    print(f"[AnkiStory] all_card_data has {len(all_card_data)} cards: {[c['card_id'] for c in all_card_data]}")
+    logger.debug("all_card_data has %d cards: %s", len(all_card_data), [c['card_id'] for c in all_card_data])
 
     # Filter to requested card IDs if provided
     card_data = filter_cards_by_ids(all_card_data, card_ids)
-    print(f"[AnkiStory] After filtering: {len(card_data)} cards, words: {[c['word'] for c in card_data]}")
+    logger.debug("After filtering: %d cards, words: %s", len(card_data), [c['word'] for c in card_data])
 
     if not card_data:
-        print("[AnkiStory] generate_story: No card_data after filtering")
-        return None, "No problematic cards found."
+        logger.debug("generate_story: No card_data after filtering")
+        return None, None, "No problematic cards found."
 
     # Render prompt
-    print(f"[AnkiStory] Rendering prompt with {len(card_data)} cards")
-    print(f"[AnkiStory] Card data for prompt: {card_data}")
+    logger.debug("Rendering prompt with %d cards", len(card_data))
+    logger.debug("Card data for prompt: %s", card_data)
     template = llm_config.get("prompt_template", "")
-    print(f"[AnkiStory] Prompt template (first 200 chars): {template[:200]}...")
+    logger.debug("Prompt template (first 200 chars): %s...", template[:200])
 
     prompt = render_prompt(card_data, template)
     if prompt is None:
-        print("[AnkiStory] generate_story: render_prompt returned None (invalid template)")
-        return None, "Invalid prompt template."
+        logger.debug("generate_story: render_prompt returned None (invalid template)")
+        return None, None, "Invalid prompt template."
 
-    print(f"[AnkiStory] Final prompt to send to LLM:\n{prompt}")
-    print(f"[AnkiStory] Prompt length: {len(prompt)} chars")
+    logger.debug("Final prompt to send to LLM:\n%s", prompt)
+    logger.debug("Prompt length: %d chars", len(prompt))
 
     # Call LLM (this is blocking - caller should run in background thread)
-    print("[AnkiStory] Calling LLM...")
+    logger.debug("Calling LLM...")
     story = call_llm(prompt, llm_config)
-    print(f"[AnkiStory] LLM call completed, story length: {len(story) if story else 0}")
+    logger.debug("LLM call completed, story length: %d", len(story) if story else 0)
 
     if story is None:
-        return None, "Failed to generate story. Check your API key and internet connection."
+        return None, prompt, "Failed to generate story. Check your API key and internet connection."
 
-    return story, None
+    return story, prompt, None

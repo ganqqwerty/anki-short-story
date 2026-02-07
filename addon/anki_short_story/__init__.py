@@ -54,7 +54,7 @@ from aqt.qt import qconnect  # noqa: E402
 # ---------------------------------------------------------------------------
 # Problematic-cards summary — fires once when the review session ends
 # ---------------------------------------------------------------------------
-from .overview_ui import on_overview_did_refresh  # noqa: E402
+from .congrats_page import on_overview_did_refresh  # noqa: E402
 from .reviewer_menu import setup_reviewer_menu  # noqa: E402
 
 gui_hooks.overview_did_refresh.append(on_overview_did_refresh)
@@ -86,4 +86,4 @@ gui_hooks.main_window_did_init.append(_setup_menu)
 # Keep config action for backwards compatibility (Tools → Add-ons → Config)
 mw.addonManager.setConfigAction(__name__, _open_settings)
 
-print("anki_short_story: add-on loaded")
+logger.info("add-on loaded")

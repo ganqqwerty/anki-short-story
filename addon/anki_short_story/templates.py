@@ -10,6 +10,22 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, TemplateError, select_autoescape
 
+
+def safe_json_for_html(data: Any) -> str:
+    """JSON encode data, safe for embedding in HTML script tags.
+
+    Escapes </script> to prevent breaking out of script blocks.
+    This prevents XSS when JSON data contains user-controlled content
+    like "</script><img onerror=alert(1)>".
+
+    Args:
+        data: Any JSON-serializable data
+
+    Returns:
+        JSON string safe for use in HTML <script> tags
+    """
+    return json.dumps(data).replace('</script>', '<\\/script>')
+
 # Template directory relative to this file
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -54,8 +70,8 @@ def render_story_generator(cards: list[dict]) -> str:
     Returns:
         Complete HTML document string.
     """
-    # Prepare JSON data for JavaScript
-    cards_json = json.dumps([{
+    # Prepare JSON data for JavaScript (safe for HTML embedding)
+    cards_json = safe_json_for_html([{
         "card_id": c["card_id"],
         "word": c["word"],
         "definition": c["definition"],
