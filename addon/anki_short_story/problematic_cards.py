@@ -12,6 +12,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from .templates import render_template
+
 if TYPE_CHECKING:
     from anki.collection import Collection
 
@@ -167,39 +169,10 @@ def build_html(
     # Now filter by mappings
     card_data = extract_card_data(col, config, limit=limit, days_back=days_back, deck_id=deck_id)
 
-    # If we had problematic cards but they were all filtered out, show instruction message
-    if not card_data:
-        return (
-            '<div style="margin-top:24px; text-align:left; display:inline-block;">'
-            "<b>Cards you struggled with today:</b>"
-            '<p style="margin-top:8px; color:#d32f2f;">You have problematic cards, but their note types are not configured yet.</p>'
-            '<p style="margin-top:8px;">To see them and generate stories:</p>'
-            '<ol style="margin-top:4px; margin-left:20px;">'
-            '<li>Go to <b>Tools → Add-ons → Anki Short Story → Config</b></li>'
-            '<li>Find your note type in the list</li>'
-            '<li>Map the fields: <b>Word</b>, <b>Definition</b>, and <b>Sentence</b></li>'
-            '<li>Click OK and restart your review session</li>'
-            '</ol>'
-            "</div>"
-        )
+    # Prepare context for template
+    context = {
+        "show_instruction": len(card_data) == 0,
+        "cards": card_data,
+    }
 
-    # We have displayable cards, show them
-    lines: list[str] = []
-    for card in card_data:
-        lines.append(
-            f"<li><b>Again &times;{card['again_count']}</b> &mdash; "
-            f"<b>Word:</b> {card['word']} &middot; "
-            f"<b>Def:</b> {card['definition']} &middot; "
-            f"<b>Sentence:</b> {card['sentence']}</li>"
-        )
-
-    return (
-        '<div style="margin-top:24px; text-align:left; display:inline-block;">'
-        "<b>Cards you struggled with today:</b>"
-        "<ul>" + "".join(lines) + "</ul>"
-        '<button onclick="pycmd(\'generate_story\'); return false;" '
-        'style="margin-top:12px; padding:8px 16px; cursor:pointer;">Generate Story</button>'
-        '<div id="story-status" style="margin-top:8px;"></div>'
-        '<div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>'
-        "</div>"
-    )
+    return render_template("congrats/problematic_cards.html", **context)

@@ -33,6 +33,19 @@ TESTING.md                  — how to run tests and linter
   ```
 - **No build step.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
 
+## Template System
+
+The add-on uses **Jinja2** (bundled with Anki 25.09) for templating:
+
+- **LLM prompts**: `prompt.py` renders prompts using Jinja2 template strings from config
+- **HTML generation**: `templates.py` renders HTML for the congrats page from template files in `addon/anki_short_story/templates/`
+
+Template files are organized by purpose:
+- `templates/congrats/` — congrats page UI components
+- `templates/components/` — reusable UI elements
+
+Benefits: Clean separation of logic and presentation, easy to add UI features without string concatenation.
+
 ## Running tests and linter
 
 ```bash

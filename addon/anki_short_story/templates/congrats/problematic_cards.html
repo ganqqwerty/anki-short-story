@@ -1,0 +1,13 @@
+<div style="margin-top:24px; text-align:left; display:inline-block;">
+{% if show_instruction %}
+{% include 'congrats/instruction_message.html' %}
+{% else %}
+<b>Cards you struggled with today:</b>
+<ul>
+{%- for card in cards %}
+{% include 'components/card_item.html' %}
+{%- endfor %}
+</ul>
+{% include 'congrats/story_ui.html' %}
+{% endif %}
+</div>
