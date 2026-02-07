@@ -10,6 +10,32 @@ import threading
 logger = logging.getLogger(__name__)
 
 
+def filter_cards_by_ids(
+    all_card_data: list[dict],
+    card_ids: list[int] | None
+) -> list[dict]:
+    """Filter card data to only include cards with specified IDs.
+
+    Args:
+        all_card_data: List of card data dicts, each containing 'card_id' key.
+        card_ids: List of card IDs to keep. If None, returns all cards.
+
+    Returns:
+        Filtered list of card data dicts.
+    """
+    if card_ids is None:
+        print("[AnkiStory] filter_cards_by_ids: card_ids is None, returning all cards")
+        return all_card_data
+
+    card_id_set = set(card_ids)
+    print(f"[AnkiStory] filter_cards_by_ids: filtering to {len(card_id_set)} card IDs: {card_id_set}")
+
+    filtered = [c for c in all_card_data if c["card_id"] in card_id_set]
+    print(f"[AnkiStory] filter_cards_by_ids: result has {len(filtered)} cards")
+
+    return filtered
+
+
 def handle_generate_story(card_ids: list[int] | None = None) -> None:
     """Generate a short story from problematic cards using LLM.
 
@@ -49,20 +75,11 @@ def handle_generate_story(card_ids: list[int] | None = None) -> None:
         days_back=card_sel.get("days_back", 0),
         deck_id=mw.col.decks.get_current_id()
     )
-    all_card_ids = [c['card_id'] for c in all_card_data]
-    print(f"[AnkiStory] all_card_data has {len(all_card_data)} cards: {all_card_ids}")
-    print(f"[AnkiStory] all_card_data card_id types: {[type(c['card_id']) for c in all_card_data]}")
+    print(f"[AnkiStory] all_card_data has {len(all_card_data)} cards: {[c['card_id'] for c in all_card_data]}")
 
     # Filter to requested card IDs if provided
-    if card_ids is not None:
-        card_id_set = set(card_ids)
-        print(f"[AnkiStory] Filtering to card_id_set: {card_id_set}")
-        card_data = [c for c in all_card_data if c["card_id"] in card_id_set]
-        print(f"[AnkiStory] After filtering: {len(card_data)} cards: {[c['card_id'] for c in card_data]}")
-        print(f"[AnkiStory] Words in filtered card_data: {[c['word'] for c in card_data]}")
-    else:
-        print("[AnkiStory] card_ids is None, using all cards")
-        card_data = all_card_data
+    card_data = filter_cards_by_ids(all_card_data, card_ids)
+    print(f"[AnkiStory] After filtering: {len(card_data)} cards, words: {[c['word'] for c in card_data]}")
 
     if not card_data:
         print("[AnkiStory] No card_data after filtering, returning early")

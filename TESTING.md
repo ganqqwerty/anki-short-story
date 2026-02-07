@@ -24,10 +24,13 @@ on first run, and caches everything.  Subsequent runs are fast.
 | **problematic_cards.py** ||
 | `_strip_html` | Tag removal, whitespace collapsing, edge cases |
 | `get_problematic_cards` | SQL: correct date boundary, ease=1 filter, type!=4 filter, ORDER BY … DESC, LIMIT 10 |
-| `build_html` | First-field extraction, HTML stripping, deleted-card resilience, empty-field placeholder, Again-count display, json.dumps safety, config mapping logic, instruction message |
-| `extract_card_data` | Field extraction with config mappings, HTML stripping, empty field handling, note type filtering |
+| `build_html` | First-field extraction, HTML stripping, deleted-card resilience, empty-field placeholder, Again-count display, json.dumps safety, config mapping logic, instruction message, interactive UI elements |
+| `extract_card_data` | Field extraction with config mappings, HTML stripping, empty field handling, note type filtering, card_id inclusion |
 | **prompt.py** ||
 | `render_prompt` | Jinja2 template rendering, loops, conditionals, loop variables (loop.last, loop.index), invalid syntax handling |
+| **story_handler.py** ||
+| `filter_cards_by_ids` | Card filtering for interactive word removal, None handling, empty list, order preservation, field preservation |
+| Bridge command parsing | generate_story: and open_browser: command formats, JSON parsing, large IDs |
 
 ### How it works
 
@@ -36,12 +39,13 @@ Tests live in `tests/`.  `conftest.py` injects mock modules for `aqt` and
 normal Python process — no running Anki required.
 
 **Test files**:
-- `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping (39 tests)
+- `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping, interactive UI (58 tests)
 - `test_prompt.py` - Tests for Jinja2 prompt rendering (9 tests)
+- `test_story_handler.py` - Tests for card filtering and bridge command parsing (17 tests)
 
-Only `problematic_cards.py` and `prompt.py` are exercised directly.  `__init__.py` is thin
-hook-wiring glue; keep it that way so that new logic is automatically
-testable. UI modules (`overview_ui.py`, `story_handler.py`, settings) require Anki and are verified manually.
+Pure functions in `problematic_cards.py`, `prompt.py`, and `story_handler.py` are tested directly.
+`__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
+testable. UI modules (`overview_ui.py`, settings) require Anki and are verified manually.
 
 ### What tests can't catch (manual checks after an Anki update)
 
