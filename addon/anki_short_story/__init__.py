@@ -53,11 +53,6 @@ from .story_handler import wrap_link_handler  # noqa: E402
 
 gui_hooks.overview_will_render_bottom.append(wrap_link_handler)
 
-# ---------------------------------------------------------------------------
-# Settings — "Config" button in the add-on manager opens our custom dialog
-# ---------------------------------------------------------------------------
-
-
 def _open_settings():
     from .settings import SettingsDialog  # lazy: settings.py imports Qt widgets
 

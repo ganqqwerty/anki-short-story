@@ -75,7 +75,7 @@ def on_overview_did_refresh(overview) -> None:
                 config,
                 limit=card_sel.get("limit", 10),
                 days_back=card_sel.get("days_back", 0),
-                deck_id=card_sel.get("deck_id")
+                deck_id=overview.mw.col.decks.get_current_id()
             )
             if html:
                 inject_into_congrats(overview, html)

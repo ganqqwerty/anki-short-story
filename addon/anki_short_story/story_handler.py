@@ -39,13 +39,13 @@ def handle_generate_story() -> None:
         )
         return
 
-    # Extract card data with filters
+    # Extract card data with filters (always use current deck)
     card_data = extract_card_data(
         mw.col,
         config,
         limit=card_sel.get("limit", 10),
         days_back=card_sel.get("days_back", 0),
-        deck_id=card_sel.get("deck_id")
+        deck_id=mw.col.decks.get_current_id()
     )
     if not card_data:
         mw.web.eval(

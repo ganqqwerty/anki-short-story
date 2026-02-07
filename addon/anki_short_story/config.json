@@ -2,8 +2,7 @@
     "mappings": {},
     "card_selection": {
         "limit": 10,
-        "days_back": 0,
-        "deck_id": null
+        "days_back": 0
     },
     "llm": {
         "provider": "openai",

@@ -78,6 +78,7 @@ Key files to read before writing add-on code:
 | `anki/notes.py` | Note object and operations |
 | `anki/decks.py` | Deck operations |
 
-## IDE
+## Code style
 
-Use **VS Code** for Python/add-on work (has Python extension + debugpy). IntelliJ on this machine does not have the Python plugin.
+Use types wherever possible. 
+Don't make too many comments. If a logic block deserves a comment, it should be a function call instead of comment. 

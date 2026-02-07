@@ -106,19 +106,6 @@ class SettingsDialog(QDialog):
         self._days_back_input.setText(str(self._config.get("card_selection", {}).get("days_back", 0)))
         root.addWidget(self._days_back_input)
 
-        root.addWidget(QLabel("Deck (leave blank for all decks):"))
-        self._deck_combo = QComboBox()
-        self._deck_combo.addItem("(all decks)")
-        for deck in mw.col.decks.all_names_and_ids():
-            self._deck_combo.addItem(deck.name, deck.id)
-        # Pre-select saved deck if any
-        saved_deck_id = self._config.get("card_selection", {}).get("deck_id")
-        if saved_deck_id:
-            idx = self._deck_combo.findData(saved_deck_id)
-            if idx >= 0:
-                self._deck_combo.setCurrentIndex(idx)
-        root.addWidget(self._deck_combo)
-
         # ---------- LLM section ----------
         root.addWidget(QLabel("<b>LLM Story Generation</b>"))
 
@@ -156,14 +143,11 @@ class SettingsDialog(QDialog):
                 continue  # partial mapping → omit (note type stays unconfigured)
             new_mappings[str(model_id)] = dict(zip(_ROLES, values, strict=True))
 
-        selected_deck_id = self._deck_combo.currentData()
-
         new_config = {
             "mappings": new_mappings,
             "card_selection": {
                 "limit": int(self._limit_combo.currentText()),
                 "days_back": int(self._days_back_input.text() or "0"),
-                "deck_id": selected_deck_id if selected_deck_id else None,
             },
             "llm": {
                 "provider": "openai",
