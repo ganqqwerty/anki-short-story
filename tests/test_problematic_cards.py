@@ -336,11 +336,11 @@ class TestBuildHtmlWithConfig:
 
     # --- HTML structure -------------------------------------------------------
 
-    def test_all_three_role_labels_present(self):
+    def test_word_displayed_in_tag_format(self):
+        """New interactive format: word shown as tag, def as tooltip."""
         html = build_html(self._one_card(), _FULL_CONFIG)
-        assert "Word:" in html
-        assert "Def:" in html
-        assert "Sentence:" in html
+        assert "word-tag" in html  # Tag class for styling
+        assert 'title="def"' in html  # Definition as tooltip
 
     def test_empty_definition_placeholder(self):
         """Empty definition field → "(empty)" next to Def: label."""
@@ -426,3 +426,100 @@ class TestExtractCardData:
         data = extract_card_data(col, _FULL_CONFIG)
         assert len(data) == 1
         assert data[0]["word"] == "(empty)"
+
+    def test_extract_card_data_includes_card_id(self):
+        """Each card data dict should include the card_id for filtering."""
+        col = _col(
+            cards={42: (_MODEL_ID, ["word", "def", "sent"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(42, 1)],
+        )
+        data = extract_card_data(col, _FULL_CONFIG)
+        assert len(data) == 1
+        assert data[0]["card_id"] == 42
+
+
+# ---------------------------------------------------------------------------
+# build_html — interactive UI elements
+# ---------------------------------------------------------------------------
+
+
+class TestBuildHtmlInteractive:
+    """Tests for interactive congrats page features."""
+
+    def _one_card(self, mid=_MODEL_ID, fields=None, cid=1):
+        """Helper: col with a single card and matching model."""
+        if fields is None:
+            fields = ["word", "def", "sent"]
+        return _col(
+            cards={cid: (mid, fields)},
+            models={mid: _MODEL_FIELDS},
+            db_rows=[(cid, 1)],
+        )
+
+    def test_contains_cards_json_data(self):
+        """HTML should contain a JSON script block with card data."""
+        col = self._one_card(cid=123)
+        html = build_html(col, _FULL_CONFIG)
+        assert 'id="card-data"' in html
+        assert "card_id" in html
+        # Verify it's valid JSON by checking the card_id appears
+        assert "123" in html
+
+    def test_contains_word_tag_class(self):
+        """HTML should use word-tag class for interactive styling."""
+        col = self._one_card()
+        html = build_html(col, _FULL_CONFIG)
+        assert "word-tag" in html
+
+    def test_contains_data_card_id_attribute(self):
+        """Each word tag should have a data-card-id attribute."""
+        col = self._one_card(cid=456)
+        html = build_html(col, _FULL_CONFIG)
+        assert 'data-card-id="456"' in html
+
+    def test_contains_remove_button(self):
+        """Each word tag should have an X button for removal."""
+        col = self._one_card()
+        html = build_html(col, _FULL_CONFIG)
+        assert "removeCard" in html
+        assert "&times;" in html
+
+    def test_contains_open_browser_handler(self):
+        """Clicking a word should trigger openBrowser."""
+        col = self._one_card()
+        html = build_html(col, _FULL_CONFIG)
+        assert "openBrowser" in html
+
+    def test_contains_generate_story_button(self):
+        """HTML should have a Generate Story button."""
+        col = self._one_card()
+        html = build_html(col, _FULL_CONFIG)
+        assert "Generate Story" in html
+        assert "generateStory" in html
+
+    def test_contains_story_status_element(self):
+        """HTML should have a story-status element for loading indicator."""
+        col = self._one_card()
+        html = build_html(col, _FULL_CONFIG)
+        assert 'id="story-status"' in html
+
+    def test_definition_in_title_attribute(self):
+        """Word tag should show definition as tooltip via title attribute."""
+        col = self._one_card(fields=["myword", "mydef", "mysent"])
+        html = build_html(col, _FULL_CONFIG)
+        assert 'title="mydef"' in html
+
+    def test_multiple_cards_each_have_unique_card_id(self):
+        """Multiple cards should each have their own data-card-id."""
+        col = _col(
+            cards={
+                10: (_MODEL_ID, ["w1", "d1", "s1"]),
+                20: (_MODEL_ID, ["w2", "d2", "s2"]),
+            },
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(10, 1), (20, 2)],
+        )
+        html = build_html(col, _FULL_CONFIG)
+        assert 'data-card-id="10"' in html
+        assert 'data-card-id="20"' in html

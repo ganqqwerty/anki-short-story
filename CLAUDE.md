@@ -28,7 +28,7 @@ addon/
         instruction_message.html — unmapped note types message
         story_ui.html            — story button and result area
       components/                — reusable UI components
-        card_item.html           — single card list item
+        card_tag.html            — interactive word tag (clickable, removable)
     vendor/                      — bundled dependencies
       jinja2/                    — template engine
       markupsafe/                — Jinja2 dependency
@@ -78,7 +78,7 @@ Renders HTML for the congrats page from template files:
 - `problematic_cards.html` - Main wrapper with conditional logic
 - `instruction_message.html` - Unmapped note types message
 - `story_ui.html` - Story button and result divs
-- `card_item.html` - Single card list item
+- `card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
 
 Python prepares context dict (show_instruction flag, cards list), `render_template()` renders. See `build_html()` in `problematic_cards.py`.
 
@@ -88,6 +88,70 @@ Python prepares context dict (show_instruction flag, cards list), `render_templa
 - Jinja2 handles HTML escaping automatically
 - Reusable components via `{% include %}`
 - Future features (buttons, controls) just add new templates
+
+## JavaScript in Anki WebView (CRITICAL)
+
+When injecting JavaScript into Anki's webview, there are important gotchas:
+
+### 1. Scripts in innerHTML don't execute
+
+When you inject HTML via `element.innerHTML = ...`, any `<script>` tags are **NOT executed**. This is a browser security feature.
+
+**Wrong approach** (scripts won't run):
+```python
+overview.mw.web.eval(f"""
+    div.innerHTML = {json.dumps(html_with_script_tags)};
+""")
+```
+
+**Correct approach** - inject JavaScript directly via `web.eval()`:
+```python
+overview.mw.web.eval(f"""
+    div.innerHTML = {json.dumps(html)};
+    // JavaScript code here runs immediately
+    {javascript_code}
+""")
+```
+
+### 2. Functions must be on `window` for onclick handlers
+
+Functions defined inside an IIFE (immediately invoked function expression) are not globally accessible. HTML `onclick` handlers need global functions.
+
+**Wrong approach** (functions not accessible):
+```python
+_JS = """
+(function() {
+    function myHandler() { ... }  // NOT global!
+})();
+"""
+```
+
+**Correct approach** - attach to `window`:
+```python
+_JS = """
+window.myHandler = function() { ... };  // Globally accessible
+"""
+```
+
+### 3. JSON in templates needs `|safe` filter
+
+Jinja2's autoescape converts `"` to `&#34;`, breaking JSON parsing.
+
+**Wrong** (JSON gets escaped):
+```html
+<script type="application/json" id="data">{{ my_json }}</script>
+```
+
+**Correct** - use `|safe` filter:
+```html
+<script type="application/json" id="data">{{ my_json|safe }}</script>
+```
+
+The JSON is already safely escaped by Python's `json.dumps()`, so `|safe` is appropriate here.
+
+### 4. Current JavaScript location
+
+Interactive JavaScript is defined in `overview_ui.py` as `_INTERACTIVE_JS` constant and injected via `web.eval()` after the HTML is added. This keeps all JS in one place and ensures it executes.
 
 ## Config Structure
 

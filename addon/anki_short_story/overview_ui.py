@@ -3,9 +3,61 @@ Overview page UI — injects problematic cards list into the congrats screen.
 """
 
 import json
+import logging
 from .problematic_cards import build_html
 
+logger = logging.getLogger(__name__)
+
 _shown_this_session = False
+
+# JavaScript for interactive word tags - injected separately since innerHTML doesn't execute scripts
+# Functions must be on window object to be accessible from onclick handlers
+_INTERACTIVE_JS = """
+window.removedCardIds = new Set();
+
+window.getRemainingCardIds = function() {
+    var allCards = JSON.parse(document.getElementById('card-data').textContent);
+    console.log('[AnkiStory] getRemainingCardIds - allCards:', allCards);
+    console.log('[AnkiStory] getRemainingCardIds - removedCardIds:', Array.from(window.removedCardIds));
+    var remaining = allCards
+        .filter(function(c) { return !window.removedCardIds.has(c.card_id); })
+        .map(function(c) { return c.card_id; });
+    console.log('[AnkiStory] getRemainingCardIds - remaining:', remaining);
+    return remaining;
+};
+
+window.removeCard = function(cardId) {
+    console.log('[AnkiStory] removeCard called with cardId:', cardId, 'type:', typeof cardId);
+    window.removedCardIds.add(cardId);
+    console.log('[AnkiStory] removedCardIds after add:', Array.from(window.removedCardIds));
+    var el = document.querySelector('[data-card-id="' + cardId + '"]');
+    if (el) el.remove();
+};
+
+window.openBrowser = function(cardId) {
+    pycmd('open_browser:' + cardId);
+};
+
+window.generateStory = function() {
+    console.log('[AnkiStory] generateStory called');
+    var remainingIds = window.getRemainingCardIds();
+    console.log('[AnkiStory] remainingIds to send:', remainingIds);
+    if (remainingIds.length === 0) {
+        document.getElementById('story-status').innerText =
+            'No words remaining. Refresh page to restore.';
+        return;
+    }
+    document.getElementById('generate-btn').disabled = true;
+    document.getElementById('story-status').innerText = 'Generating...';
+    document.getElementById('story-result').innerHTML = '';
+    pycmd('generate_story:' + JSON.stringify(remainingIds));
+};
+
+window.onStoryComplete = function(success) {
+    document.getElementById('generate-btn').disabled = false;
+    if (success) document.getElementById('story-status').innerText = '';
+};
+"""
 
 
 def inject_into_congrats(overview, html: str) -> None:
@@ -15,6 +67,9 @@ def inject_into_congrats(overview, html: str) -> None:
     the URL loads.  The JS below polls for the .congrats container and
     appends our content once it appears.  json.dumps handles all escaping
     so the HTML is safe to embed in the JS string literal.
+
+    Note: Scripts in innerHTML don't execute, so we inject the interactive
+    JavaScript separately after the HTML is added.
     """
     overview.mw.web.eval(
         f"""
@@ -28,6 +83,9 @@ def inject_into_congrats(overview, html: str) -> None:
                     div.id = 'problematic-cards';
                     div.innerHTML = {json.dumps(html)};
                     container.appendChild(div);
+
+                    // Inject interactive JavaScript (scripts in innerHTML don't execute)
+                    {_INTERACTIVE_JS}
                 }} else if (attempts < 100) {{
                     attempts++;
                     setTimeout(tryInject, 50);
@@ -67,7 +125,7 @@ def on_overview_did_refresh(overview) -> None:
 
 
 def _setup_bridge_handler(overview) -> None:
-    """Wrap the overview's link handler to intercept generate_story commands."""
+    """Wrap the overview's link handler to intercept our commands."""
     from .story_handler import handle_generate_story
 
     # Save the original handler
@@ -75,11 +133,39 @@ def _setup_bridge_handler(overview) -> None:
 
     # Create wrapped handler
     def wrapped_handler(url: str) -> bool:
-        if url == "generate_story":
-            handle_generate_story()
+        # Handle generate_story with card IDs
+        if url.startswith("generate_story:"):
+            card_ids_json = url[len("generate_story:"):]
+            print(f"[AnkiStory] Bridge received generate_story, raw JSON: {card_ids_json}")
+            try:
+                card_ids = json.loads(card_ids_json)
+                print(f"[AnkiStory] Parsed card_ids: {card_ids}, types: {[type(x) for x in card_ids]}")
+            except json.JSONDecodeError as e:
+                print(f"[AnkiStory] JSON decode error: {e}")
+                card_ids = None
+            handle_generate_story(card_ids)
             return True
+
+        # Handle open browser
+        if url.startswith("open_browser:"):
+            try:
+                card_id = int(url[len("open_browser:"):])
+                _open_browser_for_card(card_id)
+            except ValueError:
+                pass
+            return True
+
         return original_handler(url)
 
     # Replace the handler
     overview._linkHandler = wrapped_handler
     overview.web.set_bridge_command(wrapped_handler, overview)
+
+
+def _open_browser_for_card(card_id: int) -> None:
+    """Open browser filtered to specific card."""
+    from aqt import mw
+    from aqt.browser import Browser
+
+    browser = Browser(mw, search=(f"cid:{card_id}",))
+    browser.show()

@@ -9,6 +9,7 @@ To change what "problematic" means, edit get_problematic_cards() only.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import TYPE_CHECKING
 
@@ -173,6 +174,7 @@ def build_html(
     context = {
         "show_instruction": len(card_data) == 0,
         "cards": card_data,
+        "cards_json": json.dumps(card_data),
     }
 
     return render_template("congrats/problematic_cards.html", **context)

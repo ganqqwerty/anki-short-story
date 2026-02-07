@@ -5,9 +5,20 @@ See DEBUGGING.md at the project root for how to connect this to Anki
 and how to attach a debugger.
 """
 
+import logging
 import os
 import sys
 from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Logging setup — enable DEBUG level for our add-on
+# ---------------------------------------------------------------------------
+logging.basicConfig(
+    level=logging.DEBUG,
+    format="%(name)s: %(levelname)s: %(message)s"
+)
+logger = logging.getLogger("anki_short_story")
+logger.setLevel(logging.DEBUG)
 
 # ---------------------------------------------------------------------------
 # Vendor path setup — must come before any imports that need vendored packages
