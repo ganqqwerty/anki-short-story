@@ -102,7 +102,7 @@ def generate_story(
 
     if not api_key:
         logger.debug("generate_story: No API key configured")
-        return None, None, "OpenAI API key not configured. Open Settings to add it."
+        return None, None, "API key not configured. Open Settings to add it."
 
     # Extract card data
     card_sel = config.get("card_selection", {})
