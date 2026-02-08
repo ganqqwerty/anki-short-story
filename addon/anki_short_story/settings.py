@@ -17,8 +17,8 @@ from aqt.qt import (
     QVBoxLayout,
 )
 
-from .settings_fields_tab import create_fields_tab, save_mappings
 from .settings_ai_tab import create_ai_services_tab, save_ai_config
+from .settings_fields_tab import create_fields_tab, save_mappings
 from .settings_params_tab import create_params_tab, save_params_config
 from .settings_tweaks_tab import create_tweaks_tab, save_tweaks_config
 

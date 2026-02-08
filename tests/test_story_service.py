@@ -5,8 +5,11 @@ These tests run outside Anki via mocks in conftest.py.
 
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.story_service import filter_cards_by_ids, generate_story, refine_story
-
+from anki_short_story.story_service import (
+    filter_cards_by_ids,
+    generate_story,
+    refine_story,
+)
 
 # ---------------------------------------------------------------------------
 # filter_cards_by_ids — card filtering for interactive word removal

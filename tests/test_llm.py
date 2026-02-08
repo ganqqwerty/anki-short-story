@@ -6,7 +6,7 @@ Tests use mocked urllib.request.urlopen — no real API calls are made.
 import json
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.llm import call_llm, _call_gemini, _call_anthropic, _call_openai
+from anki_short_story.llm import _call_anthropic, _call_gemini, _call_openai, call_llm
 
 
 def _mock_response(data: dict):

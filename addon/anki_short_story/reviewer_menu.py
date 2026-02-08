@@ -8,12 +8,12 @@ Bridge command handling is in bridge_handler.py.
 
 import logging
 
-from aqt import mw, gui_hooks
+from aqt import gui_hooks, mw
 from aqt.qt import (
     QDialog,
-    QVBoxLayout,
     QHBoxLayout,
     QPushButton,
+    QVBoxLayout,
     qconnect,
 )
 from aqt.utils import showInfo
@@ -57,8 +57,8 @@ class StoryWebDialog(QDialog):
 
     def _load_ui(self):
         """Render and load the story generator template."""
-        from .templates import render_story_generator
         from .bridge_handler import get_config
+        from .templates import render_story_generator
 
         config = get_config()
         tweaks = (config or {}).get("tweaks", [])

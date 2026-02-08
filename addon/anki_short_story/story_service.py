@@ -90,9 +90,9 @@ def generate_story(
         - On success: (story, prompt, None)
         - On failure: (None, None, error_message)
     """
+    from .llm import call_llm
     from .problematic_cards import extract_card_data
     from .prompt import render_prompt
-    from .llm import call_llm
 
     logger.debug("generate_story called with deck_id=%s, card_ids=%s", deck_id, card_ids)
 

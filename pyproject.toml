@@ -31,13 +31,17 @@ testpaths = ["tests"]
 # B   flake8-bugbear    – common Python gotchas: mutable default args,
 #                         bare except, unreachable code, etc.
 # C90 mccabe            – functions with high cyclomatic complexity
+# I   isort             – import ordering (stdlib → third-party → first-party)
 # ---------------------------------------------------------------------------
 [tool.ruff]
 src = ["addon", "tests"]
 exclude = ["addon/anki_short_story/vendor"]
 
 [tool.ruff.lint]
-select = ["F", "E9", "B", "C90"]
+select = ["F", "E9", "B", "C90", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["anki_short_story"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

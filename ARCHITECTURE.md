@@ -644,6 +644,24 @@ See [DEBUGGING.md](DEBUGGING.md) for detailed debugging guide.
 - No user input directly in SQL strings
 - **Safe** from SQL injection
 
+## Automated Enforcement
+
+Module layering is enforced by `tests/test_architecture.py`, which parses source files with Python's `ast` module and verifies import rules at the AST level. This catches violations that linters can't (e.g., distinguishing module-level imports from function-level lazy imports).
+
+**Layer classification** (defined as sets at the top of the test file):
+
+| Layer | Modules | May import aqt/anki at module level? |
+|-------|---------|--------------------------------------|
+| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards` | No |
+| Bridge | `bridge_handler` | No (lazy imports in functions OK) |
+| UI | `congrats_page`, `reviewer_menu` | Yes |
+| Settings | `settings`, `settings_*_tab` | Yes |
+| Entry point | `__init__` | Yes |
+
+Additionally, rule 6 prevents UI modules (`congrats_page`, `reviewer_menu`) and `bridge_handler` from importing core logic modules (`llm`, `prompt`) at *any* scope — including inside functions. This forces all business logic through `story_service`, preventing duplication between the two UI entry points.
+
+Run with `$UV run pytest tests/test_architecture.py -v`. When adding a new module, classify it into a layer set — the completeness test will fail until you do.
+
 ## References
 
 - **Anki API**: `~/Library/Application Support/AnkiProgramFiles/.venv/lib/python3.13/site-packages/`

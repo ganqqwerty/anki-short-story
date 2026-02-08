@@ -96,6 +96,7 @@ def _handle_generate(
     logger.debug("_handle_generate called with card_ids: %s", card_ids)
 
     from aqt import mw
+
     from .story_service import generate_story
 
     config = get_config()
@@ -142,6 +143,7 @@ def _handle_tweak(
         eval_fn: JS eval callback for UI updates.
     """
     from aqt import mw
+
     from .story_service import refine_story
 
     conversation = payload.get("conversation", [])

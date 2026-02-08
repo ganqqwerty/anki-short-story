@@ -8,7 +8,6 @@ Tests run outside Anki via mocks in conftest.py.
 
 import json
 
-
 # ---------------------------------------------------------------------------
 # Bridge command parsing — tests for pycmd command format
 # ---------------------------------------------------------------------------

@@ -19,7 +19,6 @@ from aqt.qt import (
     qconnect,
 )
 
-
 DEFAULT_TWEAKS: list[dict[str, str]] = [
     {"label": "Shorter story", "prompt": "Please make the story shorter while keeping all the target words."},
     {"label": "Longer story", "prompt": "Please make the story longer, adding more detail while keeping all the target words."},

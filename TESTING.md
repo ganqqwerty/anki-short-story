@@ -96,6 +96,7 @@ Only bug-detection rules are enabled — no style or formatting opinions:
 | **E9** (pycodestyle) | Syntax errors — the module won't even load |
 | **B** (flake8-bugbear) | Mutable default arguments, bare `except`, unreachable code after `return`, … |
 | **C90** (mccabe) | Functions with cyclomatic complexity > 10 |
+| **I** (isort) | Import ordering: stdlib → third-party → first-party |
 
 Configuration is in `pyproject.toml` under `[tool.ruff.lint]`.
 
@@ -124,6 +125,31 @@ Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1
 ## Standalone tools (pyflakes, mccabe)
 
 `pyflakes` and `mccabe` are also installed as standalone packages. Ruff already covers both (`F` rules = pyflakes, `C90` = mccabe), but the standalone versions are available for targeted per-file checks or CI integration.
+
+---
+
+## Architecture tests
+
+`test_architecture.py` uses Python's `ast` module to parse source files and enforce module boundary rules. No new dependencies — just stdlib `ast` + `pathlib`.
+
+**Rules enforced:**
+
+| # | Rule | What it catches |
+|---|------|----------------|
+| 1 | Pure + bridge modules: no `aqt`/`anki` at module level | Someone adds `from aqt import mw` to `llm.py` |
+| 2 | Pure + bridge modules: no imports from UI/settings | `story_service.py` importing `congrats_page` |
+| 3 | Settings tab modules: self-contained | `settings_ai_tab.py` importing `llm` |
+| 4 | No circular dependencies | A → B → A via relative imports |
+| 5 | Every `.py` file must be classified | New module added without updating layer sets |
+| 6 | UI + bridge: no core logic imports (any level) | `congrats_page.py` importing `llm` or `prompt` even inside a function |
+
+TYPE_CHECKING guards and function-level (lazy) imports are explicitly allowed — only module-level imports are checked.
+
+```bash
+$UV run pytest tests/test_architecture.py -v   # run architecture tests only
+```
+
+When adding a new module, add its name to the appropriate layer set in `test_architecture.py` (top of file). The completeness test (rule 5) will fail until you do.
 
 ---
 
