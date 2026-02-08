@@ -2,8 +2,8 @@
 
 from unittest.mock import patch
 
+from anki_short_story.llm import strip_llm_fences
 from anki_short_story.prompt_enhancer import (
-    _strip_fences,
     enhance_template,
     enhance_tweak,
 )
@@ -11,27 +11,27 @@ from anki_short_story.prompt_enhancer import (
 LLM_CONFIG = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o-mini", "max_tokens": 1000}
 
 
-class TestStripFences:
-    """_strip_fences should remove markdown code fences."""
+class TestStripLlmFences:
+    """strip_llm_fences should remove markdown code fences."""
 
     def test_no_fences(self) -> None:
-        assert _strip_fences("hello world") == "hello world"
+        assert strip_llm_fences("hello world") == "hello world"
 
     def test_json_fence(self) -> None:
         text = "```json\n{\"key\": \"value\"}\n```"
-        assert _strip_fences(text) == '{"key": "value"}'
+        assert strip_llm_fences(text) == '{"key": "value"}'
 
     def test_plain_fence(self) -> None:
         text = "```\nsome content\n```"
-        assert _strip_fences(text) == "some content"
+        assert strip_llm_fences(text) == "some content"
 
     def test_no_closing_fence(self) -> None:
         text = "```jinja2\nsome content"
-        assert _strip_fences(text) == "some content"
+        assert strip_llm_fences(text) == "some content"
 
     def test_whitespace_around_fences(self) -> None:
         text = "  \n```\ncontent here\n```\n  "
-        assert _strip_fences(text) == "content here"
+        assert strip_llm_fences(text) == "content here"
 
 
 class TestEnhanceTemplate:

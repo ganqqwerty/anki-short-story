@@ -1,21 +1,20 @@
 """
-Problematic cards summary — shown on the congrats screen after reviews end.
+Problematic cards data access — SQL queries and card data extraction.
 
-The single entry point is build_html(col, config).  Everything else is an
-implementation detail.
-
+Pure data module: no HTML rendering, no UI dependencies.
 To change what "problematic" means, edit get_problematic_cards() only.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import TYPE_CHECKING
 
-from .templates import render_template, safe_json_for_html
-
 if TYPE_CHECKING:
     from anki.collection import Collection
+
+logger = logging.getLogger(__name__)
 
 # Canonical card dict fields produced by _extract_single_card.
 # Used by prompt_validator for template variable checking and by
@@ -48,6 +47,7 @@ def get_problematic_cards(
     how many times Again was pressed.  Edit this function to refine the
     definition (e.g. weight by interval, include Hard, factor in time spent).
     """
+    logger.debug("get_problematic_cards: limit=%d, days_back=%d, deck_id=%s", limit, days_back, deck_id)
     # Calculate time boundary
     cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
     today_start_ms = cutoff_seconds * 1000
@@ -73,6 +73,7 @@ def get_problematic_cards(
     """
 
     rows: list[tuple[int, int]] = col.db.all(sql, *params)
+    logger.debug("get_problematic_cards: found %d rows", len(rows))
     return rows
 
 
@@ -145,6 +146,7 @@ def extract_card_data(
         List of dicts with keys: card_id, word, definition, sentence, again_count.
         Cards whose Note Type is unconfigured or whose model was deleted are skipped.
     """
+    logger.debug("extract_card_data: limit=%d, days_back=%d, deck_id=%s", limit, days_back, deck_id)
     mappings: dict[str, dict[str, str]] = (config or {}).get("mappings", {})
 
     results = get_problematic_cards(col, limit=limit, days_back=days_back, deck_id=deck_id)
@@ -157,52 +159,7 @@ def extract_card_data(
         if entry is not None:
             card_data.append(entry)
 
+    logger.debug("extract_card_data: %d cards extracted", len(card_data))
     return card_data
 
 
-def build_html(
-    col: Collection,
-    config: dict | None,
-    limit: int = 10,
-    days_back: int = 0,
-    deck_id: int | None = None
-) -> str | None:
-    """Build the HTML snippet for problematic cards, or None if there are none.
-
-    Args:
-        col: Anki collection
-        config: Config dict with field mappings
-        limit: Maximum number of cards to return (default: 10)
-        days_back: How many days before today to include (0 = today only, 1 = today + yesterday, etc.)
-        deck_id: Filter to specific deck (None = all decks)
-
-    Returns:
-        HTML string or None if there are no problematic cards.
-        If problematic cards exist but note types aren't mapped, returns an instruction message.
-
-    Cards whose Note Type has no complete mapping in config["mappings"] are skipped.
-    The caller is responsible for displaying the result (e.g. injecting into
-    the congrats page).
-    """
-    # First check if there are any problematic cards at all
-    raw_cards = get_problematic_cards(col, limit=limit, days_back=days_back, deck_id=deck_id)
-    if not raw_cards:
-        return None  # No problematic cards at all
-
-    # Now filter by mappings
-    card_data = extract_card_data(col, config, limit=limit, days_back=days_back, deck_id=deck_id)
-
-    # Read tweak buttons from config
-    tweaks = (config or {}).get("tweaks", [])
-    tweaks_json = safe_json_for_html(tweaks)
-
-    # Prepare context for template
-    context = {
-        "show_instruction": len(card_data) == 0,
-        "cards": card_data,
-        "cards_json": safe_json_for_html(card_data),
-        "tweaks": tweaks,
-        "tweaks_json": tweaks_json,
-    }
-
-    return render_template("congrats/problematic_cards.html", **context)

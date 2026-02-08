@@ -16,13 +16,6 @@ from collections.abc import Callable
 logger = logging.getLogger(__name__)
 
 
-def get_config() -> dict:
-    """Return the add-on configuration dict."""
-    from aqt import mw
-    config: dict = mw.addonManager.getConfig(__name__.split('.')[0])
-    return config
-
-
 def dispatch_bridge_command(
     cmd: str,
     eval_fn: Callable[[str], None],
@@ -74,6 +67,7 @@ def dispatch_bridge_command(
 
 def open_browser(card_id: int) -> None:
     """Open the Anki card browser filtered to a specific card."""
+    logger.debug("open_browser: card_id=%d", card_id)
     from aqt import mw
     from aqt.browser import Browser
 
@@ -99,7 +93,7 @@ def _handle_generate(
 
     from .story_service import generate_story
 
-    config = get_config()
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
     def _do_call():
         logger.debug("Starting LLM call in background thread")
@@ -153,7 +147,7 @@ def _handle_tweak(
         logger.debug("_handle_tweak: missing conversation or tweak_prompt")
         return
 
-    config = get_config()
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
     def _do_call():
         story, updated_conversation, error = refine_story(config, conversation, tweak_prompt)

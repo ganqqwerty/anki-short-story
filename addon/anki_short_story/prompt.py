@@ -9,8 +9,12 @@ Python internals (e.g., __class__, __mro__, __subclasses__).
 
 from __future__ import annotations
 
+import logging
+
 from jinja2 import TemplateError
 from jinja2.sandbox import SandboxedEnvironment
+
+logger = logging.getLogger(__name__)
 
 # Sandboxed environment blocks access to dangerous attributes
 _sandbox = SandboxedEnvironment()
@@ -32,8 +36,12 @@ def render_prompt(card_data: list[dict[str, str]], template_str: str) -> str | N
     Security: Uses SandboxedEnvironment to prevent template injection attacks.
     User-provided templates cannot access Python object internals.
     """
+    logger.debug("render_prompt: card_count=%d, template_length=%d", len(card_data), len(template_str))
     try:
         template = _sandbox.from_string(template_str)
-        return template.render(cards=card_data)
+        result = template.render(cards=card_data)
+        logger.debug("render_prompt: rendered length=%d", len(result))
+        return result
     except TemplateError:
+        logger.debug("render_prompt: template error")
         return None

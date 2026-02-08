@@ -19,7 +19,11 @@ from aqt.qt import (
 
 from .settings_ai_tab import create_ai_services_tab, save_ai_config
 from .settings_fields_tab import create_fields_tab, save_mappings
-from .settings_params_tab import create_params_tab, save_params_config
+from .settings_params_tab import (
+    create_params_tab,
+    get_debug_logging,
+    save_params_config,
+)
 from .settings_tweaks_tab import create_tweaks_tab, save_tweaks_config
 
 
@@ -69,13 +73,22 @@ class SettingsDialog(QDialog):
 
     def accept(self):
         """Save all settings and close the dialog."""
+        import logging
+
         # Build complete config from all tabs
+        debug = get_debug_logging(self._params_widgets)
         new_config = {
             "mappings": save_mappings(self._field_rows),
             "card_selection": save_params_config(self._params_widgets),
             "llm": save_ai_config(self._ai_widgets, self._config),
             "tweaks": save_tweaks_config(self._tweaks_widgets),
+            "debug_logging": debug,
         }
 
         mw.addonManager.writeConfig(__name__, new_config)
+
+        # Apply log level immediately (full effect after restart)
+        root = logging.getLogger("anki_short_story")
+        root.setLevel(logging.DEBUG if debug else logging.INFO)
+
         super().accept()

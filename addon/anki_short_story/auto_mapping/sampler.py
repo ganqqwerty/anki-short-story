@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from ..problematic_cards import strip_html
 
 if TYPE_CHECKING:
     from anki.collection import Collection
+
+logger = logging.getLogger(__name__)
 
 FIELD_CAP = 100
 
@@ -28,10 +31,12 @@ def fetch_sample_cards(
     Each field value is HTML-stripped and capped at FIELD_CAP characters.
     Returns an empty list if no notes exist for this model.
     """
+    logger.debug("fetch_sample_cards: model_id=%s, limit=%d", model_id, limit)
     rows: list[tuple[int]] = col.db.all(
         "SELECT id FROM notes WHERE mid = ? LIMIT ?", model_id, limit
     )
     if not rows:
+        logger.debug("fetch_sample_cards: no notes found")
         return []
 
     samples: list[dict[str, str]] = []
@@ -48,4 +53,5 @@ def fetch_sample_cards(
                 card[name] = ""
         samples.append(card)
 
+    logger.debug("fetch_sample_cards: %d samples fetched", len(samples))
     return samples

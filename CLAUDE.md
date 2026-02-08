@@ -12,18 +12,29 @@ Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each su
 addon/
   anki_short_story/              — the add-on package
     __init__.py                  — entry point, hook registration, menu setup
-    problematic_cards.py         — SQL queries, card extraction, HTML building
-    llm.py                       — LLM API integration (OpenAI, Anthropic TODO)
+    problematic_cards.py         — SQL queries, card data extraction (pure data)
+    llm.py                       — LLM API integration, strip_llm_fences utility
     prompt.py                    — Jinja2 prompt template rendering
-    templates.py                 — HTML template rendering
+    prompt_validator.py          — prompt template syntax/variable validation
+    prompt_enhancer.py           — LLM-based prompt and tweak improvement
+    templates.py                 — generic HTML template rendering utilities
     bridge_handler.py            — shared bridge command handling (generate, tweak, browser)
-    congrats_page.py             — congrats page UI (DOM injection, bridge routing)
+    congrats_page.py             — congrats page UI (DOM injection, HTML building, bridge routing)
     story_service.py             — pure story generation logic (no UI)
-    reviewer_menu.py             — reviewer More menu dialog and integration
-    settings.py                  — main settings dialog (3 tabs)
+    reviewer_menu.py             — reviewer More menu dialog, story generator rendering
+    settings.py                  — main settings dialog (4 tabs)
     settings_fields_tab.py       — note type field mappings
+    settings_fields_autodetect.py — auto-detect field mappings helper
+    settings_autodetect_dialog.py — auto-detect progress dialog
     settings_ai_tab.py           — API key, model, prompt template
     settings_params_tab.py       — card limit, days back
+    settings_tweaks_tab.py       — tweak button configuration
+    auto_mapping/                — LLM-based automatic field mapping package
+      __init__.py                — public API (auto_map_note_type, auto_map_all_note_types)
+      mapper.py                  — mapping orchestration logic
+      parser.py                  — LLM response parsing and validation
+      prompt_builder.py          — prompt construction for field detection
+      types.py                   — FieldMapping, AutoMappingResult types
     templates/
       congrats/                  — congrats page templates
         problematic_cards.html   — main wrapper
@@ -41,6 +52,11 @@ tests/
   test_prompt.py                 — tests for Jinja2 prompt rendering
   test_bridge_commands.py        — tests for bridge command parsing
   test_story_service.py          — tests for story generation logic
+  test_prompt_enhancer.py        — tests for LLM-based prompt enhancement
+  test_prompt_validator.py       — tests for prompt template validation
+  test_auto_mapping_mapper.py    — tests for auto-mapping orchestration
+  test_auto_mapping_parser.py    — tests for LLM response parsing
+  test_architecture.py           — architecture boundary enforcement (8 rules)
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
 README.md                        — user-facing documentation
 ARCHITECTURE.md                  — architectural decisions and module design
@@ -85,7 +101,7 @@ Renders HTML for the congrats page from template files:
 - `story/story_generator.html` - Complete story UI (word tags, generate button, result area, all JS)
 - `components/card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
 
-Python prepares context dict (show_instruction flag, cards list), `render_template()` renders. See `build_html()` in `problematic_cards.py`.
+Python prepares context dict (show_instruction flag, cards list), `render_template()` renders. See `build_html()` in `congrats_page.py`.
 
 **Story Generator Architecture**:
 The `story_generator.html` template is a self-contained UI component used by both:
@@ -167,7 +183,7 @@ Interactive JavaScript is defined in `templates/story/story_generator.html` as i
 
 ## Config Structure
 
-Configuration is stored via `mw.addonManager.getConfig(__name__)` and has three main sections:
+Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__))` and has four main sections:
 
 ```python
 {
@@ -180,7 +196,7 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)` and has three 
         # ... one entry per configured note type
     },
     "llm": {
-        "provider": "openai",     # or "anthropic" (future)
+        "provider": "openai",     # or "anthropic", "gemini"
         "api_key": "sk-...",
         "model": "gpt-4o-mini",
         "prompt_template": "...", # Jinja2 template string
@@ -189,7 +205,12 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)` and has three 
     "card_selection": {
         "limit": 10,              # number of words to include in story
         "days_back": 0            # 0 = today only, 1 = today + yesterday, etc.
-    }
+    },
+    "tweaks": [                   # tweak buttons shown after story generation
+        {"label": "Shorter", "prompt": "Make the story shorter"},
+        {"label": "Simpler", "prompt": "Use simpler vocabulary"}
+    ],
+    "debug_logging": false        # enable DEBUG level logging (requires restart)
 }
 ```
 
@@ -197,6 +218,8 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)` and has three 
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
 - Card selection: `config.get("card_selection", {})`
+- Tweaks: `config.get("tweaks", [])`
+- Debug logging: `config.get("debug_logging", False)`
 
 **Note**: A note type only appears on the congrats page if all three fields (target_word, definition, target_sentence) are mapped. Partial or missing mappings cause that note type to be skipped.
 

@@ -11,14 +11,14 @@ import sys
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Logging setup — enable DEBUG level for our add-on
+# Logging setup — INFO by default, DEBUG toggled via config (see _apply_log_level)
 # ---------------------------------------------------------------------------
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format="%(name)s: %(levelname)s: %(message)s"
 )
 logger = logging.getLogger("anki_short_story")
-logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.INFO)
 
 # ---------------------------------------------------------------------------
 # Vendor path setup — must come before any imports that need vendored packages
@@ -65,6 +65,14 @@ setup_reviewer_menu()
 # ---------------------------------------------------------------------------
 
 
+def _apply_log_level():
+    """Read debug_logging from config and set log level accordingly."""
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+    if config.get("debug_logging", False):
+        logger.setLevel(logging.DEBUG)
+        logger.debug("debug logging enabled via config")
+
+
 def _open_settings():
     from .settings import SettingsDialog  # lazy: settings.py imports Qt widgets
 
@@ -80,7 +88,8 @@ def _setup_menu():
     qconnect(action.triggered, _open_settings)
 
 
-# Register menu setup (for Tools menu)
+# Register startup callbacks
+gui_hooks.main_window_did_init.append(_apply_log_level)
 gui_hooks.main_window_did_init.append(_setup_menu)
 
 # Keep config action for backwards compatibility (Tools → Add-ons → Config)

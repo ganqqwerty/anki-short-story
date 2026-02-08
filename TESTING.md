@@ -35,7 +35,7 @@ on first run, and caches everything.  Subsequent runs are fast.
 | **story_service.py** ||
 | `filter_cards_by_ids` | Card filtering for interactive word removal, None handling, empty list, order preservation, field preservation |
 | `generate_story` | API key validation, card extraction, filtering, prompt rendering, LLM call, error handling |
-| **story_handler.py** ||
+| **bridge_handler.py** ||
 | Bridge command parsing | generate_story: and open_browser: command formats, JSON parsing, large IDs |
 
 ### How it works
@@ -45,14 +45,19 @@ Tests live in `tests/`.  `conftest.py` injects mock modules for `aqt` and
 normal Python process — no running Anki required.
 
 **Test files**:
-- `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping, interactive UI (58 tests)
-- `test_prompt.py` - Tests for Jinja2 prompt rendering (9 tests)
-- `test_story_handler.py` - Tests for bridge command parsing (7 tests)
-- `test_story_service.py` - Tests for pure story generation logic (21 tests)
+- `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping, interactive UI
+- `test_prompt.py` - Tests for Jinja2 prompt rendering
+- `test_bridge_commands.py` - Tests for bridge command parsing
+- `test_story_service.py` - Tests for pure story generation logic
+- `test_prompt_enhancer.py` - Tests for LLM-based prompt enhancement
+- `test_prompt_validator.py` - Tests for prompt template validation
+- `test_auto_mapping_mapper.py` - Tests for auto-mapping orchestration
+- `test_auto_mapping_parser.py` - Tests for LLM response parsing
+- `test_architecture.py` - Architecture boundary enforcement (8 rules)
 
-Pure functions in `problematic_cards.py`, `prompt.py`, and `story_handler.py` are tested directly.
+Pure functions in `problematic_cards.py`, `prompt.py`, and `bridge_handler.py` are tested directly.
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
-testable. UI modules (`overview_ui.py`, settings) require Anki and are verified manually.
+testable. UI modules (`congrats_page.py`, `reviewer_menu.py`, settings) require Anki and are verified manually.
 
 ### What tests can't catch (manual checks after an Anki update)
 
@@ -142,8 +147,10 @@ Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1
 | 4 | No circular dependencies | A → B → A via relative imports |
 | 5 | Every `.py` file must be classified | New module added without updating layer sets |
 | 6 | UI + bridge: no core logic imports (any level) | `congrats_page.py` importing `llm` or `prompt` even inside a function |
+| 7 | Settings tabs: no UI imports (any scope) | `settings_ai_tab.py` lazily importing `congrats_page` |
+| 8 | Pure modules: no bridge imports (any scope) | `problematic_cards.py` importing `bridge_handler` |
 
-TYPE_CHECKING guards and function-level (lazy) imports are explicitly allowed — only module-level imports are checked.
+Rules 1–3 check module-level imports only (TYPE_CHECKING guards and function-level imports are allowed). Rules 6–8 check ALL imports including lazy/function-level ones.
 
 ```bash
 $UV run pytest tests/test_architecture.py -v   # run architecture tests only

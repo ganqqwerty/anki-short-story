@@ -2,34 +2,35 @@
 
 import json
 
-from anki_short_story.auto_mapping.parser import extract_json, parse_llm_response
+from anki_short_story.auto_mapping.parser import parse_llm_response
 from anki_short_story.auto_mapping.types import FieldMapping
+from anki_short_story.llm import strip_llm_fences
 
 _FIELD_NAMES = ["Word", "Definition", "Sentence"]
 
 
 # ---------------------------------------------------------------------------
-# extract_json
+# strip_llm_fences (moved from extract_json)
 # ---------------------------------------------------------------------------
 
-class TestExtractJson:
+class TestStripLlmFences:
     def test_plain_json(self):
-        assert extract_json('{"a": 1}') == '{"a": 1}'
+        assert strip_llm_fences('{"a": 1}') == '{"a": 1}'
 
     def test_strips_code_fence(self):
         text = '```json\n{"a": 1}\n```'
-        assert extract_json(text) == '{"a": 1}'
+        assert strip_llm_fences(text) == '{"a": 1}'
 
     def test_strips_plain_fence(self):
         text = '```\n{"a": 1}\n```'
-        assert extract_json(text) == '{"a": 1}'
+        assert strip_llm_fences(text) == '{"a": 1}'
 
     def test_strips_whitespace(self):
-        assert extract_json('  {"a": 1}  ') == '{"a": 1}'
+        assert strip_llm_fences('  {"a": 1}  ') == '{"a": 1}'
 
     def test_no_closing_fence(self):
         text = '```json\n{"a": 1}'
-        assert extract_json(text) == '{"a": 1}'
+        assert strip_llm_fences(text) == '{"a": 1}'
 
 
 # ---------------------------------------------------------------------------

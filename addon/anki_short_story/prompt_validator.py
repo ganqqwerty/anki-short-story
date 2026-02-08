@@ -6,12 +6,15 @@ Pure module — no aqt/anki imports.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 
 from jinja2 import TemplateSyntaxError, UndefinedError
 from jinja2.sandbox import SandboxedEnvironment
 
 from .problematic_cards import CARD_FIELDS
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -41,12 +44,14 @@ def validate_template(
     Returns:
         ValidationResult with valid=True/False, optional error info, and warnings.
     """
+    logger.debug("validate_template: template_length=%d", len(template_str))
     env = SandboxedEnvironment()
 
     # Step 1: Syntax check
     try:
         env.parse(template_str)
     except TemplateSyntaxError as e:
+        logger.debug("validate_template: invalid syntax at line %s", e.lineno)
         return ValidationResult(
             valid=False,
             error_message=e.message,
@@ -64,9 +69,11 @@ def validate_template(
         template = strict_env.from_string(template_str)
         template.render(cards=sample_data)
     except UndefinedError as e:
+        logger.debug("validate_template: valid with %d warning(s)", 1)
         return ValidationResult(
             valid=True,
             warnings=[str(e)],
         )
 
+    logger.debug("validate_template: valid, no warnings")
     return ValidationResult(valid=True)

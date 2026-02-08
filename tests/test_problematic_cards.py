@@ -14,8 +14,8 @@ What they DON'T protect against (needs manual verification after Anki updates):
 import json
 from unittest.mock import MagicMock
 
+from anki_short_story.congrats_page import build_html
 from anki_short_story.problematic_cards import (
-    build_html,
     extract_card_data,
     get_problematic_cards,
     strip_html,

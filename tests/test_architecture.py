@@ -12,6 +12,8 @@ Rules enforced:
 4. All modules: no circular dependencies
 5. Every .py file must be classified into a layer
 6. UI + bridge modules: no imports from core logic modules (llm, prompt) at any level
+7. Settings tabs: no imports from UI modules at any scope (including lazy)
+8. Pure modules: no imports from bridge modules at any scope (including lazy)
 """
 
 import ast
@@ -468,3 +470,75 @@ class TestAllModulesClassified:
             f"Unclassified modules found — add them to a layer in test_architecture.py: "
             f"{sorted(unclassified)}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Rule 7 — Settings tabs must not import UI modules at any scope
+# ---------------------------------------------------------------------------
+class TestSettingsTabsNoUIImports:
+    """Settings tab modules must not import UI modules, even lazily."""
+
+    def _check(self, module_name: str) -> None:
+        for path in _module_files(module_name):
+            imports = get_all_imports(path)
+            bad = _imports_addon_modules(imports, UI_MODULES)
+            assert bad == [], (
+                f"{path.name} imports UI modules (even lazily): {bad}"
+            )
+
+    def test_settings_ai_tab(self) -> None:
+        self._check("settings_ai_tab")
+
+    def test_settings_fields_tab(self) -> None:
+        self._check("settings_fields_tab")
+
+    def test_settings_fields_autodetect(self) -> None:
+        self._check("settings_fields_autodetect")
+
+    def test_settings_autodetect_dialog(self) -> None:
+        self._check("settings_autodetect_dialog")
+
+    def test_settings_params_tab(self) -> None:
+        self._check("settings_params_tab")
+
+    def test_settings_tweaks_tab(self) -> None:
+        self._check("settings_tweaks_tab")
+
+
+# ---------------------------------------------------------------------------
+# Rule 8 — Pure modules must not import bridge modules at any scope
+# ---------------------------------------------------------------------------
+class TestPureModulesNoBridgeImports:
+    """Pure modules must not import bridge modules, even lazily."""
+
+    def _check(self, module_name: str) -> None:
+        for path in _module_files(module_name):
+            imports = get_all_imports(path)
+            bad = _imports_addon_modules(imports, BRIDGE_MODULES)
+            assert bad == [], (
+                f"{path.name} imports bridge modules (even lazily): {bad}"
+            )
+
+    def test_llm(self) -> None:
+        self._check("llm")
+
+    def test_prompt(self) -> None:
+        self._check("prompt")
+
+    def test_templates(self) -> None:
+        self._check("templates")
+
+    def test_story_service(self) -> None:
+        self._check("story_service")
+
+    def test_problematic_cards(self) -> None:
+        self._check("problematic_cards")
+
+    def test_auto_mapping(self) -> None:
+        self._check("auto_mapping")
+
+    def test_prompt_validator(self) -> None:
+        self._check("prompt_validator")
+
+    def test_prompt_enhancer(self) -> None:
+        self._check("prompt_enhancer")

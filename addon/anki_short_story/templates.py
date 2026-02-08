@@ -5,10 +5,13 @@ stored in the templates/ directory and are rendered with structured data.
 """
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, TemplateError, select_autoescape
+
+logger = logging.getLogger(__name__)
 
 
 def safe_json_for_html(data: Any) -> str:
@@ -49,68 +52,14 @@ def render_template(template_name: str, **context: Any) -> str:
     Returns:
         Rendered HTML string, or error message if template fails
     """
+    logger.debug("render_template: %s", template_name)
     try:
         template = _env.get_template(template_name)
-        return template.render(**context)
+        result = template.render(**context)
+        logger.debug("render_template: rendered length=%d", len(result))
+        return result
     except TemplateError as e:
-        # Fallback to error message if template fails
+        logger.debug("render_template: error in %s: %s", template_name, e)
         return f'<div style="color:red;">Template error: {e}</div>'
 
 
-def render_story_generator(
-    cards: list[dict],
-    tweaks: list[dict[str, str]] | None = None,
-) -> str:
-    """Render the complete story generator UI for use in a standalone webview.
-
-    This wraps the story_generator template in a full HTML document suitable
-    for loading directly into an AnkiWebView.
-
-    Args:
-        cards: List of card data dicts with word, definition, sentence,
-               again_count, and card_id fields.
-        tweaks: List of tweak dicts with label and prompt keys.
-
-    Returns:
-        Complete HTML document string.
-    """
-    if tweaks is None:
-        tweaks = []
-
-    # Prepare JSON data for JavaScript (safe for HTML embedding)
-    cards_json = safe_json_for_html([{
-        "card_id": c["card_id"],
-        "word": c["word"],
-        "definition": c["definition"],
-        "again_count": c["again_count"]
-    } for c in cards])
-
-    tweaks_json = safe_json_for_html(tweaks)
-
-    # Render the story generator template
-    content = render_template(
-        "story/story_generator.html",
-        cards=cards,
-        cards_json=cards_json,
-        tweaks=tweaks,
-        tweaks_json=tweaks_json,
-    )
-
-    # Wrap in full HTML document for standalone webview
-    return f"""<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <style>
-        body {{
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            padding: 16px;
-            margin: 0;
-            line-height: 1.5;
-        }}
-    </style>
-</head>
-<body>
-{content}
-</body>
-</html>"""

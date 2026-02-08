@@ -30,6 +30,7 @@ def call_llm_with_retry(
     """
     conversation = list(messages)
 
+    logger.debug("call_llm_with_retry: max_retries=%d", max_retries)
     for attempt in range(1 + max_retries):
         response = call_llm(conversation, llm_config)
 
@@ -73,6 +74,7 @@ def auto_map_note_type(
     Returns:
         AutoMappingResult with mapping, not_language flag, or error.
     """
+    logger.debug("auto_map_note_type: model_id=%s", model_id)
     model = col.models.get(model_id)
     if model is None:
         return AutoMappingResult(
@@ -97,6 +99,11 @@ def auto_map_note_type(
         messages, llm_config, field_names,
     )
 
+    logger.debug(
+        "auto_map_note_type: model_id=%s result=%s",
+        model_id,
+        "not_language" if not_language else ("error: " + str(error) if error else "success"),
+    )
     return AutoMappingResult(
         model_id=model_id, model_name=model_name,
         mapping=mapping, not_language=not_language,
@@ -120,11 +127,14 @@ def auto_map_all_note_types(
         List of AutoMappingResult, one per note type attempted.
     """
     skip = skip_model_ids or set()
+    all_nts = list(col.models.all_names_and_ids())
+    logger.debug("auto_map_all_note_types: total=%d, skip=%d", len(all_nts), len(skip))
     results: list[AutoMappingResult] = []
 
-    for nt in col.models.all_names_and_ids():
+    for nt in all_nts:
         if nt.id in skip:
             continue
         results.append(auto_map_note_type(col, nt.id, llm_config))
 
+    logger.debug("auto_map_all_note_types: %d results", len(results))
     return results

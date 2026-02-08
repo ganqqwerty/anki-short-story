@@ -5,7 +5,11 @@ Pure module — no aqt/anki imports. Uses call_llm for LLM interaction.
 
 from __future__ import annotations
 
-from .llm import call_llm
+import logging
+
+from .llm import call_llm, strip_llm_fences
+
+logger = logging.getLogger(__name__)
 
 _TEMPLATE_META_PROMPT = """\
 You are an expert at writing Jinja2 prompt templates for language learning story generation.
@@ -49,19 +53,6 @@ TWEAK PROMPT:
 """
 
 
-def _strip_fences(text: str) -> str:
-    """Remove markdown code fences from LLM response if present."""
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        if lines[-1].strip() == "```":
-            lines = lines[1:-1]
-        else:
-            lines = lines[1:]
-        text = "\n".join(lines).strip()
-    return text
-
-
 def enhance_template(template_str: str, llm_config: dict) -> tuple[str | None, str | None]:
     """Improve a Jinja2 prompt template using an LLM.
 
@@ -72,11 +63,14 @@ def enhance_template(template_str: str, llm_config: dict) -> tuple[str | None, s
     Returns:
         (improved_template, None) on success, or (None, error_message) on failure.
     """
+    logger.debug("enhance_template: template_length=%d", len(template_str))
     prompt = _TEMPLATE_META_PROMPT + template_str
     result = call_llm(prompt, llm_config)
     if result is None:
+        logger.debug("enhance_template: LLM call failed")
         return None, "LLM call failed — check your API key and network connection."
-    return _strip_fences(result), None
+    logger.debug("enhance_template: success")
+    return strip_llm_fences(result), None
 
 
 def enhance_tweak(tweak_prompt: str, llm_config: dict) -> tuple[str | None, str | None]:
@@ -89,8 +83,11 @@ def enhance_tweak(tweak_prompt: str, llm_config: dict) -> tuple[str | None, str 
     Returns:
         (improved_prompt, None) on success, or (None, error_message) on failure.
     """
+    logger.debug("enhance_tweak: tweak_length=%d", len(tweak_prompt))
     prompt = _TWEAK_META_PROMPT + tweak_prompt
     result = call_llm(prompt, llm_config)
     if result is None:
+        logger.debug("enhance_tweak: LLM call failed")
         return None, "LLM call failed — check your API key and network connection."
-    return _strip_fences(result), None
+    logger.debug("enhance_tweak: success")
+    return strip_llm_fences(result), None

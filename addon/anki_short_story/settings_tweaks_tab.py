@@ -124,6 +124,9 @@ def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
 
     from aqt import mw
 
+    assert row.status_label is not None
+    assert row.improve_btn is not None
+
     llm_config = widgets.config.get("llm", {})
     if not llm_config.get("api_key"):
         row.status_label.setText("Error: API key not configured")
@@ -131,9 +134,11 @@ def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
         return
 
     text = row.prompt_input.toPlainText()
-    row.improve_btn.setEnabled(False)
-    row.status_label.setStyleSheet("color: gray")
-    row.status_label.setText("Improving...")
+    status_label = row.status_label
+    improve_btn = row.improve_btn
+    improve_btn.setEnabled(False)
+    status_label.setStyleSheet("color: gray")
+    status_label.setText("Improving...")
 
     def _worker() -> None:
         from .prompt_enhancer import enhance_tweak
@@ -141,13 +146,13 @@ def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
 
         def _finish() -> None:
             if error:
-                row.status_label.setStyleSheet("color: red")
-                row.status_label.setText(error)
+                status_label.setStyleSheet("color: red")
+                status_label.setText(error)
             else:
                 row.prompt_input.setPlainText(improved)
-                row.status_label.setStyleSheet("color: green")
-                row.status_label.setText("Prompt improved")
-            row.improve_btn.setEnabled(True)
+                status_label.setStyleSheet("color: green")
+                status_label.setText("Prompt improved")
+            improve_btn.setEnabled(True)
 
         mw.taskman.run_on_main(_finish)
 

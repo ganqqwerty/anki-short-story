@@ -3,22 +3,12 @@
 from __future__ import annotations
 
 import json
+import logging
 
+from ..llm import strip_llm_fences
 from .types import FieldMapping
 
-
-def extract_json(text: str) -> str:
-    """Strip markdown code fences if present."""
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.split("\n")
-        # Remove opening fence (```json or ```) and closing fence (```)
-        if lines[-1].strip() == "```":
-            lines = lines[1:-1]
-        else:
-            lines = lines[1:]
-        text = "\n".join(lines).strip()
-    return text
+logger = logging.getLogger(__name__)
 
 
 def parse_llm_response(
@@ -33,11 +23,13 @@ def parse_llm_response(
         - Not language:  (None, True, None)
         - Parse error:   (None, False, error_string)
     """
-    cleaned = extract_json(response)
+    logger.debug("parse_llm_response: response_length=%d", len(response))
+    cleaned = strip_llm_fences(response)
 
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError as e:
+        logger.debug("parse_llm_response: invalid JSON")
         return None, False, f"Invalid JSON: {e}"
 
     if not isinstance(data, dict):
@@ -45,6 +37,7 @@ def parse_llm_response(
 
     # Check for not-language indicator
     if data.get("not_language") is True:
+        logger.debug("parse_llm_response: not_language")
         return None, True, None
 
     # Validate required keys
@@ -74,4 +67,5 @@ def parse_llm_response(
     if len({tw, df, ts}) < 3:
         return None, False, "Each role must map to a different field"
 
+    logger.debug("parse_llm_response: success")
     return FieldMapping(target_word=tw, definition=df, target_sentence=ts), False, None

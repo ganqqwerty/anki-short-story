@@ -19,7 +19,59 @@ from aqt.qt import (
 from aqt.utils import showInfo
 from aqt.webview import AnkiWebView
 
+from .templates import render_template, safe_json_for_html
+
 logger = logging.getLogger(__name__)
+
+
+def _render_story_generator(
+    cards: list[dict],
+    tweaks: list[dict[str, str]] | None = None,
+) -> str:
+    """Render the complete story generator UI for use in a standalone webview.
+
+    Wraps the story_generator template in a full HTML document suitable
+    for loading directly into an AnkiWebView.
+    """
+    logger.debug("_render_story_generator: card_count=%d", len(cards))
+    if tweaks is None:
+        tweaks = []
+
+    cards_json = safe_json_for_html([{
+        "card_id": c["card_id"],
+        "word": c["word"],
+        "definition": c["definition"],
+        "again_count": c["again_count"]
+    } for c in cards])
+
+    tweaks_json = safe_json_for_html(tweaks)
+
+    content = render_template(
+        "story/story_generator.html",
+        cards=cards,
+        cards_json=cards_json,
+        tweaks=tweaks,
+        tweaks_json=tweaks_json,
+    )
+
+    logger.debug("_render_story_generator: html_length=%d", len(content))
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        body {{
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            padding: 16px;
+            margin: 0;
+            line-height: 1.5;
+        }}
+    </style>
+</head>
+<body>
+{content}
+</body>
+</html>"""
 
 
 class StoryWebDialog(QDialog):
@@ -57,13 +109,10 @@ class StoryWebDialog(QDialog):
 
     def _load_ui(self):
         """Render and load the story generator template."""
-        from .bridge_handler import get_config
-        from .templates import render_story_generator
-
-        config = get_config()
+        config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
         tweaks = (config or {}).get("tweaks", [])
 
-        html = render_story_generator(self.cards, tweaks=tweaks)
+        html = _render_story_generator(self.cards, tweaks=tweaks)
         self.webview.setHtml(html)
         logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
 
@@ -80,6 +129,7 @@ def on_reviewer_context_menu(reviewer, menu) -> None:
 
     This hook is called when the user opens the More menu during review.
     """
+    logger.debug("on_reviewer_context_menu: adding menu item")
     action = menu.addAction("Generate Short Story")
     qconnect(action.triggered, lambda: _generate_from_reviewer(reviewer))
 
@@ -97,8 +147,7 @@ def _generate_from_reviewer(reviewer) -> None:
     deck_id = card.did
     logger.debug("Getting cards for deck_id: %s", deck_id)
 
-    from .bridge_handler import get_config
-    config = get_config()
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
     # Get cards for story generation
     from .story_service import get_cards_for_story

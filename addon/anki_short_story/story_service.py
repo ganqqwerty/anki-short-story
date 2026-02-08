@@ -91,7 +91,6 @@ def generate_story(
         - On failure: (None, None, error_message)
     """
     from .llm import call_llm
-    from .problematic_cards import extract_card_data
     from .prompt import render_prompt
 
     logger.debug("generate_story called with deck_id=%s, card_ids=%s", deck_id, card_ids)
@@ -104,15 +103,8 @@ def generate_story(
         logger.debug("generate_story: No API key configured")
         return None, None, "API key not configured. Open Settings to add it."
 
-    # Extract card data
-    card_sel = config.get("card_selection", {})
-    all_card_data = extract_card_data(
-        col,
-        config,
-        limit=card_sel.get("limit", 10),
-        days_back=card_sel.get("days_back", 0),
-        deck_id=deck_id
-    )
+    # Extract card data (reuse get_cards_for_story)
+    all_card_data = get_cards_for_story(col, config, deck_id)
     logger.debug("all_card_data has %d cards: %s", len(all_card_data), [c['card_id'] for c in all_card_data])
 
     # Filter to requested card IDs if provided

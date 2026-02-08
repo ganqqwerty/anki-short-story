@@ -68,16 +68,17 @@ Anki Short Story is built as a pure Python add-on that integrates with Anki's ho
 
 ### 4. Tabbed Settings UI
 
-**Decision**: Settings organized into 3 tabs instead of single page.
+**Decision**: Settings organized into 4 tabs instead of single page.
 
 **Structure**:
-1. **Fields for the stories** - Note type field mappings
+1. **Fields for the stories** - Note type field mappings (with auto-detect)
 2. **AI services** - API key, model, prompt template
 3. **Story generation params** - Card limit, days back
+4. **Tweaks** - Configurable tweak buttons for story refinement
 
 **Why**: Too many settings for a single dialog. Tabs provide logical grouping.
 
-**Implementation**: Each tab in its own module (`settings_fields_tab.py`, `settings_ai_tab.py`, `settings_params_tab.py`).
+**Implementation**: Each tab in its own module (`settings_fields_tab.py`, `settings_ai_tab.py`, `settings_params_tab.py`, `settings_tweaks_tab.py`).
 
 **Benefits**:
 - Organized, not overwhelming
@@ -223,29 +224,27 @@ templates/
 
 ### Core Logic
 
-**`problematic_cards.py`**
+**`problematic_cards.py`** (pure data access — no HTML/UI)
 - `get_problematic_cards(col, limit, days_back, deck_id)` - SQL query for cards with ease=1
   - Queries revlog table for today's reviews (based on `day_cutoff`)
   - Filters: ease=1 (Again button), type!=4 (not rescheduled), specific deck
   - Returns: `[(card_id, again_count), ...]` sorted by count descending
-- `_strip_html(text)` - Removes HTML tags with regex
+- `strip_html(text)` - Removes HTML tags with regex
 - `extract_card_data(col, config, limit, days_back, deck_id)` - Extracts displayable card data
   - Filters cards by note type mappings in config
   - Returns: `[{word, definition, sentence, again_count}, ...]`
-- `build_html(col, config, limit, days_back, deck_id)` - Renders HTML for congrats page
-  - Returns: HTML string or None (if no cards)
-  - Shows instruction message if cards exist but note types not mapped
 
 ### LLM Integration
 
 **`llm.py`**
-- `call_llm(config, card_data)` - Dispatcher function
-  - Routes to provider-specific function based on `config["llm"]["provider"]`
+- `strip_llm_fences(text)` - Removes markdown code fences from LLM responses
+  - Shared utility used by `prompt_enhancer` and `auto_mapping/parser`
+- `call_llm(prompt, config)` - Dispatcher function
+  - Routes to provider-specific function based on `config["provider"]`
   - Returns: LLM response text or None
-- `_call_openai(api_key, model, prompt, max_tokens)` - OpenAI Chat Completions API
-  - Uses stdlib `urllib.request` for HTTP
-  - Handles errors (network, API, rate limits)
-- `_call_anthropic(...)` - Placeholder (TODO)
+- `_call_openai(...)` - OpenAI Chat Completions API
+- `_call_gemini(...)` - Google Gemini API
+- `_call_anthropic(...)` - Anthropic Messages API
 
 **`prompt.py`**
 - `render_prompt(card_data, template_str)` - Renders Jinja2 prompt templates from user config
@@ -255,26 +254,27 @@ templates/
 ### UI
 
 **`congrats_page.py`**
+- `build_html(col, config, limit, days_back, deck_id)` - Builds HTML for congrats page
+  - Combines data from `problematic_cards` with templates from `templates.py`
+  - Returns: HTML string or None (if no cards)
+  - Shows instruction message if cards exist but note types not mapped
 - `on_overview_did_refresh(overview)` - Hook callback when congrats page loads
   - Gets current deck ID
-  - Queries problematic cards
-  - Builds HTML
+  - Builds HTML via `build_html()`
   - Injects into congrats page
   - Sets up bridge handler
 - `inject_into_congrats(overview, html)` - DOM injection with polling
   - Polls for `.congrats` element (up to 5 seconds)
   - Injects HTML via `web.eval()`
 - `_setup_bridge_handler(overview)` - Wraps `overview._linkHandler`
-  - Intercepts `generate_story` and `open_browser` commands
-- `_handle_generate_story(card_ids)` - Background story generation
-  - Spawns thread for LLM API call
-  - Shows status updates via `web.eval()`: "Generating...", "Error", or story text
-  - Stores conversation history in JavaScript (for future regeneration)
+  - Intercepts bridge commands via `bridge_handler.dispatch_bridge_command()`
 
 **`reviewer_menu.py`**
+- `_render_story_generator(cards, tweaks)` - Renders standalone story generator HTML document
+  - Wraps `story_generator.html` template in full HTML document for `AnkiWebView`
 - `StoryWebDialog` - Modal dialog for story generation during review
-  - Uses `AnkiWebView` with same `story_generator.html` template
-  - Bridge command handling for generate/open_browser
+  - Uses `AnkiWebView` with `_render_story_generator()`
+  - Bridge command handling via `bridge_handler.dispatch_bridge_command()`
 - `setup_reviewer_menu()` - Registers hook for reviewer context menu
   - Adds "Generate Short Story" to reviewer's More menu
 
@@ -286,18 +286,19 @@ templates/
   - Pure function, no UI dependencies
   - Called by both congrats page and reviewer dialog
 
-**`templates.py`**
+**`templates.py`** (generic rendering utilities)
 - `render_template(template_name, **context)` - Renders HTML from template files
   - Initializes Jinja2 environment once (cached)
   - Loads templates from `addon/anki_short_story/templates/`
   - Returns: Rendered HTML or error message (if template fails)
+- `safe_json_for_html(data)` - JSON encode data safe for HTML script tags
 
 ### Settings
 
 **`settings.py`**
-- `SettingsDialog` - Main dialog with 3 tabs
+- `SettingsDialog` - Main dialog with 4 tabs
   - Lazy-loaded (only when user clicks Config)
-  - Tabs: Fields, AI services, Params
+  - Tabs: Fields, AI services, Params, Tweaks
   - `accept()` method saves all tabs' config via `mw.addonManager.writeConfig()`
 
 **`settings_fields_tab.py`**
@@ -325,6 +326,38 @@ templates/
   - Returns: `(QWidget, ParamsWidgets)`
 - `save_params_config(widgets)` - Extracts params from UI
   - Returns: `{limit, days_back}`
+
+**`settings_tweaks_tab.py`**
+- Creates "Tweaks" tab for managing tweak buttons
+- Each tweak has a label (button text) and prompt (sent to LLM)
+- Tweak buttons appear after story generation for quick refinements
+
+**`settings_fields_autodetect.py`**
+- Helper for auto-detecting field mappings via LLM
+- Used by `settings_fields_tab.py`
+
+**`settings_autodetect_dialog.py`**
+- Progress dialog for auto-detect operation
+- Shows per-note-type detection status
+
+### Prompt Utilities
+
+**`prompt_validator.py`**
+- Validates Jinja2 prompt templates for syntax errors and unknown variables
+- Pure module — no aqt/anki imports
+
+**`prompt_enhancer.py`**
+- LLM-based improvement of prompt templates and tweak prompts
+- Uses `strip_llm_fences()` from `llm.py` to clean LLM responses
+
+### Auto Mapping
+
+**`auto_mapping/`** (package)
+- LLM-based automatic field mapping — detects which note type fields correspond to target_word, definition, and target_sentence
+- `mapper.py` - Orchestrates mapping for single or all note types
+- `parser.py` - Parses and validates LLM JSON responses
+- `prompt_builder.py` - Constructs prompts for field detection
+- `types.py` - `FieldMapping` and `AutoMappingResult` data types
 
 ### Templates
 
@@ -442,7 +475,7 @@ Anki 25.09+ uses SvelteKit for the congrats page. This affects how we inject HTM
 
 ## Config Structure
 
-Configuration is stored via `mw.addonManager.getConfig(__name__)`:
+Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__))`:
 
 ```python
 {
@@ -455,7 +488,7 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)`:
         # ... one entry per configured note type
     },
     "llm": {
-        "provider": "openai",  # or "anthropic" (future)
+        "provider": "openai",  # or "anthropic", "gemini"
         "api_key": "sk-...",
         "model": "gpt-4o-mini",
         "prompt_template": "...",  # Jinja2 template string
@@ -464,7 +497,12 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)`:
     "card_selection": {
         "limit": 10,        # number of words to include
         "days_back": 0      # 0 = today only, 1 = today + yesterday
-    }
+    },
+    "tweaks": [              # tweak buttons shown after story generation
+        {"label": "Shorter", "prompt": "Make the story shorter"},
+        {"label": "Simpler", "prompt": "Use simpler vocabulary"}
+    ],
+    "debug_logging": false   # enable DEBUG level logging (requires restart)
 }
 ```
 
@@ -472,6 +510,8 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)`:
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
 - Card selection: `config.get("card_selection", {})`
+- Tweaks: `config.get("tweaks", [])`
+- Debug logging: `config.get("debug_logging", False)`
 
 **Default config**: `addon/anki_short_story/config.json` (not yet created, using runtime defaults)
 
@@ -565,9 +605,10 @@ Custom Jinja2 filters: Can register functions in `_env.filters` (e.g., `make_cli
 ## File Organization Principles
 
 ### Separation of Concerns
-- **Logic** (`problematic_cards.py`, `story_service.py`) separated from **UI** (`congrats_page.py`, `reviewer_menu.py`)
-- **Settings** split into 3 tab files (fields, AI, params)
+- **Data** (`problematic_cards.py`) separated from **Logic** (`story_service.py`) and **UI** (`congrats_page.py`, `reviewer_menu.py`)
+- **Settings** split into 4 tab files (fields, AI, params, tweaks)
 - **Templates** separate from Python (`.html` files)
+- **Rendering** (`templates.py`) is generic; business-specific rendering lives in the UI module that needs it
 
 ### Module Independence
 - `problematic_cards.py` is pure functions, fully testable
@@ -631,13 +672,16 @@ Module layering is enforced by `tests/test_architecture.py`, which parses source
 
 | Layer | Modules | May import aqt/anki at module level? |
 |-------|---------|--------------------------------------|
-| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards` | No |
+| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `auto_mapping`, `prompt_validator`, `prompt_enhancer` | No |
 | Bridge | `bridge_handler` | No (lazy imports in functions OK) |
 | UI | `congrats_page`, `reviewer_menu` | Yes |
 | Settings | `settings`, `settings_*_tab` | Yes |
 | Entry point | `__init__` | Yes |
 
-Additionally, rule 6 prevents UI modules (`congrats_page`, `reviewer_menu`) and `bridge_handler` from importing core logic modules (`llm`, `prompt`) at *any* scope — including inside functions. This forces all business logic through `story_service`, preventing duplication between the two UI entry points.
+Additional deep rules (check ALL imports including lazy/function-level):
+- **Rule 6**: UI + bridge + settings tabs must not import core logic (`llm`, `prompt`) — forces business logic through `story_service` or `auto_mapping`
+- **Rule 7**: Settings tabs must not import UI modules — prevents coupling between settings and UI
+- **Rule 8**: Pure modules must not import bridge modules — keeps data/logic layer independent of command routing
 
 Run with `$UV run pytest tests/test_architecture.py -v`. When adding a new module, classify it into a layer set — the completeness test will fail until you do.
 
