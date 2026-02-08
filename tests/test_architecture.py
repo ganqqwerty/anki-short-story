@@ -24,13 +24,14 @@ ADDON_DIR = Path(__file__).parent.parent / "addon" / "anki_short_story"
 # ---------------------------------------------------------------------------
 # Layer definitions — every .py file must appear in exactly one set
 # ---------------------------------------------------------------------------
-PURE_MODULES = {"llm", "prompt", "templates", "story_service", "problematic_cards"}
+PURE_MODULES = {"llm", "prompt", "templates", "story_service", "problematic_cards", "auto_mapping"}
 BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu"}
 SETTINGS_MODULES = {"settings"}
 SETTINGS_TAB_MODULES = {
     "settings_ai_tab",
     "settings_fields_tab",
+    "settings_fields_autodetect",
     "settings_params_tab",
     "settings_tweaks_tab",
 }
@@ -47,6 +48,20 @@ ALL_LAYERS = (
 
 # Core logic modules — must only be accessed via the service layer (story_service)
 CORE_LOGIC_MODULES = {"llm", "prompt"}
+
+
+# ---------------------------------------------------------------------------
+# Module resolution — handles both single .py files and packages
+# ---------------------------------------------------------------------------
+def _module_files(module_name: str) -> list[Path]:
+    """Return all .py files for a module (single file or package)."""
+    py_file = ADDON_DIR / f"{module_name}.py"
+    if py_file.exists():
+        return [py_file]
+    pkg_dir = ADDON_DIR / module_name
+    if pkg_dir.is_dir() and (pkg_dir / "__init__.py").exists():
+        return list(pkg_dir.glob("*.py"))
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -195,6 +210,16 @@ def _get_relative_deps(filepath: Path) -> set[str]:
     return deps
 
 
+def _get_module_relative_deps(module_name: str) -> set[str]:
+    """Return combined relative deps for all files in a module (file or package)."""
+    deps: set[str] = set()
+    for path in _module_files(module_name):
+        deps |= _get_relative_deps(path)
+    # Remove self-references (intra-package imports)
+    deps.discard(module_name)
+    return deps
+
+
 # ---------------------------------------------------------------------------
 # Rule 1 — Pure + bridge modules: no aqt/anki at module level
 # ---------------------------------------------------------------------------
@@ -205,12 +230,12 @@ class TestPureModulesNoAnkiImports:
     """
 
     def _check(self, module_name: str) -> None:
-        path = ADDON_DIR / f"{module_name}.py"
-        imports = get_module_level_imports(path)
-        anki_imports = _imports_anki(imports)
-        assert anki_imports == [], (
-            f"{module_name}.py has forbidden module-level aqt/anki imports: {anki_imports}"
-        )
+        for path in _module_files(module_name):
+            imports = get_module_level_imports(path)
+            anki_imports = _imports_anki(imports)
+            assert anki_imports == [], (
+                f"{path.name} has forbidden module-level aqt/anki imports: {anki_imports}"
+            )
 
     def test_llm(self) -> None:
         self._check("llm")
@@ -226,6 +251,9 @@ class TestPureModulesNoAnkiImports:
 
     def test_problematic_cards(self) -> None:
         self._check("problematic_cards")
+
+    def test_auto_mapping(self) -> None:
+        self._check("auto_mapping")
 
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
@@ -240,12 +268,12 @@ class TestPureModulesNoDependencyOnUI:
     FORBIDDEN = UI_MODULES | SETTINGS_MODULES | SETTINGS_TAB_MODULES | ENTRY_POINT
 
     def _check(self, module_name: str) -> None:
-        path = ADDON_DIR / f"{module_name}.py"
-        imports = get_module_level_imports(path)
-        bad = _imports_addon_modules(imports, self.FORBIDDEN)
-        assert bad == [], (
-            f"{module_name}.py imports UI/settings modules: {bad}"
-        )
+        for path in _module_files(module_name):
+            imports = get_module_level_imports(path)
+            bad = _imports_addon_modules(imports, self.FORBIDDEN)
+            assert bad == [], (
+                f"{path.name} imports UI/settings modules: {bad}"
+            )
 
     def test_llm(self) -> None:
         self._check("llm")
@@ -262,6 +290,9 @@ class TestPureModulesNoDependencyOnUI:
     def test_problematic_cards(self) -> None:
         self._check("problematic_cards")
 
+    def test_auto_mapping(self) -> None:
+        self._check("auto_mapping")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 
@@ -275,19 +306,22 @@ class TestSettingsTabsSelfContained:
     ALLOWED_ADDON = SETTINGS_MODULES | SETTINGS_TAB_MODULES
 
     def _check(self, module_name: str) -> None:
-        path = ADDON_DIR / f"{module_name}.py"
-        imports = get_module_level_imports(path)
-        forbidden = ALL_LAYERS - self.ALLOWED_ADDON
-        bad = _imports_addon_modules(imports, forbidden)
-        assert bad == [], (
-            f"{module_name}.py imports non-settings addon modules: {bad}"
-        )
+        for path in _module_files(module_name):
+            imports = get_module_level_imports(path)
+            forbidden = ALL_LAYERS - self.ALLOWED_ADDON
+            bad = _imports_addon_modules(imports, forbidden)
+            assert bad == [], (
+                f"{path.name} imports non-settings addon modules: {bad}"
+            )
 
     def test_settings_ai_tab(self) -> None:
         self._check("settings_ai_tab")
 
     def test_settings_fields_tab(self) -> None:
         self._check("settings_fields_tab")
+
+    def test_settings_fields_autodetect(self) -> None:
+        self._check("settings_fields_autodetect")
 
     def test_settings_params_tab(self) -> None:
         self._check("settings_params_tab")
@@ -303,8 +337,7 @@ def _build_dep_graph() -> dict[str, set[str]]:
     """Build adjacency list of module-level relative imports."""
     graph: dict[str, set[str]] = {}
     for name in ALL_LAYERS:
-        path = ADDON_DIR / f"{name}.py"
-        graph[name] = _get_relative_deps(path) if path.exists() else set()
+        graph[name] = _get_module_relative_deps(name)
     return graph
 
 
@@ -350,26 +383,26 @@ class TestNoCycles:
 
 
 # ---------------------------------------------------------------------------
-# Rule 6 — UI + bridge must not import core logic (llm, prompt) at any level
+# Rule 6 — UI + bridge + settings tabs must not import core logic (llm, prompt)
 # ---------------------------------------------------------------------------
 class TestNoDirectCoreLogicAccess:
-    """UI and bridge modules must not import llm or prompt — even lazily.
+    """UI, bridge, and settings tab modules must not import llm or prompt — even lazily.
 
-    Business logic (LLM calls, prompt rendering) must go through story_service.
-    This prevents duplication between congrats_page and reviewer_menu, and keeps
-    business logic out of Anki integration code.
+    Business logic (LLM calls, prompt rendering) must go through service modules
+    (story_service, auto_mapping). This prevents duplication and keeps business
+    logic out of Anki integration code.
 
     Checks ALL imports (including function-level), not just module-level.
     """
 
     def _check(self, module_name: str) -> None:
-        path = ADDON_DIR / f"{module_name}.py"
-        imports = get_all_imports(path)
-        bad = _imports_addon_modules(imports, CORE_LOGIC_MODULES)
-        assert bad == [], (
-            f"{module_name}.py imports core logic modules directly: {bad}. "
-            f"Use story_service instead."
-        )
+        for path in _module_files(module_name):
+            imports = get_all_imports(path)
+            bad = _imports_addon_modules(imports, CORE_LOGIC_MODULES)
+            assert bad == [], (
+                f"{path.name} imports core logic modules directly: {bad}. "
+                f"Use story_service or auto_mapping instead."
+            )
 
     def test_congrats_page(self) -> None:
         self._check("congrats_page")
@@ -380,6 +413,21 @@ class TestNoDirectCoreLogicAccess:
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 
+    def test_settings_fields_tab(self) -> None:
+        self._check("settings_fields_tab")
+
+    def test_settings_fields_autodetect(self) -> None:
+        self._check("settings_fields_autodetect")
+
+    def test_settings_ai_tab(self) -> None:
+        self._check("settings_ai_tab")
+
+    def test_settings_params_tab(self) -> None:
+        self._check("settings_params_tab")
+
+    def test_settings_tweaks_tab(self) -> None:
+        self._check("settings_tweaks_tab")
+
 
 # ---------------------------------------------------------------------------
 # Rule 5 — Every .py file must be classified
@@ -388,10 +436,15 @@ class TestAllModulesClassified:
     """Every .py file in the addon package must appear in a layer set."""
 
     def test_completeness(self) -> None:
-        all_py_files = {
-            p.stem for p in ADDON_DIR.glob("*.py") if p.stem != "__pycache__"
-        }
-        unclassified = all_py_files - ALL_LAYERS
+        # Collect top-level .py files (stem) and package directories
+        all_modules: set[str] = set()
+        for p in ADDON_DIR.glob("*.py"):
+            if p.stem != "__pycache__":
+                all_modules.add(p.stem)
+        for p in ADDON_DIR.iterdir():
+            if p.is_dir() and (p / "__init__.py").exists() and p.name != "__pycache__":
+                all_modules.add(p.name)
+        unclassified = all_modules - ALL_LAYERS
         assert unclassified == set(), (
             f"Unclassified modules found — add them to a layer in test_architecture.py: "
             f"{sorted(unclassified)}"

@@ -15,10 +15,10 @@ import json
 from unittest.mock import MagicMock
 
 from anki_short_story.problematic_cards import (
-    _strip_html,
     build_html,
     extract_card_data,
     get_problematic_cards,
+    strip_html,
 )
 
 # ---------------------------------------------------------------------------
@@ -87,33 +87,33 @@ _FULL_CONFIG = {"mappings": {str(_MODEL_ID): _FULL_MAPPING}}
 
 class TestStripHtml:
     def test_plain_text_unchanged(self):
-        assert _strip_html("hello world") == "hello world"
+        assert strip_html("hello world") == "hello world"
 
     def test_bold_tag(self):
-        assert _strip_html("<b>bold</b> text") == "bold text"
+        assert strip_html("<b>bold</b> text") == "bold text"
 
     def test_nested_tags(self):
-        assert _strip_html("<div><span>inner</span></div>") == "inner"
+        assert strip_html("<div><span>inner</span></div>") == "inner"
 
     def test_self_closing_tag(self):
-        assert _strip_html("before<br/>after") == "beforeafter"
+        assert strip_html("before<br/>after") == "beforeafter"
 
     def test_img_tag_removed(self):
-        assert _strip_html('word <img src="x.png"> next') == "word next"
+        assert strip_html('word <img src="x.png"> next') == "word next"
 
     def test_whitespace_collapsed(self):
-        assert _strip_html("  a   b  \n  c  ") == "a b c"
+        assert strip_html("  a   b  \n  c  ") == "a b c"
 
     def test_empty_string(self):
-        assert _strip_html("") == ""
+        assert strip_html("") == ""
 
     def test_only_tags(self):
-        assert _strip_html("<br><hr><img>") == ""
+        assert strip_html("<br><hr><img>") == ""
 
     def test_gt_inside_attribute(self):
         # Known limitation: the simple regex treats the first > as tag-end.
         # Verify we at least don't crash and the visible text is present.
-        result = _strip_html('<span title="a>b">content</span>')
+        result = strip_html('<span title="a>b">content</span>')
         assert "content" in result
 
 

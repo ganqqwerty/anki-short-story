@@ -64,7 +64,7 @@ def get_problematic_cards(
     return rows
 
 
-def _strip_html(text: str) -> str:
+def strip_html(text: str) -> str:
     """Strip HTML tags and collapse whitespace."""
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
 
@@ -98,9 +98,9 @@ def _extract_single_card(
     name_to_idx = {fld["name"]: fld["ord"] for fld in note_type["flds"]}
 
     try:
-        word     = _strip_html(note.fields[name_to_idx[tw_field]])  or "(empty)"
-        defn     = _strip_html(note.fields[name_to_idx[df_field]])  or "(empty)"
-        sentence = _strip_html(note.fields[name_to_idx[ts_field]])  or "(empty)"
+        word     = strip_html(note.fields[name_to_idx[tw_field]])  or "(empty)"
+        defn     = strip_html(note.fields[name_to_idx[df_field]])  or "(empty)"
+        sentence = strip_html(note.fields[name_to_idx[ts_field]])  or "(empty)"
     except (KeyError, IndexError):
         return None  # field name no longer exists in the note type
 

@@ -6,12 +6,16 @@ This tab allows users to map note type fields to the three roles used by the add
 - Sentence
 """
 
+from dataclasses import dataclass, field
+
 from aqt import mw
 from aqt.qt import (
     QComboBox,
     QGridLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
@@ -22,16 +26,29 @@ _ROLES = ("target_word", "definition", "target_sentence")
 _ROLE_LABELS = ("Target Word:", "Definition:", "Sentence:")
 
 
-def create_fields_tab(config: dict) -> tuple[QWidget, list[tuple[int, list[QComboBox]]]]:
+@dataclass
+class NoteTypeRow:
+    """UI state for one note type in the fields tab."""
+    model_id: int
+    model_name: str
+    combos: list[QComboBox] = field(default_factory=list)
+    group_box: QGroupBox | None = None
+    status_label: QLabel | None = None
+    auto_detect_btn: QPushButton | None = None
+
+
+def create_fields_tab(config: dict) -> tuple[QWidget, list[NoteTypeRow]]:
     """Create the 'Fields for the stories' tab with grouped vertical layout.
 
     Args:
         config: Current add-on configuration
 
     Returns:
-        Tuple of (tab widget, rows list) where rows contains (model_id, combos)
-        needed for saving mappings in accept()
+        Tuple of (tab widget, rows list) where rows contains NoteTypeRow
+        objects needed for saving mappings and auto-detect.
     """
+    from .settings_fields_autodetect import on_auto_detect_clicked, on_map_all_clicked
+
     tab = QWidget()
     layout = QVBoxLayout(tab)
 
@@ -40,6 +57,10 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[tuple[int, list[QComb
         "used on the congrats screen.\n"
         "A Note Type is only shown if all three fields are mapped."
     ))
+
+    # "Map all fields automatically" button
+    map_all_btn = QPushButton("Map all fields automatically")
+    layout.addWidget(map_all_btn)
 
     # Scrollable area for note type groups
     scroll = QScrollArea()
@@ -50,7 +71,7 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[tuple[int, list[QComb
     # Note type groups
     mappings = config.get("mappings", {})
     note_types = mw.col.models.all_names_and_ids()
-    rows: list[tuple[int, list[QComboBox]]] = []
+    rows: list[NoteTypeRow] = []
 
     for nt in note_types:
         model = mw.col.models.get(nt.id)
@@ -83,10 +104,33 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[tuple[int, list[QComb
             group_layout.addWidget(cb, row_idx, 1)
             combos.append(cb)
 
-        rows.append((nt.id, combos))
+        # Auto-detect button + status label row
+        btn_row = QHBoxLayout()
+        auto_btn = QPushButton("Auto-detect")
+        status_label = QLabel("")
+        btn_row.addWidget(auto_btn)
+        btn_row.addWidget(status_label)
+        btn_row.addStretch()
+        group_layout.addLayout(btn_row, len(_ROLES), 0, 1, 2)
+
+        row = NoteTypeRow(
+            model_id=nt.id,
+            model_name=nt.name,
+            combos=combos,
+            group_box=group_box,
+            status_label=status_label,
+            auto_detect_btn=auto_btn,
+        )
+        rows.append(row)
+
+        # Connect single auto-detect button
+        auto_btn.clicked.connect(lambda checked, r=row, c=config: on_auto_detect_clicked(r, c))
 
         # Add group box to scroll layout
         scroll_layout.addWidget(group_box)
+
+    # Connect "Map all" button
+    map_all_btn.clicked.connect(lambda checked, r=rows, c=config: on_map_all_clicked(r, c))
 
     # Add stretch to push all groups to the top
     scroll_layout.addStretch()
@@ -97,21 +141,21 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[tuple[int, list[QComb
     return tab, rows
 
 
-def save_mappings(rows: list[tuple[int, list[QComboBox]]]) -> dict[str, dict[str, str]]:
+def save_mappings(rows: list[NoteTypeRow]) -> dict[str, dict[str, str]]:
     """Extract field mappings from UI widgets.
 
     Args:
-        rows: List of (model_id, combos) tuples from create_fields_tab()
+        rows: List of NoteTypeRow from create_fields_tab()
 
     Returns:
         Dictionary of {model_id_str: {role: field_name}} mappings
     """
     mappings: dict[str, dict[str, str]] = {}
 
-    for model_id, combos in rows:
-        values = [cb.currentText() for cb in combos]
+    for row in rows:
+        values = [cb.currentText() for cb in row.combos]
         if _NOT_MAPPED in values:
-            continue  # partial mapping → omit (note type stays unconfigured)
-        mappings[str(model_id)] = dict(zip(_ROLES, values, strict=True))
+            continue  # partial mapping -> omit (note type stays unconfigured)
+        mappings[str(row.model_id)] = dict(zip(_ROLES, values, strict=True))
 
     return mappings
