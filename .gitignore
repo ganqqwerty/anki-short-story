@@ -1,3 +1,10 @@
 /addon/anki_short_story/vendor/
 /.venv/
+__pycache__/
+
+# Anki add-on runtime config (contains user's API keys and settings)
 meta.json
+
+# Environment / secrets
+.env
+.env.*
