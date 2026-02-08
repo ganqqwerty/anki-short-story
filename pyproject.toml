@@ -6,6 +6,7 @@ requires-python = ">=3.13"
 [dependency-groups]
 dev = [
     "pytest",
+    "pytest-cov",
     "ruff",
     "jinja2",
     "vulture>=2.14",
@@ -77,3 +78,19 @@ check_untyped_defs = true
 [tool.radon]
 cc_min = "C"
 show_complexity = true
+
+# ---------------------------------------------------------------------------
+# coverage — test coverage measurement
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["addon/anki_short_story"]
+omit = ["addon/anki_short_story/vendor/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "if __name__",
+    "pass",
+    "pragma: no cover",
+]

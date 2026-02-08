@@ -69,6 +69,23 @@ Anki's site-packages path (for reading source):
 
 ---
 
+## Coverage
+
+Measure test coverage using `pytest-cov`:
+
+```bash
+$UV run pytest --cov --cov-report=term-missing          # terminal report with missing lines
+$UV run pytest --cov --cov-report=html                   # HTML report in htmlcov/
+```
+
+Coverage is configured in `pyproject.toml` under `[tool.coverage.*]`:
+- Source: `addon/anki_short_story/`
+- Omits: `vendor/` (bundled dependencies)
+
+Use the `/coverage` slash command in Claude Code for an AI-assisted analysis that classifies uncovered lines as either actionable (needs tests) or acceptable (UI/Anki integration glue).
+
+---
+
 ## Linter (ruff)
 
 Only bug-detection rules are enabled — no style or formatting opinions:

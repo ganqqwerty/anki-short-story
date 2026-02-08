@@ -5,6 +5,11 @@ __pycache__/
 # Anki add-on runtime config (contains user's API keys and settings)
 meta.json
 
+# Coverage artifacts
+.coverage
+htmlcov/
+coverage.xml
+
 # Environment / secrets
 .env
 .env.*
