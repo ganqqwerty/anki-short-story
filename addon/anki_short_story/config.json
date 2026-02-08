@@ -11,6 +11,24 @@
         "prompt_template": "Please create a short story with the words I need to learn in German.\nI will give you a list of words, and in brackets, there will be a context in which I encountered them.\nThe separator is |||.\nHere is the list:\n{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}",
         "max_tokens": 1000
     },
+    "tts": {
+        "provider": "",
+        "openai": {
+            "api_key": "",
+            "voice": "alloy",
+            "model": "gpt-4o-mini-tts"
+        },
+        "elevenlabs": {
+            "api_key": "",
+            "voice_id": "",
+            "voice_name": ""
+        },
+        "gemini": {
+            "api_key": "",
+            "voice": "Kore",
+            "model": "gemini-2.5-flash-preview-tts"
+        }
+    },
     "tweaks": [
         {"label": "Shorter story", "prompt": "Please make the story shorter while keeping all the target words."},
         {"label": "Longer story", "prompt": "Please make the story longer, adding more detail while keeping all the target words."},

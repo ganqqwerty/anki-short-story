@@ -7,9 +7,11 @@ the only difference is the eval target (mw.web.eval vs self.webview.eval).
 This module provides that shared logic, parameterised by an eval_fn callback.
 """
 
+import base64
 import html as html_module
 import json
 import logging
+import os
 import threading
 from collections.abc import Callable
 
@@ -60,6 +62,22 @@ def dispatch_bridge_command(
             open_browser(card_id)
         except ValueError:
             pass
+        return True
+
+    if cmd.startswith("tts_play:"):
+        text_json = cmd[len("tts_play:"):]
+        logger.debug("Bridge received tts_play, raw JSON: %s", text_json[:80])
+        try:
+            text = json.loads(text_json)
+            _handle_tts_play(text, eval_fn)
+        except json.JSONDecodeError as e:
+            logger.debug("JSON decode error for tts_play: %s", e)
+        return True
+
+    if cmd.startswith("tts_download:"):
+        file_path = cmd[len("tts_download:"):]
+        logger.debug("Bridge received tts_download: %s", file_path)
+        _handle_tts_download(file_path, eval_fn)
         return True
 
     return False
@@ -172,3 +190,111 @@ def _handle_tweak(
         mw.taskman.run_on_main(_update_ui)
 
     threading.Thread(target=_do_call, daemon=True).start()
+
+
+# ---------------------------------------------------------------------------
+# TTS bridge commands
+# ---------------------------------------------------------------------------
+
+
+def _get_tts_temp_dir() -> str:
+    """Return the TTS temp directory path, creating it if necessary."""
+    from aqt import mw
+
+    temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
+    os.makedirs(temp_dir, exist_ok=True)
+    return temp_dir
+
+
+def _handle_tts_play(
+    text: str,
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Generate TTS audio in a background thread and send to webview.
+
+    Args:
+        text: The story text to convert to speech.
+        eval_fn: JS eval callback for UI updates.
+    """
+    from aqt import mw
+
+    from .tts import (
+        cleanup_tts_files,
+        generate_speech,
+        get_audio_mime_type,
+        save_tts_audio,
+    )
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+    tts_config = config.get("tts", {})
+
+    def _do_tts_call():
+        audio_bytes, error = generate_speech(text, tts_config)
+
+        def _update_tts_ui():
+            if error:
+                safe_error = error.replace("'", "\\'").replace("\n", " ")
+                eval_fn(f"onTTSError('{safe_error}');")
+                return
+
+            provider = tts_config.get("provider", "")
+            is_wav = provider == "gemini"
+            mime_type = get_audio_mime_type(provider)
+
+            # Get voice name for filename
+            provider_config = tts_config.get(provider, {})
+            if provider == "elevenlabs":
+                voice_name = provider_config.get("voice_name", "voice")
+            else:
+                voice_name = provider_config.get("voice", "voice")
+
+            # Clean up old files before saving new one
+            temp_dir = _get_tts_temp_dir()
+            cleanup_tts_files(temp_dir)
+
+            file_path = save_tts_audio(audio_bytes, temp_dir, voice_name, is_wav=is_wav)
+            b64_audio = base64.b64encode(audio_bytes).decode("ascii")
+
+            # Escape file path for JS string
+            safe_path = file_path.replace("\\", "\\\\").replace("'", "\\'")
+
+            eval_fn(
+                f"onTTSReady('{b64_audio}', '{mime_type}', '{safe_path}');"
+            )
+
+        mw.taskman.run_on_main(_update_tts_ui)
+
+    threading.Thread(target=_do_tts_call, daemon=True).start()
+
+
+def _handle_tts_download(
+    file_path: str,
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Open a file save dialog and copy the TTS audio file."""
+    import shutil
+
+    from aqt import mw
+    from aqt.qt import QFileDialog
+
+    if not os.path.isfile(file_path):
+        eval_fn("onTTSError('Audio file not found.');")
+        return
+
+    ext = os.path.splitext(file_path)[1]
+    default_name = f"story{ext}"
+
+    save_path, _ = QFileDialog.getSaveFileName(
+        mw,
+        "Save Audio",
+        default_name,
+        f"Audio files (*{ext})",
+    )
+    if save_path:
+        try:
+            shutil.copy2(file_path, save_path)
+            logger.debug("TTS audio saved to %s", save_path)
+        except OSError as e:
+            logger.debug("Failed to save TTS audio: %s", e)
+            safe_error = str(e).replace("'", "\\'")
+            eval_fn(f"onTTSError('Save failed: {safe_error}');")

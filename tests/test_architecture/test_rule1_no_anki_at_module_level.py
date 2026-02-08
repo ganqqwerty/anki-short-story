@@ -47,6 +47,9 @@ class TestPureModulesNoAnkiImports:
     def test_prompt_enhancer(self) -> None:
         self._check("prompt_enhancer")
 
+    def test_tts(self) -> None:
+        self._check("tts")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 

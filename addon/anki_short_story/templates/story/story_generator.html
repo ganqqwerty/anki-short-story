@@ -1,5 +1,5 @@
 <!-- Complete story generation UI - reusable in any webview context -->
-<!-- This template contains word tags, generate button, story result, and all JavaScript -->
+<!-- This template contains word tags, generate button, story result, TTS controls, and all JavaScript -->
 
 <!-- Hidden JSON data for JavaScript -->
 <script type="application/json" id="card-data">{{ cards_json|safe }}</script>
@@ -25,6 +25,20 @@
 <!-- Story result area -->
 <div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>
 
+<!-- TTS controls (below story result) -->
+<div id="tts-controls" style="margin-top:12px; display:none; align-items:center; gap:8px;">
+  <button id="tts-play-btn" onclick="ttsPlay();"
+          style="padding:6px 14px; cursor:pointer;"
+          disabled title="Configure TTS in settings">
+    &#9654; Play
+  </button>
+  <button id="tts-download-btn" onclick="ttsDownload();"
+          style="padding:6px 14px; cursor:pointer; display:none;">
+    &#11015; Download
+  </button>
+  <span id="tts-status" style="margin-left:4px;"></span>
+</div>
+
 <!-- Tweak buttons (shown after story is generated) -->
 <div id="tweak-buttons" style="display:none; margin-top:12px; flex-wrap:wrap; gap:8px;">
 {%- for tweak in tweaks %}
@@ -39,6 +53,12 @@
 <script>
 window.removedCardIds = new Set();
 window.storyConversation = null;
+
+// --- TTS state ---
+window.ttsConfigured = {{ tts_configured|safe }};
+window.ttsAudioElement = null;
+window.ttsFilePath = null;
+window.ttsHasAudio = false;
 
 window.getRemainingCardIds = function() {
     var allCards = JSON.parse(document.getElementById('card-data').textContent);
@@ -76,6 +96,7 @@ window.generateStory = function() {
     document.getElementById('story-status').innerText = 'Generating...';
     document.getElementById('story-result').innerHTML = '';
     document.getElementById('tweak-buttons').style.display = 'none';
+    window.invalidateTTSAudio();
     pycmd('generate_story:' + JSON.stringify(remainingIds));
 };
 
@@ -90,6 +111,7 @@ window.tweakStory = function(index) {
     btns.forEach(function(b) { b.disabled = true; });
     document.getElementById('generate-btn').disabled = true;
     document.getElementById('story-status').innerText = 'Refining story...';
+    window.invalidateTTSAudio();
 
     pycmd('tweak_story:' + JSON.stringify({
         conversation: window.storyConversation,
@@ -105,6 +127,116 @@ window.onStoryComplete = function(success) {
         // Re-enable tweak buttons
         var btns = document.querySelectorAll('.tweak-btn');
         btns.forEach(function(b) { b.disabled = false; });
+        // Enable TTS play button if configured
+        if (window.ttsConfigured) {
+            var playBtn = document.getElementById('tts-play-btn');
+            playBtn.disabled = false;
+            playBtn.title = '';
+        }
     }
 };
+
+// --- TTS functions ---
+
+window.initTTSControls = function() {
+    var controls = document.getElementById('tts-controls');
+    controls.style.display = 'flex';
+    var playBtn = document.getElementById('tts-play-btn');
+    if (!window.ttsConfigured) {
+        playBtn.disabled = true;
+        playBtn.title = 'Configure TTS in settings';
+    }
+};
+
+window.ttsPlay = function() {
+    // If we have cached audio, toggle play/pause
+    if (window.ttsHasAudio && window.ttsAudioElement) {
+        if (window.ttsAudioElement.paused) {
+            window.ttsAudioElement.play();
+            document.getElementById('tts-play-btn').innerHTML = '&#9724; Stop';
+        } else {
+            window.ttsAudioElement.pause();
+            document.getElementById('tts-play-btn').innerHTML = '&#9654; Play';
+        }
+        return;
+    }
+
+    // No cached audio — request generation
+    var storyText = document.getElementById('story-result').innerText;
+    if (!storyText) return;
+
+    var playBtn = document.getElementById('tts-play-btn');
+    playBtn.disabled = true;
+    document.getElementById('tts-status').innerText = 'Generating audio...';
+    document.getElementById('tts-status').style.color = '';
+
+    pycmd('tts_play:' + JSON.stringify(storyText));
+};
+
+window.ttsStop = function() {
+    if (window.ttsAudioElement && !window.ttsAudioElement.paused) {
+        window.ttsAudioElement.pause();
+        window.ttsAudioElement.currentTime = 0;
+    }
+    document.getElementById('tts-play-btn').innerHTML = '&#9654; Play';
+};
+
+window.ttsDownload = function() {
+    if (window.ttsFilePath) {
+        pycmd('tts_download:' + window.ttsFilePath);
+    }
+};
+
+window.onTTSReady = function(base64Audio, mimeType, filePath) {
+    console.log('[AnkiStory] onTTSReady: mime=' + mimeType + ', path=' + filePath);
+    window.ttsFilePath = filePath;
+    window.ttsHasAudio = true;
+
+    // Create or reuse audio element
+    if (!window.ttsAudioElement) {
+        window.ttsAudioElement = new Audio();
+        window.ttsAudioElement.addEventListener('ended', window.onTTSEnded);
+    }
+    window.ttsAudioElement.src = 'data:' + mimeType + ';base64,' + base64Audio;
+
+    // Update UI
+    var playBtn = document.getElementById('tts-play-btn');
+    playBtn.disabled = false;
+    playBtn.innerHTML = '&#9724; Stop';
+    document.getElementById('tts-status').innerText = '';
+    document.getElementById('tts-download-btn').style.display = 'inline-block';
+
+    // Auto-play
+    window.ttsAudioElement.play();
+};
+
+window.onTTSError = function(message) {
+    console.log('[AnkiStory] onTTSError:', message);
+    var playBtn = document.getElementById('tts-play-btn');
+    playBtn.disabled = false;
+    playBtn.innerHTML = '&#9654; Play';
+    var status = document.getElementById('tts-status');
+    status.style.color = '#d32f2f';
+    status.innerText = message;
+};
+
+window.onTTSEnded = function() {
+    document.getElementById('tts-play-btn').innerHTML = '&#9654; Play';
+};
+
+window.invalidateTTSAudio = function() {
+    if (window.ttsAudioElement) {
+        window.ttsAudioElement.pause();
+        window.ttsAudioElement.src = '';
+    }
+    window.ttsHasAudio = false;
+    window.ttsFilePath = null;
+    document.getElementById('tts-play-btn').innerHTML = '&#9654; Play';
+    document.getElementById('tts-play-btn').disabled = !window.ttsConfigured;
+    document.getElementById('tts-download-btn').style.display = 'none';
+    document.getElementById('tts-status').innerText = '';
+};
+
+// Initialize TTS controls on load
+window.initTTSControls();
 </script>

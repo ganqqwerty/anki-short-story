@@ -11,7 +11,7 @@ ADDON_DIR = Path(__file__).parent.parent.parent / "addon" / "anki_short_story"
 PURE_MODULES = {
     "llm", "prompt", "templates", "story_service",
     "problematic_cards", "settings.auto_mapping",
-    "prompt_validator", "prompt_enhancer",
+    "prompt_validator", "prompt_enhancer", "tts",
 }
 BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu"}
@@ -23,6 +23,7 @@ SETTINGS_TAB_MODULES = {
     "settings.autodetect_dialog",
     "settings.params_tab",
     "settings.tweaks_tab",
+    "settings.tts_tab",
 }
 ENTRY_POINT = {"__init__"}
 

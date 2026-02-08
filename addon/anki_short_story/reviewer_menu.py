@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 def _render_story_generator(
     cards: list[dict],
     tweaks: list[dict[str, str]] | None = None,
+    tts_configured: str = "false",
 ) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
@@ -52,6 +53,7 @@ def _render_story_generator(
         cards_json=cards_json,
         tweaks=tweaks,
         tweaks_json=tweaks_json,
+        tts_configured=tts_configured,
     )
 
     logger.debug("_render_story_generator: html_length=%d", len(content))
@@ -112,7 +114,13 @@ class StoryWebDialog(QDialog):
         config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
         tweaks = (config or {}).get("tweaks", [])
 
-        html = _render_story_generator(self.cards, tweaks=tweaks)
+        # Check if TTS is configured
+        tts_config = config.get("tts", {})
+        tts_provider = tts_config.get("provider", "")
+        tts_has_key = bool(tts_config.get(tts_provider, {}).get("api_key", "")) if tts_provider else False
+        tts_configured = "true" if (tts_provider and tts_has_key) else "false"
+
+        html = _render_story_generator(self.cards, tweaks=tweaks, tts_configured=tts_configured)
         self.webview.setHtml(html)
         logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
 
@@ -122,6 +130,16 @@ class StoryWebDialog(QDialog):
 
         logger.debug("StoryWebDialog bridge received: %s", cmd)
         dispatch_bridge_command(cmd, self.webview.eval, deck_id=self.deck_id)
+
+    def closeEvent(self, event):
+        """Clean up TTS temp files when dialog closes."""
+        import os
+
+        from .tts import cleanup_tts_files
+
+        temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
+        cleanup_tts_files(temp_dir)
+        super().closeEvent(event)
 
 
 def on_reviewer_context_menu(reviewer, menu) -> None:

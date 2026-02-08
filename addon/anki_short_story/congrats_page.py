@@ -60,6 +60,12 @@ def build_html(
     tweaks = (config or {}).get("tweaks", [])
     tweaks_json = safe_json_for_html(tweaks)
 
+    # Check if TTS is configured (provider selected + API key present)
+    tts_config = (config or {}).get("tts", {})
+    tts_provider = tts_config.get("provider", "")
+    tts_has_key = bool(tts_config.get(tts_provider, {}).get("api_key", "")) if tts_provider else False
+    tts_configured = "true" if (tts_provider and tts_has_key) else "false"
+
     # Prepare context for template
     context = {
         "show_instruction": len(card_data) == 0,
@@ -67,6 +73,7 @@ def build_html(
         "cards_json": safe_json_for_html(card_data),
         "tweaks": tweaks,
         "tweaks_json": tweaks_json,
+        "tts_configured": tts_configured,
     }
 
     html = render_template("congrats/problematic_cards.html", **context)

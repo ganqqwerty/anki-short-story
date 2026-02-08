@@ -88,9 +88,18 @@ def _setup_menu():
     qconnect(action.triggered, _open_settings)
 
 
+def _cleanup_tts_temp():
+    """Clean up leftover TTS temp files from previous sessions."""
+    from .tts import cleanup_tts_files
+
+    temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
+    cleanup_tts_files(temp_dir)
+
+
 # Register startup callbacks
 gui_hooks.main_window_did_init.append(_apply_log_level)
 gui_hooks.main_window_did_init.append(_setup_menu)
+gui_hooks.main_window_did_init.append(_cleanup_tts_temp)
 
 # Keep config action for backwards compatibility (Tools → Add-ons → Config)
 mw.addonManager.setConfigAction(__name__, _open_settings)

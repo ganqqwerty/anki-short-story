@@ -3,9 +3,10 @@
 This module is lazily imported from __init__.py (only when the user clicks
 Config).  It is never imported during tests.
 
-The dialog is organized into four tabs, each defined in its own module:
+The dialog is organized into five tabs, each defined in its own module:
 - fields_tab.py: Field mappings for note types
 - ai_tab.py: AI service configuration (API key, model, prompt)
+- tts_tab.py: Text-to-Speech configuration (provider, voice, test)
 - params_tab.py: Story generation parameters (limit, days back)
 - tweaks_tab.py: Tweak button configuration
 """
@@ -25,6 +26,7 @@ from .params_tab import (
     get_debug_logging,
     save_params_config,
 )
+from .tts_tab import create_tts_tab, save_tts_config
 from .tweaks_tab import create_tweaks_tab, save_tweaks_config
 
 
@@ -53,11 +55,15 @@ class SettingsDialog(QDialog):
         ai_tab, self._ai_widgets = create_ai_services_tab(self._config)
         tabs.addTab(ai_tab, "AI services")
 
-        # Tab 3: Story generation params
+        # Tab 3: Text-to-Speech
+        tts_tab, self._tts_widgets = create_tts_tab(self._config)
+        tabs.addTab(tts_tab, "Text-to-Speech")
+
+        # Tab 4: Story generation params
         params_tab, self._params_widgets = create_params_tab(self._config)
         tabs.addTab(params_tab, "Story generation params")
 
-        # Tab 4: Tweak buttons
+        # Tab 5: Tweak buttons
         tweaks_tab, self._tweaks_widgets = create_tweaks_tab(self._config)
         tabs.addTab(tweaks_tab, "Tweak buttons")
 
@@ -82,6 +88,7 @@ class SettingsDialog(QDialog):
             "mappings": save_mappings(self._field_rows),
             "card_selection": save_params_config(self._params_widgets),
             "llm": save_ai_config(self._ai_widgets, self._config),
+            "tts": save_tts_config(self._tts_widgets),
             "tweaks": save_tweaks_config(self._tweaks_widgets),
             "debug_logging": debug,
         }

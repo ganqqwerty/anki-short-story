@@ -41,3 +41,6 @@ class TestSettingsTabsSelfContained:
 
     def test_tweaks_tab(self) -> None:
         self._check("settings.tweaks_tab")
+
+    def test_tts_tab(self) -> None:
+        self._check("settings.tts_tab")
