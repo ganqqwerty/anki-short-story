@@ -7,7 +7,11 @@
 export UV=/Applications/Anki.app/Contents/MacOS/uv
 
 $UV run pytest          # run tests
-$UV run ruff check      # run linter
+$UV run ruff check      # run linter (includes pyflakes + mccabe)
+$UV run mypy            # static type checking
+$UV run pyflakes addon/anki_short_story/*.py  # standalone pyflakes
+$UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
+$UV run python -m mccabe --min 10 addon/anki_short_story/<file>.py  # standalone mccabe per file
 ```
 
 `uv` reads `pyproject.toml`, auto-creates a venv, installs `pytest` and `ruff`
@@ -65,7 +69,7 @@ Anki's site-packages path (for reading source):
 
 ---
 
-## Linter
+## Linter (ruff)
 
 Only bug-detection rules are enabled — no style or formatting opinions:
 
@@ -74,8 +78,35 @@ Only bug-detection rules are enabled — no style or formatting opinions:
 | **F** (Pyflakes) | Undefined names, unused imports, redefined variables, star-import pollution |
 | **E9** (pycodestyle) | Syntax errors — the module won't even load |
 | **B** (flake8-bugbear) | Mutable default arguments, bare `except`, unreachable code after `return`, … |
+| **C90** (mccabe) | Functions with cyclomatic complexity > 10 |
 
 Configuration is in `pyproject.toml` under `[tool.ruff.lint]`.
+
+---
+
+## Type checker (mypy)
+
+Checks addon code for type errors — wrong types, missing returns, bad calls. Configured for gradual typing (doesn't require annotations everywhere, but checks what's there).
+
+Key settings (all in `pyproject.toml` under `[tool.mypy]`):
+- `warn_return_any` — catches functions returning untyped values
+- `warn_unreachable` — dead code after returns/raises
+- `strict_equality` — catches nonsensical comparisons
+- `check_untyped_defs` — checks function bodies even without annotations
+
+Tests are excluded (they use mocked Anki modules that confuse mypy).
+
+---
+
+## Complexity (radon)
+
+Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1–5) B(6–10) C(11–15) D(16–20) E(21–25) F(26+). Use `--ignore vendor` to skip bundled dependencies.
+
+---
+
+## Standalone tools (pyflakes, mccabe)
+
+`pyflakes` and `mccabe` are also installed as standalone packages. Ruff already covers both (`F` rules = pyflakes, `C90` = mccabe), but the standalone versions are available for targeted per-file checks or CI integration.
 
 ---
 

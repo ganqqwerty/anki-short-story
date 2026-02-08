@@ -71,7 +71,7 @@ def _call_openai(prompt: str | list[dict[str, str]], config: dict) -> str | None
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            return data["choices"][0]["message"]["content"]
+            return str(data["choices"][0]["message"]["content"])
     except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError):
         return None
 
@@ -117,7 +117,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> str | None
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+            return str(data["candidates"][0]["content"]["parts"][0]["text"])
     except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError):
         return None
 
@@ -158,6 +158,6 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | N
         )
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            return data["content"][0]["text"]
+            return str(data["content"][0]["text"])
     except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError):
         return None

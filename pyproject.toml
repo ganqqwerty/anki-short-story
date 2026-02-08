@@ -6,9 +6,13 @@ requires-python = ">=3.13"
 [dependency-groups]
 dev = [
     "pytest",
- "ruff",
- "jinja2",
- "vulture>=2.14",
+    "ruff",
+    "jinja2",
+    "vulture>=2.14",
+    "mypy",
+    "radon",
+    "mccabe",
+    "pyflakes",
 ]
 
 # ---------------------------------------------------------------------------
@@ -25,10 +29,51 @@ testpaths = ["tests"]
 # E9  pycodestyle       – syntax errors (E901, E902).  Module won't load.
 # B   flake8-bugbear    – common Python gotchas: mutable default args,
 #                         bare except, unreachable code, etc.
+# C90 mccabe            – functions with high cyclomatic complexity
 # ---------------------------------------------------------------------------
 [tool.ruff]
 src = ["addon", "tests"]
 exclude = ["addon/anki_short_story/vendor"]
 
 [tool.ruff.lint]
-select = ["F", "E9", "B"]
+select = ["F", "E9", "B", "C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+# ---------------------------------------------------------------------------
+# mypy — static type checking for bug prevention
+#
+# Focused on catching real bugs: wrong types, missing returns, bad calls.
+# Not strict about requiring annotations everywhere (gradual typing).
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.13"
+files = ["addon/anki_short_story"]
+exclude = "addon/anki_short_story/vendor"
+ignore_missing_imports = true
+
+# --- Bug-catching settings (these find real problems) ---
+warn_return_any = true
+warn_unreachable = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+no_implicit_optional = true
+strict_equality = true
+extra_checks = true
+
+# --- Not requiring full type coverage (gradual typing) ---
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+check_untyped_defs = true
+
+# ---------------------------------------------------------------------------
+# radon — complexity metrics
+#
+# Only flag functions with complexity grade C or worse (>10).
+# Grades: A(1-5) B(6-10) C(11-15) D(16-20) E(21-25) F(26+)
+# ---------------------------------------------------------------------------
+[tool.radon]
+cc_min = "C"
+show_complexity = true

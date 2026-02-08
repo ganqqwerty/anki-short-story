@@ -205,7 +205,9 @@ Configuration is stored via `mw.addonManager.getConfig(__name__)` and has three 
 export UV=/Applications/Anki.app/Contents/MacOS/uv   # uv is bundled with Anki
 
 $UV run pytest          # tests (no Anki needed)
-$UV run ruff check      # bug-only linter
+$UV run ruff check      # bug-only linter (pyflakes + bugbear + mccabe)
+$UV run mypy            # static type checking
+$UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 ```
 
 See `TESTING.md` for details on what's covered and what isn't.

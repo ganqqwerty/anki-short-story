@@ -106,7 +106,7 @@ class StoryWebDialog(QDialog):
                         f"document.getElementById('story-status').innerText = 'Error: {error}';"
                         "onStoryComplete(false);"
                     )
-                else:
+                elif story:
                     escaped_story = html_module.escape(story)
                     self.webview.eval(
                         f"document.getElementById('story-status').innerText = '';"

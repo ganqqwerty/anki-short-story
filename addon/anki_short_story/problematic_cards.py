@@ -60,12 +60,57 @@ def get_problematic_cards(
         LIMIT {limit}
     """
 
-    return col.db.all(sql, *params)
+    rows: list[tuple[int, int]] = col.db.all(sql, *params)
+    return rows
 
 
 def _strip_html(text: str) -> str:
     """Strip HTML tags and collapse whitespace."""
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+
+
+def _extract_single_card(
+    col: Collection,
+    cid: int,
+    again_count: int,
+    mappings: dict[str, dict[str, str]],
+) -> dict[str, str | int] | None:
+    """Extract data for one card, or None if the card should be skipped."""
+    try:
+        card = col.get_card(cid)
+        note = card.note()
+        mid_str = str(note.mid)
+    except Exception:
+        return None  # card may have been deleted
+
+    mapping = mappings.get(mid_str)
+    if not mapping:
+        return None
+    tw_field = mapping.get("target_word")
+    df_field = mapping.get("definition")
+    ts_field = mapping.get("target_sentence")
+    if not all([tw_field, df_field, ts_field]):
+        return None  # incomplete mapping
+
+    note_type = col.models.get(note.mid)
+    if note_type is None:
+        return None
+    name_to_idx = {fld["name"]: fld["ord"] for fld in note_type["flds"]}
+
+    try:
+        word     = _strip_html(note.fields[name_to_idx[tw_field]])  or "(empty)"
+        defn     = _strip_html(note.fields[name_to_idx[df_field]])  or "(empty)"
+        sentence = _strip_html(note.fields[name_to_idx[ts_field]])  or "(empty)"
+    except (KeyError, IndexError):
+        return None  # field name no longer exists in the note type
+
+    return {
+        "card_id": cid,
+        "word": word,
+        "definition": defn,
+        "sentence": sentence,
+        "again_count": str(again_count),
+    }
 
 
 def extract_card_data(
@@ -96,43 +141,9 @@ def extract_card_data(
 
     card_data: list[dict[str, str | int]] = []
     for cid, again_count in results:
-        try:
-            card = col.get_card(cid)
-            note = card.note()
-            mid_str = str(note.mid)
-        except Exception:
-            continue  # card may have been deleted
-
-        # skip cards whose Note Type has no (complete) mapping
-        mapping = mappings.get(mid_str)
-        if not mapping:
-            continue
-        tw_field = mapping.get("target_word")
-        df_field = mapping.get("definition")
-        ts_field = mapping.get("target_sentence")
-        if not all([tw_field, df_field, ts_field]):
-            continue  # incomplete mapping — treat as unconfigured
-
-        # resolve field names → indices via the current model definition
-        note_type = col.models.get(note.mid)
-        if note_type is None:
-            continue
-        name_to_idx = {fld["name"]: fld["ord"] for fld in note_type["flds"]}
-
-        try:
-            word     = _strip_html(note.fields[name_to_idx[tw_field]])  or "(empty)"
-            defn     = _strip_html(note.fields[name_to_idx[df_field]])  or "(empty)"
-            sentence = _strip_html(note.fields[name_to_idx[ts_field]])  or "(empty)"
-        except (KeyError, IndexError):
-            continue  # field name no longer exists in the note type
-
-        card_data.append({
-            "card_id": cid,
-            "word": word,
-            "definition": defn,
-            "sentence": sentence,
-            "again_count": str(again_count),
-        })
+        entry = _extract_single_card(col, cid, again_count, mappings)
+        if entry is not None:
+            card_data.append(entry)
 
     return card_data
 

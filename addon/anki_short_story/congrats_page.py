@@ -119,7 +119,8 @@ def _setup_bridge_handler(overview) -> None:
                 pass
             return True
 
-        return original_handler(url)
+        result: bool = original_handler(url)
+        return result
 
     # Replace the handler
     overview._linkHandler = wrapped_handler
@@ -170,7 +171,7 @@ def _handle_generate_story(card_ids: list[int] | None = None) -> None:
                     f"document.getElementById('story-status').innerText = 'Error: {error}';"
                     "onStoryComplete(false);"
                 )
-            else:
+            elif story:
                 # Store conversation history in JS for future refinements
                 escaped_story = html_module.escape(story)
 
