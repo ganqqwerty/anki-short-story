@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock
 
-from anki_short_story.auto_mapping.sampler import cap, fetch_sample_cards
+from anki_short_story.settings.auto_mapping.sampler import cap, fetch_sample_cards
 
 # ---------------------------------------------------------------------------
 # Helper

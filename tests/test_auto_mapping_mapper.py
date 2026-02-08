@@ -3,7 +3,7 @@
 import json
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.auto_mapping import (
+from anki_short_story.settings.auto_mapping import (
     AutoMappingResult,
     FieldMapping,
     auto_map_all_note_types,
@@ -82,7 +82,7 @@ def _col(
 # ---------------------------------------------------------------------------
 
 class TestAutoMapNoteType:
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_success(self, mock_llm):
         mock_llm.return_value = json.dumps({
             "target_word": "Word",
@@ -100,7 +100,7 @@ class TestAutoMapNoteType:
         assert result.model_id == 100
         assert result.model_name == "German Basic"
 
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_not_language(self, mock_llm):
         mock_llm.return_value = json.dumps({"not_language": True})
         col = _col(
@@ -112,7 +112,7 @@ class TestAutoMapNoteType:
         assert result.not_language is True
         assert result.mapping is None
 
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_llm_returns_none(self, mock_llm):
         mock_llm.return_value = None
         col = _col(
@@ -123,7 +123,7 @@ class TestAutoMapNoteType:
         assert result.error is not None
         assert "LLM call failed" in result.error
 
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_retry_on_malformed_json(self, mock_llm):
         """First call returns bad JSON, second call succeeds."""
         good = json.dumps({
@@ -141,7 +141,7 @@ class TestAutoMapNoteType:
         assert result.mapping is not None
         assert mock_llm.call_count == 2
 
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_retry_sends_correction_message(self, mock_llm):
         """On bad JSON, retry should include the bad response and a correction request."""
         good = json.dumps({
@@ -164,7 +164,7 @@ class TestAutoMapNoteType:
         assert second_call_messages[2]["role"] == "user"
         assert "not valid" in second_call_messages[2]["content"].lower()
 
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_retries_exhausted(self, mock_llm):
         """All 3 attempts return bad JSON -> error."""
         mock_llm.return_value = "still not json"
@@ -189,7 +189,7 @@ class TestAutoMapNoteType:
         assert result.error is not None
         assert "2 fields" in result.error
 
-    @patch("anki_short_story.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
     def test_no_sample_cards_uses_field_names_only(self, mock_llm):
         """Note type with 0 cards should still attempt mapping with names only."""
         mock_llm.return_value = json.dumps({
@@ -215,7 +215,7 @@ class TestAutoMapNoteType:
 # ---------------------------------------------------------------------------
 
 class TestAutoMapAll:
-    @patch("anki_short_story.auto_mapping.mapper.auto_map_note_type")
+    @patch("anki_short_story.settings.auto_mapping.mapper.auto_map_note_type")
     def test_maps_all_types(self, mock_single):
         mock_single.return_value = AutoMappingResult(
             model_id=0, model_name="", mapping=None, not_language=False, error=None,
@@ -227,7 +227,7 @@ class TestAutoMapAll:
         assert mock_single.call_count == 2
         assert len(results) == 2
 
-    @patch("anki_short_story.auto_mapping.mapper.auto_map_note_type")
+    @patch("anki_short_story.settings.auto_mapping.mapper.auto_map_note_type")
     def test_skips_specified_ids(self, mock_single):
         mock_single.return_value = AutoMappingResult(
             model_id=0, model_name="", mapping=None, not_language=False, error=None,
@@ -241,7 +241,7 @@ class TestAutoMapAll:
         # Verify it was called with model_id 200, not 100
         mock_single.assert_called_once_with(col, 200, {"api_key": "test"})
 
-    @patch("anki_short_story.auto_mapping.mapper.auto_map_note_type")
+    @patch("anki_short_story.settings.auto_mapping.mapper.auto_map_note_type")
     def test_empty_skip_set(self, mock_single):
         mock_single.return_value = AutoMappingResult(
             model_id=0, model_name="", mapping=None, not_language=False, error=None,

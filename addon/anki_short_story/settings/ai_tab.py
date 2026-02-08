@@ -58,7 +58,7 @@ _JINJA2_HELP = (
 
 def _build_help_html() -> str:
     """Build template help HTML from CARD_FIELD_DESCRIPTIONS (single source)."""
-    from .problematic_cards import CARD_FIELD_DESCRIPTIONS
+    from ..problematic_cards import CARD_FIELD_DESCRIPTIONS
 
     field_lines = "".join(
         f"&nbsp;&nbsp;<code>card.{name}</code> — {desc}<br>"
@@ -73,7 +73,7 @@ def _build_help_html() -> str:
 
 def _on_validate(template_input: QPlainTextEdit, status_label: QLabel) -> None:
     """Validate the template and update the status label."""
-    from .prompt_validator import validate_template
+    from ..prompt_validator import validate_template
 
     text = template_input.toPlainText()
     result = validate_template(text)
@@ -118,7 +118,7 @@ def _on_improve(
     status_label.setText("Improving...")
 
     def _worker() -> None:
-        from .prompt_enhancer import enhance_template
+        from ..prompt_enhancer import enhance_template
         improved, error = enhance_template(text, current_llm_config)
 
         def _finish() -> None:

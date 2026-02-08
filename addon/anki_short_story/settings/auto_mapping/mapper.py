@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from ..llm import call_llm
+from ...llm import call_llm
 from .parser import parse_llm_response
 from .prompt import build_prompt
 from .sampler import fetch_sample_cards

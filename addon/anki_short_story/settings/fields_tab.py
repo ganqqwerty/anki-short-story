@@ -47,7 +47,7 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[NoteTypeRow]]:
         Tuple of (tab widget, rows list) where rows contains NoteTypeRow
         objects needed for saving mappings and auto-detect.
     """
-    from .settings_fields_autodetect import on_auto_detect_clicked, on_map_all_clicked
+    from .fields_autodetect import on_auto_detect_clicked, on_map_all_clicked
 
     tab = QWidget()
     layout = QVBoxLayout(tab)

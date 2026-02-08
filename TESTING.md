@@ -53,7 +53,9 @@ normal Python process — no running Anki required.
 - `test_prompt_validator.py` - Tests for prompt template validation
 - `test_auto_mapping_mapper.py` - Tests for auto-mapping orchestration
 - `test_auto_mapping_parser.py` - Tests for LLM response parsing
-- `test_architecture.py` - Architecture boundary enforcement (8 rules)
+- `test_auto_mapping_prompt.py` - Tests for auto-mapping prompt construction
+- `test_auto_mapping_sampler.py` - Tests for sample card fetching
+- `test_architecture/` - Architecture boundary enforcement (8 rules, one file per rule)
 
 Pure functions in `problematic_cards.py`, `prompt.py`, and `bridge_handler.py` are tested directly.
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
@@ -135,7 +137,7 @@ Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1
 
 ## Architecture tests
 
-`test_architecture.py` uses Python's `ast` module to parse source files and enforce module boundary rules. No new dependencies — just stdlib `ast` + `pathlib`.
+`tests/test_architecture/` uses Python's `ast` module to parse source files and enforce module boundary rules. No new dependencies — just stdlib `ast` + `pathlib`. Layer definitions and AST helpers live in `tests/test_architecture/conftest.py`.
 
 **Rules enforced:**
 
@@ -143,20 +145,20 @@ Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1
 |---|------|----------------|
 | 1 | Pure + bridge modules: no `aqt`/`anki` at module level | Someone adds `from aqt import mw` to `llm.py` |
 | 2 | Pure + bridge modules: no imports from UI/settings | `story_service.py` importing `congrats_page` |
-| 3 | Settings tab modules: self-contained | `settings_ai_tab.py` importing `llm` |
+| 3 | Settings tab modules: self-contained | `settings/ai_tab.py` importing `llm` |
 | 4 | No circular dependencies | A → B → A via relative imports |
 | 5 | Every `.py` file must be classified | New module added without updating layer sets |
 | 6 | UI + bridge: no core logic imports (any level) | `congrats_page.py` importing `llm` or `prompt` even inside a function |
-| 7 | Settings tabs: no UI imports (any scope) | `settings_ai_tab.py` lazily importing `congrats_page` |
+| 7 | Settings tabs: no UI imports (any scope) | `settings/ai_tab.py` lazily importing `congrats_page` |
 | 8 | Pure modules: no bridge imports (any scope) | `problematic_cards.py` importing `bridge_handler` |
 
 Rules 1–3 check module-level imports only (TYPE_CHECKING guards and function-level imports are allowed). Rules 6–8 check ALL imports including lazy/function-level ones.
 
 ```bash
-$UV run pytest tests/test_architecture.py -v   # run architecture tests only
+$UV run pytest tests/test_architecture/ -v   # run architecture tests only
 ```
 
-When adding a new module, add its name to the appropriate layer set in `test_architecture.py` (top of file). The completeness test (rule 5) will fail until you do.
+When adding a new module, add its name to the appropriate layer set in `tests/test_architecture/conftest.py`. The completeness test (rule 5) will fail until you do.
 
 ---
 

@@ -3,10 +3,11 @@
 This module is lazily imported from __init__.py (only when the user clicks
 Config).  It is never imported during tests.
 
-The dialog is organized into three tabs, each defined in its own module:
-- settings_fields_tab.py: Field mappings for note types
-- settings_ai_tab.py: AI service configuration (API key, model, prompt)
-- settings_params_tab.py: Story generation parameters (limit, days back)
+The dialog is organized into four tabs, each defined in its own module:
+- fields_tab.py: Field mappings for note types
+- ai_tab.py: AI service configuration (API key, model, prompt)
+- params_tab.py: Story generation parameters (limit, days back)
+- tweaks_tab.py: Tweak button configuration
 """
 
 from aqt import mw
@@ -17,14 +18,14 @@ from aqt.qt import (
     QVBoxLayout,
 )
 
-from .settings_ai_tab import create_ai_services_tab, save_ai_config
-from .settings_fields_tab import create_fields_tab, save_mappings
-from .settings_params_tab import (
+from .ai_tab import create_ai_services_tab, save_ai_config
+from .fields_tab import create_fields_tab, save_mappings
+from .params_tab import (
     create_params_tab,
     get_debug_logging,
     save_params_config,
 )
-from .settings_tweaks_tab import create_tweaks_tab, save_tweaks_config
+from .tweaks_tab import create_tweaks_tab, save_tweaks_config
 
 
 class SettingsDialog(QDialog):

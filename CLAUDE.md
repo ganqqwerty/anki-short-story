@@ -22,19 +22,21 @@ addon/
     congrats_page.py             — congrats page UI (DOM injection, HTML building, bridge routing)
     story_service.py             — pure story generation logic (no UI)
     reviewer_menu.py             — reviewer More menu dialog, story generator rendering
-    settings.py                  — main settings dialog (4 tabs)
-    settings_fields_tab.py       — note type field mappings
-    settings_fields_autodetect.py — auto-detect field mappings helper
-    settings_autodetect_dialog.py — auto-detect progress dialog
-    settings_ai_tab.py           — API key, model, prompt template
-    settings_params_tab.py       — card limit, days back
-    settings_tweaks_tab.py       — tweak button configuration
-    auto_mapping/                — LLM-based automatic field mapping package
-      __init__.py                — public API (auto_map_note_type, auto_map_all_note_types)
-      mapper.py                  — mapping orchestration logic
-      parser.py                  — LLM response parsing and validation
-      prompt_builder.py          — prompt construction for field detection
-      types.py                   — FieldMapping, AutoMappingResult types
+    settings/                    — settings dialog package
+      __init__.py                — SettingsDialog, tab composition
+      ai_tab.py                  — API key, model, prompt template
+      fields_tab.py              — note type field mappings
+      fields_autodetect.py       — auto-detect field mappings helper
+      autodetect_dialog.py       — auto-detect progress dialog
+      params_tab.py              — card limit, days back, debug logging
+      tweaks_tab.py              — tweak button configuration
+      auto_mapping/              — LLM-based automatic field mapping
+        __init__.py              — public API (auto_map_note_type, auto_map_all_note_types)
+        mapper.py                — mapping orchestration logic
+        parser.py                — LLM response parsing and validation
+        prompt.py                — prompt construction for field detection
+        sampler.py               — sample card fetching
+        types.py                 — FieldMapping, AutoMappingResult types
     templates/
       congrats/                  — congrats page templates
         problematic_cards.html   — main wrapper
@@ -56,7 +58,18 @@ tests/
   test_prompt_validator.py       — tests for prompt template validation
   test_auto_mapping_mapper.py    — tests for auto-mapping orchestration
   test_auto_mapping_parser.py    — tests for LLM response parsing
-  test_architecture.py           — architecture boundary enforcement (8 rules)
+  test_auto_mapping_prompt.py    — tests for auto-mapping prompt construction
+  test_auto_mapping_sampler.py   — tests for sample card fetching
+  test_architecture/             — architecture boundary enforcement (8 rules)
+    conftest.py                  — layer defs, AST helpers, shared functions
+    test_rule1_no_anki_at_module_level.py
+    test_rule2_pure_no_ui_settings.py
+    test_rule3_settings_self_contained.py
+    test_rule4_no_circular_deps.py
+    test_rule5_all_modules_classified.py
+    test_rule6_no_direct_core_logic.py
+    test_rule7_settings_no_ui_imports.py
+    test_rule8_pure_no_bridge_imports.py
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
 README.md                        — user-facing documentation
 ARCHITECTURE.md                  — architectural decisions and module design

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from ..problematic_cards import strip_html
+from ...problematic_cards import strip_html
 
 if TYPE_CHECKING:
     from anki.collection import Collection

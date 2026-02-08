@@ -78,7 +78,7 @@ Anki Short Story is built as a pure Python add-on that integrates with Anki's ho
 
 **Why**: Too many settings for a single dialog. Tabs provide logical grouping.
 
-**Implementation**: Each tab in its own module (`settings_fields_tab.py`, `settings_ai_tab.py`, `settings_params_tab.py`, `settings_tweaks_tab.py`).
+**Implementation**: Each tab in its own module inside `settings/` (`fields_tab.py`, `ai_tab.py`, `params_tab.py`, `tweaks_tab.py`).
 
 **Benefits**:
 - Organized, not overwhelming
@@ -295,13 +295,13 @@ templates/
 
 ### Settings
 
-**`settings.py`**
+**`settings/__init__.py`**
 - `SettingsDialog` - Main dialog with 4 tabs
   - Lazy-loaded (only when user clicks Config)
   - Tabs: Fields, AI services, Params, Tweaks
   - `accept()` method saves all tabs' config via `mw.addonManager.writeConfig()`
 
-**`settings_fields_tab.py`**
+**`settings/fields_tab.py`**
 - `create_fields_tab(config)` - Creates "Fields for the stories" tab
   - Iterates over all note types via `mw.col.models.all_names_and_ids()`
   - For each note type: QGroupBox with 3 dropdowns (Word, Definition, Sentence)
@@ -309,7 +309,7 @@ templates/
 - `save_mappings(field_rows)` - Extracts mappings from UI widgets
   - Returns: `{model_id_str: {role: field_name}}`
 
-**`settings_ai_tab.py`**
+**`settings/ai_tab.py`**
 - `create_ai_services_tab(config)` - Creates "AI services" tab
   - API key input (password field)
   - Model input (text field)
@@ -319,7 +319,7 @@ templates/
   - Preserves `max_tokens` and `provider` from existing config
   - Returns: `{provider, api_key, model, prompt_template, max_tokens}`
 
-**`settings_params_tab.py`**
+**`settings/params_tab.py`**
 - `create_params_tab(config)` - Creates "Story generation params" tab
   - Card limit combo box (5, 10, 15)
   - Days back input (0 = today only)
@@ -327,16 +327,16 @@ templates/
 - `save_params_config(widgets)` - Extracts params from UI
   - Returns: `{limit, days_back}`
 
-**`settings_tweaks_tab.py`**
+**`settings/tweaks_tab.py`**
 - Creates "Tweaks" tab for managing tweak buttons
 - Each tweak has a label (button text) and prompt (sent to LLM)
 - Tweak buttons appear after story generation for quick refinements
 
-**`settings_fields_autodetect.py`**
+**`settings/fields_autodetect.py`**
 - Helper for auto-detecting field mappings via LLM
-- Used by `settings_fields_tab.py`
+- Used by `settings/fields_tab.py`
 
-**`settings_autodetect_dialog.py`**
+**`settings/autodetect_dialog.py`**
 - Progress dialog for auto-detect operation
 - Shows per-note-type detection status
 
@@ -352,11 +352,12 @@ templates/
 
 ### Auto Mapping
 
-**`auto_mapping/`** (package)
+**`settings/auto_mapping/`** (package)
 - LLM-based automatic field mapping — detects which note type fields correspond to target_word, definition, and target_sentence
 - `mapper.py` - Orchestrates mapping for single or all note types
 - `parser.py` - Parses and validates LLM JSON responses
-- `prompt_builder.py` - Constructs prompts for field detection
+- `prompt.py` - Constructs prompts for field detection
+- `sampler.py` - Fetches sample cards for mapping context
 - `types.py` - `FieldMapping` and `AutoMappingResult` data types
 
 ### Templates
@@ -606,7 +607,7 @@ Custom Jinja2 filters: Can register functions in `_env.filters` (e.g., `make_cli
 
 ### Separation of Concerns
 - **Data** (`problematic_cards.py`) separated from **Logic** (`story_service.py`) and **UI** (`congrats_page.py`, `reviewer_menu.py`)
-- **Settings** split into 4 tab files (fields, AI, params, tweaks)
+- **Settings** split into `settings/` package with 4 tab files (fields, AI, params, tweaks)
 - **Templates** separate from Python (`.html` files)
 - **Rendering** (`templates.py`) is generic; business-specific rendering lives in the UI module that needs it
 
@@ -666,24 +667,25 @@ See [DEBUGGING.md](DEBUGGING.md) for detailed debugging guide.
 
 ## Automated Enforcement
 
-Module layering is enforced by `tests/test_architecture.py`, which parses source files with Python's `ast` module and verifies import rules at the AST level. This catches violations that linters can't (e.g., distinguishing module-level imports from function-level lazy imports).
+Module layering is enforced by `tests/test_architecture/`, which parses source files with Python's `ast` module and verifies import rules at the AST level. This catches violations that linters can't (e.g., distinguishing module-level imports from function-level lazy imports).
 
-**Layer classification** (defined as sets at the top of the test file):
+**Layer classification** (defined in `tests/test_architecture/conftest.py`):
 
 | Layer | Modules | May import aqt/anki at module level? |
 |-------|---------|--------------------------------------|
-| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `auto_mapping`, `prompt_validator`, `prompt_enhancer` | No |
+| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `settings.auto_mapping`, `prompt_validator`, `prompt_enhancer` | No |
 | Bridge | `bridge_handler` | No (lazy imports in functions OK) |
 | UI | `congrats_page`, `reviewer_menu` | Yes |
-| Settings | `settings`, `settings_*_tab` | Yes |
+| Settings | `settings` | Yes |
+| Settings tabs | `settings.ai_tab`, `settings.fields_tab`, `settings.fields_autodetect`, `settings.autodetect_dialog`, `settings.params_tab`, `settings.tweaks_tab` | Yes |
 | Entry point | `__init__` | Yes |
 
 Additional deep rules (check ALL imports including lazy/function-level):
-- **Rule 6**: UI + bridge + settings tabs must not import core logic (`llm`, `prompt`) — forces business logic through `story_service` or `auto_mapping`
+- **Rule 6**: UI + bridge + settings tabs must not import core logic (`llm`, `prompt`) — forces business logic through `story_service` or `settings.auto_mapping`
 - **Rule 7**: Settings tabs must not import UI modules — prevents coupling between settings and UI
 - **Rule 8**: Pure modules must not import bridge modules — keeps data/logic layer independent of command routing
 
-Run with `$UV run pytest tests/test_architecture.py -v`. When adding a new module, classify it into a layer set — the completeness test will fail until you do.
+Run with `$UV run pytest tests/test_architecture/ -v`. When adding a new module, classify it into a layer set in `tests/test_architecture/conftest.py` — the completeness test will fail until you do.
 
 ## References
 

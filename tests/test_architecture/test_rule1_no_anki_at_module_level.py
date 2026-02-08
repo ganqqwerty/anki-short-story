@@ -1,0 +1,67 @@
+"""Rule 1 — Pure + bridge modules: no aqt/anki at module level.
+
+TYPE_CHECKING guards and function-level imports are allowed.
+"""
+
+from .conftest import (
+    BRIDGE_MODULES,
+    PURE_MODULES,
+    _imports_anki,
+    _module_files,
+    get_module_level_imports,
+)
+
+
+class TestPureModulesNoAnkiImports:
+    """Pure logic and bridge modules must not import aqt/anki at module level."""
+
+    def _check(self, module_name: str) -> None:
+        for path in _module_files(module_name):
+            imports = get_module_level_imports(path)
+            anki_imports = _imports_anki(imports)
+            assert anki_imports == [], (
+                f"{path.name} has forbidden module-level aqt/anki imports: {anki_imports}"
+            )
+
+    def test_llm(self) -> None:
+        self._check("llm")
+
+    def test_prompt(self) -> None:
+        self._check("prompt")
+
+    def test_templates(self) -> None:
+        self._check("templates")
+
+    def test_story_service(self) -> None:
+        self._check("story_service")
+
+    def test_problematic_cards(self) -> None:
+        self._check("problematic_cards")
+
+    def test_auto_mapping(self) -> None:
+        self._check("settings.auto_mapping")
+
+    def test_prompt_validator(self) -> None:
+        self._check("prompt_validator")
+
+    def test_prompt_enhancer(self) -> None:
+        self._check("prompt_enhancer")
+
+    def test_bridge_handler(self) -> None:
+        self._check("bridge_handler")
+
+
+def test_all_pure_and_bridge_modules_covered() -> None:
+    """Ensure the test class covers every pure + bridge module."""
+    test_cls = TestPureModulesNoAnkiImports
+    tested = {
+        name.removeprefix("test_")
+        for name in dir(test_cls)
+        if name.startswith("test_")
+    }
+    expected = PURE_MODULES | BRIDGE_MODULES
+    # Map layer names to test method names (dots → underscores)
+    expected_test_names = set()
+    for m in expected:
+        expected_test_names.add(m.replace("settings.", "").replace(".", "_"))
+    assert tested == expected_test_names, f"Missing tests: {expected_test_names - tested}"

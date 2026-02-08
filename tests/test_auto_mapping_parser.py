@@ -2,9 +2,9 @@
 
 import json
 
-from anki_short_story.auto_mapping.parser import parse_llm_response
-from anki_short_story.auto_mapping.types import FieldMapping
 from anki_short_story.llm import strip_llm_fences
+from anki_short_story.settings.auto_mapping.parser import parse_llm_response
+from anki_short_story.settings.auto_mapping.types import FieldMapping
 
 _FIELD_NAMES = ["Word", "Definition", "Sentence"]
 

@@ -10,7 +10,7 @@ import threading
 from aqt import mw
 from aqt.qt import QComboBox
 
-from .settings_fields_tab import _NOT_MAPPED, NoteTypeRow
+from .fields_tab import _NOT_MAPPED, NoteTypeRow
 
 
 def has_complete_mapping(row: NoteTypeRow) -> bool:
@@ -91,7 +91,7 @@ def on_map_all_clicked(rows: list[NoteTypeRow], config: dict) -> None:
     thread.  Results are applied to the row widgets only after the dialog
     closes, so there is no risk of updating destroyed Qt widgets.
     """
-    from .settings_autodetect_dialog import AutoDetectProgressDialog
+    from .autodetect_dialog import AutoDetectProgressDialog
 
     llm_config = config.get("llm", {})
     if not llm_config.get("api_key"):

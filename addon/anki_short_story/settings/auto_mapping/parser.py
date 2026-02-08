@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
-from ..llm import strip_llm_fences
+from ...llm import strip_llm_fences
 from .types import FieldMapping
 
 logger = logging.getLogger(__name__)

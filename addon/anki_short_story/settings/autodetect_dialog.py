@@ -25,7 +25,7 @@ from aqt.qt import (
 
 if TYPE_CHECKING:
     from .auto_mapping.types import AutoMappingResult
-    from .settings_fields_tab import NoteTypeRow
+    from .fields_tab import NoteTypeRow
 
 
 class AutoDetectProgressDialog(QDialog):

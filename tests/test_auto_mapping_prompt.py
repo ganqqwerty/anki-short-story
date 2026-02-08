@@ -1,6 +1,6 @@
 """Tests for auto_mapping.prompt — LLM prompt construction."""
 
-from anki_short_story.auto_mapping.prompt import build_prompt
+from anki_short_story.settings.auto_mapping.prompt import build_prompt
 
 
 class TestBuildPrompt:

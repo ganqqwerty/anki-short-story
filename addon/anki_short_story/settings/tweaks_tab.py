@@ -141,7 +141,7 @@ def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
     status_label.setText("Improving...")
 
     def _worker() -> None:
-        from .prompt_enhancer import enhance_tweak
+        from ..prompt_enhancer import enhance_tweak
         improved, error = enhance_tweak(text, llm_config)
 
         def _finish() -> None:

@@ -2,7 +2,7 @@
 
 from anki_short_story.problematic_cards import CARD_FIELDS
 from anki_short_story.prompt_validator import validate_template
-from anki_short_story.settings_ai_tab import DEFAULT_TEMPLATE
+from anki_short_story.settings.ai_tab import DEFAULT_TEMPLATE
 
 
 class TestSyntaxErrors:
