@@ -27,21 +27,33 @@ from aqt.qt import (
 logger = logging.getLogger(__name__)
 
 TTS_PROVIDERS: dict[str, dict[str, str]] = {
-    "": {"label": "Disabled", "api_key_label": "API Key:", "default_model": ""},
+    "": {
+        "label": "Disabled",
+        "api_key_label": "API Key:",
+        "default_model": "",
+        "api_key_url": "",
+        "pricing_url": "",
+    },
     "openai": {
         "label": "OpenAI",
         "api_key_label": "OpenAI API Key:",
         "default_model": "gpt-4o-mini-tts",
+        "api_key_url": "https://platform.openai.com/api-keys",
+        "pricing_url": "https://openai.com/api/pricing/",
     },
     "elevenlabs": {
         "label": "ElevenLabs",
         "api_key_label": "ElevenLabs API Key:",
         "default_model": "eleven_multilingual_v2",
+        "api_key_url": "https://elevenlabs.io/app/settings/api-keys",
+        "pricing_url": "https://elevenlabs.io/pricing",
     },
     "gemini": {
         "label": "Gemini",
         "api_key_label": "Gemini API Key:",
         "default_model": "gemini-2.5-flash-preview-tts",
+        "api_key_url": "https://aistudio.google.com/apikey",
+        "pricing_url": "https://ai.google.dev/pricing",
     },
 }
 TTS_PROVIDER_KEYS = list(TTS_PROVIDERS.keys())
@@ -55,6 +67,21 @@ TEST_SENTENCE = (
 )
 
 
+def _build_api_key_help(provider_key: str) -> str:
+    """Build HTML help text with API key and pricing links for the given TTS provider."""
+    info = TTS_PROVIDERS.get(provider_key, TTS_PROVIDERS[""])
+    if not provider_key or not info.get("api_key_url"):
+        return ""
+    label = info["label"]
+    key_url = info["api_key_url"]
+    pricing_url = info["pricing_url"]
+    return (
+        f'Create an account at {label}. Each API call costs a small amount of money. '
+        f'<a href="{key_url}">Get API key</a> | '
+        f'<a href="{pricing_url}">Pricing</a>'
+    )
+
+
 class TTSWidgets:
     """Container for TTS tab widgets."""
 
@@ -63,6 +90,7 @@ class TTSWidgets:
         provider_combo: QComboBox,
         api_key_label: QLabel,
         api_key_input: QLineEdit,
+        api_key_help_label: QLabel,
         model_combo: QComboBox,
         voice_combo: QComboBox,
         status_label: QLabel,
@@ -70,6 +98,7 @@ class TTSWidgets:
         self.provider_combo = provider_combo
         self.api_key_label = api_key_label
         self.api_key_input = api_key_input
+        self.api_key_help_label = api_key_help_label
         self.model_combo = model_combo
         self.voice_combo = voice_combo
         self.status_label = status_label
@@ -309,6 +338,12 @@ def create_tts_tab(config: dict) -> tuple[QWidget, TTSWidgets]:
     )
     layout.addWidget(api_key_input)
 
+    api_key_help_label = QLabel(_build_api_key_help(current_provider))
+    api_key_help_label.setOpenExternalLinks(True)
+    api_key_help_label.setWordWrap(True)
+    api_key_help_label.setVisible(bool(current_provider))
+    layout.addWidget(api_key_help_label)
+
     # Model dropdown
     layout.addWidget(QLabel("Model:"))
     model_combo = QComboBox()
@@ -336,7 +371,7 @@ def create_tts_tab(config: dict) -> tuple[QWidget, TTSWidgets]:
 
     # Build widgets container
     widgets = TTSWidgets(
-        provider_combo, api_key_label, api_key_input,
+        provider_combo, api_key_label, api_key_input, api_key_help_label,
         model_combo, voice_combo, status_label,
     )
 
@@ -374,6 +409,8 @@ def _connect_tts_tab_signals(
         provider = widgets.provider_combo.itemData(index)
         info = TTS_PROVIDERS.get(provider, TTS_PROVIDERS[""])
         widgets.api_key_label.setText(info["api_key_label"])
+        widgets.api_key_help_label.setText(_build_api_key_help(provider))
+        widgets.api_key_help_label.setVisible(bool(provider))
 
         state = widgets._provider_state.get(provider, {})
         widgets.api_key_input.setText(state.get("api_key", ""))

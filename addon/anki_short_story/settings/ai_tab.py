@@ -25,9 +25,27 @@ Here is the list:
 {% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}"""
 
 PROVIDERS: dict[str, dict[str, str]] = {
-    "openai": {"label": "OpenAI", "api_key_label": "OpenAI API Key:", "default_model": "gpt-4o-mini"},
-    "gemini": {"label": "Gemini", "api_key_label": "Gemini API Key:", "default_model": "gemini-2.0-flash"},
-    "anthropic": {"label": "Anthropic", "api_key_label": "Anthropic API Key:", "default_model": "claude-sonnet-4-5-20250929"},
+    "openai": {
+        "label": "OpenAI",
+        "api_key_label": "OpenAI API Key:",
+        "default_model": "gpt-4o-mini",
+        "api_key_url": "https://platform.openai.com/api-keys",
+        "pricing_url": "https://openai.com/api/pricing/",
+    },
+    "gemini": {
+        "label": "Gemini",
+        "api_key_label": "Gemini API Key:",
+        "default_model": "gemini-2.0-flash",
+        "api_key_url": "https://aistudio.google.com/apikey",
+        "pricing_url": "https://ai.google.dev/pricing",
+    },
+    "anthropic": {
+        "label": "Anthropic",
+        "api_key_label": "Anthropic API Key:",
+        "default_model": "claude-sonnet-4-5-20250929",
+        "api_key_url": "https://console.anthropic.com/settings/keys",
+        "pricing_url": "https://www.anthropic.com/pricing",
+    },
 }
 PROVIDER_KEYS = list(PROVIDERS.keys())
 
@@ -36,13 +54,27 @@ class AIServicesWidgets:
     """Container for AI services tab widgets."""
 
     def __init__(self, provider_combo: QComboBox, api_key_label: QLabel,
-                 api_key_input: QLineEdit, model_input: QLineEdit,
-                 template_input: QPlainTextEdit):
+                 api_key_input: QLineEdit, api_key_help_label: QLabel,
+                 model_input: QLineEdit, template_input: QPlainTextEdit):
         self.provider_combo = provider_combo
         self.api_key_label = api_key_label
         self.api_key_input = api_key_input
+        self.api_key_help_label = api_key_help_label
         self.model_input = model_input
         self.template_input = template_input
+
+
+def _build_api_key_help(provider_key: str) -> str:
+    """Build HTML help text with API key and pricing links for the given provider."""
+    info = PROVIDERS.get(provider_key, PROVIDERS["openai"])
+    label = info["label"]
+    key_url = info["api_key_url"]
+    pricing_url = info["pricing_url"]
+    return (
+        f'Create an account at {label}. Each API call costs a small amount of money. '
+        f'<a href="{key_url}">Get API key</a> | '
+        f'<a href="{pricing_url}">Pricing</a>'
+    )
 
 
 _JINJA2_HELP = (
@@ -169,6 +201,11 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     api_key_input.setText(llm_config.get("api_key", ""))
     layout.addWidget(api_key_input)
 
+    api_key_help_label = QLabel(_build_api_key_help(current_provider))
+    api_key_help_label.setOpenExternalLinks(True)
+    api_key_help_label.setWordWrap(True)
+    layout.addWidget(api_key_help_label)
+
     # Model
     layout.addWidget(QLabel("Model:"))
     model_input = QLineEdit()
@@ -221,6 +258,7 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
         provider_key = provider_combo.itemData(index)
         info = PROVIDERS.get(provider_key, PROVIDERS["openai"])
         api_key_label.setText(info["api_key_label"])
+        api_key_help_label.setText(_build_api_key_help(provider_key))
         # Only swap model if current value is a known default (don't overwrite custom models)
         current_model = model_input.text()
         known_defaults = {p["default_model"] for p in PROVIDERS.values()}
@@ -230,7 +268,7 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     provider_combo.currentIndexChanged.connect(on_provider_changed)
 
     widgets = AIServicesWidgets(provider_combo, api_key_label, api_key_input,
-                                model_input, template_input)
+                                api_key_help_label, model_input, template_input)
     return tab, widgets
 
 
