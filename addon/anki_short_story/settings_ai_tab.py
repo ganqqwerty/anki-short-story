@@ -9,9 +9,11 @@ This tab allows users to configure:
 
 from aqt.qt import (
     QComboBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -41,6 +43,98 @@ class AIServicesWidgets:
         self.api_key_input = api_key_input
         self.model_input = model_input
         self.template_input = template_input
+
+
+_JINJA2_HELP = (
+    "<b>Jinja2 syntax:</b><br>"
+    "<code>{&#37; for card in cards &#37;}</code> ... "
+    "<code>{&#37; endfor &#37;}</code><br>"
+    "<code>{{ card.word }}</code>, <code>{{ card.definition }}</code>, etc.<br>"
+    "<code>{&#37; if not loop.last &#37;}</code> ... "
+    "<code>{&#37; endif &#37;}</code><br>"
+    "<code>{{ loop.index }}</code> — current iteration number"
+)
+
+
+def _build_help_html() -> str:
+    """Build template help HTML from CARD_FIELD_DESCRIPTIONS (single source)."""
+    from .problematic_cards import CARD_FIELD_DESCRIPTIONS
+
+    field_lines = "".join(
+        f"&nbsp;&nbsp;<code>card.{name}</code> — {desc}<br>"
+        for name, desc in CARD_FIELD_DESCRIPTIONS.items()
+    )
+    return (
+        "<b>Available variables:</b><br>"
+        f"<code>cards</code> — list of card objects. Each card has:<br>{field_lines}<br>"
+        + _JINJA2_HELP
+    )
+
+
+def _on_validate(template_input: QPlainTextEdit, status_label: QLabel) -> None:
+    """Validate the template and update the status label."""
+    from .prompt_validator import validate_template
+
+    text = template_input.toPlainText()
+    result = validate_template(text)
+    if not result.valid:
+        line_info = f" (line {result.error_line})" if result.error_line else ""
+        status_label.setStyleSheet("color: red")
+        status_label.setText(f"Syntax error{line_info}: {result.error_message}")
+    elif result.warnings:
+        status_label.setStyleSheet("color: orange")
+        status_label.setText("; ".join(result.warnings))
+    else:
+        status_label.setStyleSheet("color: green")
+        status_label.setText("Template is valid")
+
+
+def _on_improve(
+    template_input: QPlainTextEdit,
+    status_label: QLabel,
+    validate_btn: QPushButton,
+    improve_btn: QPushButton,
+    provider_combo: QComboBox,
+    api_key_input: QLineEdit,
+    model_input: QLineEdit,
+    config: dict,
+) -> None:
+    """Improve the template via LLM (threaded)."""
+    import threading
+
+    from aqt import mw
+
+    text = template_input.toPlainText()
+    current_llm_config = {
+        "provider": provider_combo.currentData(),
+        "api_key": api_key_input.text(),
+        "model": model_input.text(),
+        "max_tokens": config.get("llm", {}).get("max_tokens", 1000),
+    }
+
+    validate_btn.setEnabled(False)
+    improve_btn.setEnabled(False)
+    status_label.setStyleSheet("color: gray")
+    status_label.setText("Improving...")
+
+    def _worker() -> None:
+        from .prompt_enhancer import enhance_template
+        improved, error = enhance_template(text, current_llm_config)
+
+        def _finish() -> None:
+            if error:
+                status_label.setStyleSheet("color: red")
+                status_label.setText(error)
+            else:
+                template_input.setPlainText(improved)
+                status_label.setStyleSheet("color: green")
+                status_label.setText("Template improved")
+            validate_btn.setEnabled(True)
+            improve_btn.setEnabled(True)
+
+        mw.taskman.run_on_main(_finish)
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
@@ -87,6 +181,40 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     template_input.setPlainText(llm_config.get("prompt_template", DEFAULT_TEMPLATE))
     template_input.setMinimumHeight(150)
     layout.addWidget(template_input)
+
+    # Button row: [Validate] [Improve My Prompt]  status_label
+    btn_row = QHBoxLayout()
+    validate_btn = QPushButton("Validate")
+    improve_btn = QPushButton("Improve My Prompt")
+    template_status_label = QLabel("")
+    btn_row.addWidget(validate_btn)
+    btn_row.addWidget(improve_btn)
+    btn_row.addWidget(template_status_label)
+    btn_row.addStretch()
+    layout.addLayout(btn_row)
+
+    # Collapsible help text
+    help_label = QLabel(_build_help_html())
+    help_label.setWordWrap(True)
+    help_label.setVisible(False)
+    help_toggle_btn = QPushButton("Show template help")
+    help_toggle_btn.setFlat(True)
+
+    def _toggle_help() -> None:
+        visible = not help_label.isVisible()
+        help_label.setVisible(visible)
+        help_toggle_btn.setText("Hide template help" if visible else "Show template help")
+
+    help_toggle_btn.clicked.connect(_toggle_help)
+    layout.addWidget(help_toggle_btn)
+    layout.addWidget(help_label)
+
+    validate_btn.clicked.connect(
+        lambda: _on_validate(template_input, template_status_label))
+    improve_btn.clicked.connect(
+        lambda: _on_improve(
+            template_input, template_status_label, validate_btn, improve_btn,
+            provider_combo, api_key_input, model_input, config))
 
     # Update label and default model when provider changes
     def on_provider_changed(index: int) -> None:

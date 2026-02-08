@@ -36,12 +36,15 @@ class TweakRow:
     group: QGroupBox
     label_input: QLineEdit
     prompt_input: QPlainTextEdit
+    improve_btn: QPushButton | None = None
+    status_label: QLabel | None = None
 
 
 @dataclass
 class TweaksWidgets:
     """Container for the tweaks tab state."""
     layout: QVBoxLayout
+    config: dict = field(default_factory=dict)
     rows: list[TweakRow] = field(default_factory=list)
 
 
@@ -69,7 +72,21 @@ def _add_tweak_row(
     prompt_input.setMaximumHeight(60)
     group_layout.addWidget(prompt_input)
 
-    row = TweakRow(group=group, label_input=label_input, prompt_input=prompt_input)
+    # Improve button row
+    improve_row = QHBoxLayout()
+    improve_btn = QPushButton("Improve")
+    status_label = QLabel("")
+    improve_row.addWidget(improve_btn)
+    improve_row.addWidget(status_label)
+    improve_row.addStretch()
+    group_layout.addLayout(improve_row)
+
+    row = TweakRow(
+        group=group, label_input=label_input, prompt_input=prompt_input,
+        improve_btn=improve_btn, status_label=status_label,
+    )
+
+    qconnect(improve_btn.clicked, lambda _=None, r=row: _on_improve_tweak(r, widgets))
 
     # Remove button
     remove_btn = QPushButton("Remove")
@@ -99,6 +116,42 @@ def _restore_defaults(widgets: TweaksWidgets) -> None:
 
     for tweak in DEFAULT_TWEAKS:
         _add_tweak_row(widgets, tweak["label"], tweak["prompt"])
+
+
+def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
+    """Handle Improve button click for a tweak row (threaded LLM call)."""
+    import threading
+
+    from aqt import mw
+
+    llm_config = widgets.config.get("llm", {})
+    if not llm_config.get("api_key"):
+        row.status_label.setText("Error: API key not configured")
+        row.status_label.setStyleSheet("color: red")
+        return
+
+    text = row.prompt_input.toPlainText()
+    row.improve_btn.setEnabled(False)
+    row.status_label.setStyleSheet("color: gray")
+    row.status_label.setText("Improving...")
+
+    def _worker() -> None:
+        from .prompt_enhancer import enhance_tweak
+        improved, error = enhance_tweak(text, llm_config)
+
+        def _finish() -> None:
+            if error:
+                row.status_label.setStyleSheet("color: red")
+                row.status_label.setText(error)
+            else:
+                row.prompt_input.setPlainText(improved)
+                row.status_label.setStyleSheet("color: green")
+                row.status_label.setText("Prompt improved")
+            row.improve_btn.setEnabled(True)
+
+        mw.taskman.run_on_main(_finish)
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def create_tweaks_tab(config: dict) -> tuple[QWidget, TweaksWidgets]:
@@ -137,7 +190,7 @@ def create_tweaks_tab(config: dict) -> tuple[QWidget, TweaksWidgets]:
 
     scroll.setWidget(inner)
 
-    widgets = TweaksWidgets(layout=inner_layout)
+    widgets = TweaksWidgets(layout=inner_layout, config=config)
 
     # Populate from config
     tweaks = config.get("tweaks", DEFAULT_TWEAKS)

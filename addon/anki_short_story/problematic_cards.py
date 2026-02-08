@@ -17,6 +17,18 @@ from .templates import render_template, safe_json_for_html
 if TYPE_CHECKING:
     from anki.collection import Collection
 
+# Canonical card dict fields produced by _extract_single_card.
+# Used by prompt_validator for template variable checking and by
+# settings_ai_tab for the help text.  Order matters for UI display.
+CARD_FIELD_DESCRIPTIONS: dict[str, str] = {
+    "word": "target vocabulary word",
+    "definition": "word definition",
+    "sentence": "example sentence",
+    "again_count": "times marked Again",
+    "card_id": "unique card ID",
+}
+CARD_FIELDS: frozenset[str] = frozenset(CARD_FIELD_DESCRIPTIONS)
+
 
 def get_problematic_cards(
     col: Collection,

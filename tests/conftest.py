@@ -32,6 +32,7 @@ _qt.QComboBox = MagicMock()
 _qt.QLineEdit = MagicMock()
 _qt.QTabWidget = MagicMock()
 _qt.QDialogButtonBox = MagicMock()
+_qt.QWidget = MagicMock()
 _qt.Qt = MagicMock()
 sys.modules.setdefault("aqt.qt", _qt)
 

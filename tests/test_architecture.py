@@ -24,7 +24,7 @@ ADDON_DIR = Path(__file__).parent.parent / "addon" / "anki_short_story"
 # ---------------------------------------------------------------------------
 # Layer definitions — every .py file must appear in exactly one set
 # ---------------------------------------------------------------------------
-PURE_MODULES = {"llm", "prompt", "templates", "story_service", "problematic_cards", "auto_mapping"}
+PURE_MODULES = {"llm", "prompt", "templates", "story_service", "problematic_cards", "auto_mapping", "prompt_validator", "prompt_enhancer"}
 BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu"}
 SETTINGS_MODULES = {"settings"}
@@ -255,6 +255,12 @@ class TestPureModulesNoAnkiImports:
     def test_auto_mapping(self) -> None:
         self._check("auto_mapping")
 
+    def test_prompt_validator(self) -> None:
+        self._check("prompt_validator")
+
+    def test_prompt_enhancer(self) -> None:
+        self._check("prompt_enhancer")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 
@@ -292,6 +298,12 @@ class TestPureModulesNoDependencyOnUI:
 
     def test_auto_mapping(self) -> None:
         self._check("auto_mapping")
+
+    def test_prompt_validator(self) -> None:
+        self._check("prompt_validator")
+
+    def test_prompt_enhancer(self) -> None:
+        self._check("prompt_enhancer")
 
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
