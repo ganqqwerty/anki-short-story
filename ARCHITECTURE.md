@@ -604,27 +604,6 @@ See [DEBUGGING.md](DEBUGGING.md) for detailed debugging guide.
 - **`print("value")`** - Launch Anki from terminal to see stdout
 - **VS Code + debugpy** - Full breakpoints (set `DEBUG_ANKI=1` before launch)
 
-## Performance Considerations
-
-### Template Rendering
-- Jinja2 templates are compiled to Python bytecode on first load
-- Cached in `_env` (no file I/O after first render)
-- Negligible overhead (~microseconds)
-
-### SQL Queries
-- `get_problematic_cards()` queries revlog table (indexed)
-- Limit clause prevents large result sets
-- Typical query time: <10ms
-
-### DOM Injection
-- Polling adds overhead (100ms × 50 attempts = 5 seconds max)
-- Most cases: element found in <500ms
-- Negligible impact on user experience
-
-### LLM API Calls
-- Background thread prevents UI blocking
-- Typical latency: 2-10 seconds (OpenAI API)
-- User can continue using Anki while waiting
 
 ## Security Considerations
 
