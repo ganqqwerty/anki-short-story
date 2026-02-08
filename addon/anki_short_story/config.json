@@ -10,5 +10,14 @@
         "model": "gpt-4o-mini",
         "prompt_template": "Please create a short story with the words I need to learn in German.\nI will give you a list of words, and in brackets, there will be a context in which I encountered them.\nThe separator is |||.\nHere is the list:\n{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}",
         "max_tokens": 1000
-    }
+    },
+    "tweaks": [
+        {"label": "Shorter story", "prompt": "Please make the story shorter while keeping all the target words."},
+        {"label": "Longer story", "prompt": "Please make the story longer, adding more detail while keeping all the target words."},
+        {"label": "More natural language", "prompt": "Please rewrite the story using more natural, everyday language while keeping all the target words."},
+        {"label": "Easier story", "prompt": "Please simplify the story to use easier vocabulary and simpler grammar while keeping all the target words."},
+        {"label": "Make it a dialog", "prompt": "Please rewrite the story as a dialog between characters while keeping all the target words."},
+        {"label": "More interesting plot", "prompt": "Please rewrite the story with a more interesting and engaging plot while keeping all the target words."},
+        {"label": "More action", "prompt": "Please rewrite the story with more action and excitement while keeping all the target words."}
+    ]
 }

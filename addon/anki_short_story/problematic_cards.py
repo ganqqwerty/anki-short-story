@@ -180,11 +180,17 @@ def build_html(
     # Now filter by mappings
     card_data = extract_card_data(col, config, limit=limit, days_back=days_back, deck_id=deck_id)
 
+    # Read tweak buttons from config
+    tweaks = (config or {}).get("tweaks", [])
+    tweaks_json = safe_json_for_html(tweaks)
+
     # Prepare context for template
     context = {
         "show_instruction": len(card_data) == 0,
         "cards": card_data,
         "cards_json": safe_json_for_html(card_data),
+        "tweaks": tweaks,
+        "tweaks_json": tweaks_json,
     }
 
     return render_template("congrats/problematic_cards.html", **context)

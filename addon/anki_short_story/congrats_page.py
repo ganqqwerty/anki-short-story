@@ -110,6 +110,17 @@ def _setup_bridge_handler(overview) -> None:
             _handle_generate_story(card_ids)
             return True
 
+        # Handle tweak_story with conversation history
+        if url.startswith("tweak_story:"):
+            payload_json = url[len("tweak_story:"):]
+            logger.debug("Bridge received tweak_story, raw JSON: %s", payload_json)
+            try:
+                payload = json.loads(payload_json)
+                _handle_tweak_story(payload)
+            except json.JSONDecodeError as e:
+                logger.debug("JSON decode error for tweak_story: %s", e)
+            return True
+
         # Handle open browser
         if url.startswith("open_browser:"):
             try:
@@ -180,6 +191,49 @@ def _handle_generate_story(card_ids: list[int] | None = None) -> None:
                     {"role": "assistant", "content": story}
                 ]
                 messages_json = json.dumps(messages)
+
+                mw.web.eval(
+                    f"document.getElementById('story-status').innerText = ''; "
+                    f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)}; "
+                    f"window.storyConversation = {messages_json};"
+                    f"onStoryComplete(true);"
+                )
+
+        mw.taskman.run_on_main(_update_ui)
+
+    threading.Thread(target=_do_call, daemon=True).start()
+
+
+def _handle_tweak_story(payload: dict) -> None:
+    """Refine an existing story using conversation history.
+
+    Args:
+        payload: Dict with 'conversation' (message list) and 'tweak_prompt' (string).
+    """
+    from aqt import mw
+    from .story_service import refine_story
+
+    conversation = payload.get("conversation", [])
+    tweak_prompt = payload.get("tweak_prompt", "")
+
+    if not conversation or not tweak_prompt:
+        logger.debug("_handle_tweak_story: missing conversation or tweak_prompt")
+        return
+
+    config = mw.addonManager.getConfig(__name__.split('.')[0])
+
+    def _do_call():
+        story, updated_conversation, error = refine_story(config, conversation, tweak_prompt)
+
+        def _update_ui():
+            if error:
+                mw.web.eval(
+                    f"document.getElementById('story-status').innerText = 'Error: {error}';"
+                    "onStoryComplete(false);"
+                )
+            elif story:
+                escaped_story = html_module.escape(story)
+                messages_json = json.dumps(updated_conversation)
 
                 mw.web.eval(
                     f"document.getElementById('story-status').innerText = ''; "

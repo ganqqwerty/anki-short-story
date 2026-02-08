@@ -69,9 +69,34 @@ class TestBridgeCommandParsing:
         card_id = int(url[len(prefix):])
         assert card_id == 1234567890123
 
+    def test_parse_tweak_story_command(self):
+        """tweak_story: command should parse JSON payload correctly."""
+        payload = {
+            "conversation": [
+                {"role": "user", "content": "prompt"},
+                {"role": "assistant", "content": "story"},
+            ],
+            "tweak_prompt": "Make it shorter",
+        }
+        url = "tweak_story:" + json.dumps(payload)
+        prefix = "tweak_story:"
+        parsed = json.loads(url[len(prefix):])
+        assert parsed["tweak_prompt"] == "Make it shorter"
+        assert len(parsed["conversation"]) == 2
+        assert parsed["conversation"][0]["role"] == "user"
+        assert parsed["conversation"][1]["role"] == "assistant"
+
+    def test_tweak_story_command_prefix_detection(self):
+        """tweak_story: command should be detected by prefix."""
+        url = 'tweak_story:{"conversation":[],"tweak_prompt":"test"}'
+        assert url.startswith("tweak_story:")
+        assert not url.startswith("generate_story:")
+
     def test_command_prefix_detection(self):
         """Commands should be detected by their prefix."""
         assert "generate_story:[1,2]".startswith("generate_story:")
         assert "open_browser:123".startswith("open_browser:")
+        assert "tweak_story:{...}".startswith("tweak_story:")
         assert not "other_command:123".startswith("generate_story:")
         assert not "generate_story:[1,2]".startswith("open_browser:")
+        assert not "generate_story:[1,2]".startswith("tweak_story:")

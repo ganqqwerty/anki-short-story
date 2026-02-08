@@ -5,7 +5,7 @@ These tests run outside Anki via mocks in conftest.py.
 
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.story_service import filter_cards_by_ids, generate_story
+from anki_short_story.story_service import filter_cards_by_ids, generate_story, refine_story
 
 
 # ---------------------------------------------------------------------------
@@ -293,3 +293,112 @@ class TestGenerateStory:
         call_kwargs = mock_extract.call_args[1]
         assert call_kwargs["limit"] == 5
         assert call_kwargs["days_back"] == 7
+
+
+# ---------------------------------------------------------------------------
+# refine_story — story refinement via conversation history
+# ---------------------------------------------------------------------------
+
+
+class TestRefineStory:
+    """Tests for the story refinement function."""
+
+    def test_returns_error_on_missing_api_key(self):
+        """Should return error when API key is not configured."""
+        config = {"llm": {"api_key": ""}}
+        conversation = [
+            {"role": "user", "content": "prompt"},
+            {"role": "assistant", "content": "story"},
+        ]
+
+        story, conv, error = refine_story(config, conversation, "Make it shorter")
+
+        assert story is None
+        assert conv is None
+        assert "API key not configured" in error
+
+    @patch("anki_short_story.llm.call_llm")
+    def test_returns_error_on_llm_failure(self, mock_llm):
+        """Should return error when LLM call fails."""
+        mock_llm.return_value = None
+        config = {"llm": {"api_key": "sk-test"}}
+        conversation = [
+            {"role": "user", "content": "prompt"},
+            {"role": "assistant", "content": "story"},
+        ]
+
+        story, conv, error = refine_story(config, conversation, "Make it shorter")
+
+        assert story is None
+        assert conv is None
+        assert "Failed to refine story" in error
+
+    @patch("anki_short_story.llm.call_llm")
+    def test_returns_refined_story_on_success(self, mock_llm):
+        """Should return refined story text on success."""
+        mock_llm.return_value = "A shorter story."
+        config = {"llm": {"api_key": "sk-test"}}
+        conversation = [
+            {"role": "user", "content": "prompt"},
+            {"role": "assistant", "content": "original story"},
+        ]
+
+        story, conv, error = refine_story(config, conversation, "Make it shorter")
+
+        assert story == "A shorter story."
+        assert error is None
+
+    @patch("anki_short_story.llm.call_llm")
+    def test_appends_tweak_to_conversation(self, mock_llm):
+        """Should send conversation + tweak prompt to LLM."""
+        captured_messages = []
+
+        def capture_call(messages, config):
+            # Capture a snapshot of messages at call time (before mutation)
+            captured_messages.extend(list(messages))
+            return "refined"
+
+        mock_llm.side_effect = capture_call
+        config = {"llm": {"api_key": "sk-test"}}
+        conversation = [
+            {"role": "user", "content": "original prompt"},
+            {"role": "assistant", "content": "original story"},
+        ]
+
+        refine_story(config, conversation, "Make it shorter")
+
+        assert len(captured_messages) == 3
+        assert captured_messages[2] == {"role": "user", "content": "Make it shorter"}
+
+    @patch("anki_short_story.llm.call_llm")
+    def test_returns_updated_conversation_with_response(self, mock_llm):
+        """Should return conversation with tweak + assistant response appended."""
+        mock_llm.return_value = "refined story"
+        config = {"llm": {"api_key": "sk-test"}}
+        conversation = [
+            {"role": "user", "content": "original prompt"},
+            {"role": "assistant", "content": "original story"},
+        ]
+
+        story, conv, error = refine_story(config, conversation, "Make it shorter")
+
+        assert len(conv) == 4
+        assert conv[0] == {"role": "user", "content": "original prompt"}
+        assert conv[1] == {"role": "assistant", "content": "original story"}
+        assert conv[2] == {"role": "user", "content": "Make it shorter"}
+        assert conv[3] == {"role": "assistant", "content": "refined story"}
+
+    @patch("anki_short_story.llm.call_llm")
+    def test_does_not_mutate_original_conversation(self, mock_llm):
+        """Should not modify the original conversation list."""
+        mock_llm.return_value = "refined"
+        config = {"llm": {"api_key": "sk-test"}}
+        conversation = [
+            {"role": "user", "content": "prompt"},
+            {"role": "assistant", "content": "story"},
+        ]
+        original_len = len(conversation)
+
+        refine_story(config, conversation, "tweak")
+
+        assert len(conversation) == original_len

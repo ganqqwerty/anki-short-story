@@ -57,7 +57,10 @@ def render_template(template_name: str, **context: Any) -> str:
         return f'<div style="color:red;">Template error: {e}</div>'
 
 
-def render_story_generator(cards: list[dict]) -> str:
+def render_story_generator(
+    cards: list[dict],
+    tweaks: list[dict[str, str]] | None = None,
+) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
     This wraps the story_generator template in a full HTML document suitable
@@ -66,10 +69,14 @@ def render_story_generator(cards: list[dict]) -> str:
     Args:
         cards: List of card data dicts with word, definition, sentence,
                again_count, and card_id fields.
+        tweaks: List of tweak dicts with label and prompt keys.
 
     Returns:
         Complete HTML document string.
     """
+    if tweaks is None:
+        tweaks = []
+
     # Prepare JSON data for JavaScript (safe for HTML embedding)
     cards_json = safe_json_for_html([{
         "card_id": c["card_id"],
@@ -78,11 +85,15 @@ def render_story_generator(cards: list[dict]) -> str:
         "again_count": c["again_count"]
     } for c in cards])
 
+    tweaks_json = safe_json_for_html(tweaks)
+
     # Render the story generator template
     content = render_template(
         "story/story_generator.html",
         cards=cards,
-        cards_json=cards_json
+        cards_json=cards_json,
+        tweaks=tweaks,
+        tweaks_json=tweaks_json,
     )
 
     # Wrap in full HTML document for standalone webview

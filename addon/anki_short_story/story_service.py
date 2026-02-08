@@ -146,3 +146,43 @@ def generate_story(
         return None, prompt, "Failed to generate story. Check your API key and internet connection."
 
     return story, prompt, None
+
+
+def refine_story(
+    config: dict,
+    conversation: list[dict[str, str]],
+    tweak_prompt: str,
+) -> tuple[str | None, list[dict[str, str]] | None, str | None]:
+    """Refine an existing story by appending a tweak prompt to the conversation.
+
+    Args:
+        config: Add-on config dict
+        conversation: Existing conversation history (list of message dicts)
+        tweak_prompt: The tweak instruction to send as a follow-up
+
+    Returns:
+        Tuple of (refined_story, updated_conversation, error_message):
+        - On success: (story, conversation_with_response, None)
+        - On failure: (None, None, error_message)
+    """
+    from .llm import call_llm
+
+    llm_config = config.get("llm", {})
+    api_key = llm_config.get("api_key", "")
+
+    if not api_key:
+        return None, None, "API key not configured. Open Settings to add it."
+
+    # Build updated conversation with the tweak prompt
+    messages = list(conversation) + [{"role": "user", "content": tweak_prompt}]
+
+    # Call LLM with full conversation history
+    story = call_llm(messages, llm_config)
+
+    if story is None:
+        return None, None, "Failed to refine story. Check your API key and internet connection."
+
+    # Append assistant response to conversation
+    messages.append({"role": "assistant", "content": story})
+
+    return story, messages, None

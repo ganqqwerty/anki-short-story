@@ -62,7 +62,10 @@ class StoryWebDialog(QDialog):
         """Render and load the story generator template."""
         from .templates import render_story_generator
 
-        html = render_story_generator(self.cards)
+        config = mw.addonManager.getConfig(__name__.split('.')[0])
+        tweaks = (config or {}).get("tweaks", [])
+
+        html = render_story_generator(self.cards, tweaks=tweaks)
         self.webview.setHtml(html)
         logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
 
@@ -72,6 +75,8 @@ class StoryWebDialog(QDialog):
 
         if cmd.startswith("generate_story:"):
             self._handle_generate(cmd)
+        elif cmd.startswith("tweak_story:"):
+            self._handle_tweak(cmd)
         elif cmd.startswith("open_browser:"):
             try:
                 card_id = int(cmd[len("open_browser:"):])
@@ -97,7 +102,7 @@ class StoryWebDialog(QDialog):
             from .story_service import generate_story
 
             logger.debug("Starting background story generation from dialog, deck_id=%s", self.deck_id)
-            story, _prompt, error = generate_story(mw.col, config, deck_id=self.deck_id, card_ids=card_ids)
+            story, prompt, error = generate_story(mw.col, config, deck_id=self.deck_id, card_ids=card_ids)
             logger.debug("Story generation complete: story=%s, error=%s", story is not None, error)
 
             def _update():
@@ -108,9 +113,61 @@ class StoryWebDialog(QDialog):
                     )
                 elif story:
                     escaped_story = html_module.escape(story)
+                    messages = [
+                        {"role": "user", "content": prompt or ""},
+                        {"role": "assistant", "content": story}
+                    ]
+                    messages_json = json.dumps(messages)
+
                     self.webview.eval(
                         f"document.getElementById('story-status').innerText = '';"
                         f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)};"
+                        f"window.storyConversation = {messages_json};"
+                        "onStoryComplete(true);"
+                    )
+
+            mw.taskman.run_on_main(_update)
+
+        threading.Thread(target=_background, daemon=True).start()
+
+    def _handle_tweak(self, cmd: str):
+        """Refine story using conversation history in background thread."""
+        payload_json = cmd[len("tweak_story:"):]
+        logger.debug("StoryWebDialog tweak_story: %s", payload_json)
+
+        try:
+            payload = json.loads(payload_json)
+        except json.JSONDecodeError as e:
+            logger.debug("JSON decode error for tweak_story: %s", e)
+            return
+
+        conversation = payload.get("conversation", [])
+        tweak_prompt = payload.get("tweak_prompt", "")
+
+        if not conversation or not tweak_prompt:
+            return
+
+        config = mw.addonManager.getConfig(__name__.split('.')[0])
+
+        def _background():
+            from .story_service import refine_story
+
+            story, updated_conversation, error = refine_story(config, conversation, tweak_prompt)
+
+            def _update():
+                if error:
+                    self.webview.eval(
+                        f"document.getElementById('story-status').innerText = 'Error: {error}';"
+                        "onStoryComplete(false);"
+                    )
+                elif story:
+                    escaped_story = html_module.escape(story)
+                    messages_json = json.dumps(updated_conversation)
+
+                    self.webview.eval(
+                        f"document.getElementById('story-status').innerText = '';"
+                        f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)};"
+                        f"window.storyConversation = {messages_json};"
                         "onStoryComplete(true);"
                     )
 

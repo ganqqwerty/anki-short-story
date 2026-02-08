@@ -20,6 +20,7 @@ from aqt.qt import (
 from .settings_fields_tab import create_fields_tab, save_mappings
 from .settings_ai_tab import create_ai_services_tab, save_ai_config
 from .settings_params_tab import create_params_tab, save_params_config
+from .settings_tweaks_tab import create_tweaks_tab, save_tweaks_config
 
 
 class SettingsDialog(QDialog):
@@ -51,6 +52,10 @@ class SettingsDialog(QDialog):
         params_tab, self._params_widgets = create_params_tab(self._config)
         tabs.addTab(params_tab, "Story generation params")
 
+        # Tab 4: Tweak buttons
+        tweaks_tab, self._tweaks_widgets = create_tweaks_tab(self._config)
+        tabs.addTab(tweaks_tab, "Tweak buttons")
+
         # Add tabs to main layout
         main_layout.addWidget(tabs)
 
@@ -69,6 +74,7 @@ class SettingsDialog(QDialog):
             "mappings": save_mappings(self._field_rows),
             "card_selection": save_params_config(self._params_widgets),
             "llm": save_ai_config(self._ai_widgets, self._config),
+            "tweaks": save_tweaks_config(self._tweaks_widgets),
         }
 
         mw.addonManager.writeConfig(__name__, new_config)

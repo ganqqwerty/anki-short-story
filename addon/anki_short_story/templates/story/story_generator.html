@@ -3,6 +3,7 @@
 
 <!-- Hidden JSON data for JavaScript -->
 <script type="application/json" id="card-data">{{ cards_json|safe }}</script>
+<script type="application/json" id="tweak-data">{{ tweaks_json|safe }}</script>
 
 <!-- Word tags section -->
 <b>Cards you struggled with today:</b>
@@ -24,9 +25,20 @@
 <!-- Story result area -->
 <div id="story-result" style="margin-top:12px; white-space:pre-wrap;"></div>
 
+<!-- Tweak buttons (shown after story is generated) -->
+<div id="tweak-buttons" style="display:none; margin-top:12px; flex-wrap:wrap; gap:8px;">
+{%- for tweak in tweaks %}
+  <button class="tweak-btn" onclick="tweakStory({{ loop.index0 }});"
+          style="padding:6px 12px; cursor:pointer;">
+    {{ tweak.label }}
+  </button>
+{%- endfor %}
+</div>
+
 <!-- Interactive JavaScript -->
 <script>
 window.removedCardIds = new Set();
+window.storyConversation = null;
 
 window.getRemainingCardIds = function() {
     var allCards = JSON.parse(document.getElementById('card-data').textContent);
@@ -63,11 +75,36 @@ window.generateStory = function() {
     document.getElementById('generate-btn').disabled = true;
     document.getElementById('story-status').innerText = 'Generating...';
     document.getElementById('story-result').innerHTML = '';
+    document.getElementById('tweak-buttons').style.display = 'none';
     pycmd('generate_story:' + JSON.stringify(remainingIds));
+};
+
+window.tweakStory = function(index) {
+    var tweaks = JSON.parse(document.getElementById('tweak-data').textContent);
+    if (!tweaks[index] || !window.storyConversation) return;
+    var tweakPrompt = tweaks[index].prompt;
+    console.log('[AnkiStory] tweakStory called with index:', index, 'prompt:', tweakPrompt);
+
+    // Disable all tweak buttons and generate button
+    var btns = document.querySelectorAll('.tweak-btn');
+    btns.forEach(function(b) { b.disabled = true; });
+    document.getElementById('generate-btn').disabled = true;
+    document.getElementById('story-status').innerText = 'Refining story...';
+
+    pycmd('tweak_story:' + JSON.stringify({
+        conversation: window.storyConversation,
+        tweak_prompt: tweakPrompt
+    }));
 };
 
 window.onStoryComplete = function(success) {
     document.getElementById('generate-btn').disabled = false;
-    if (success) document.getElementById('story-status').innerText = '';
+    if (success) {
+        document.getElementById('story-status').innerText = '';
+        document.getElementById('tweak-buttons').style.display = 'flex';
+        // Re-enable tweak buttons
+        var btns = document.querySelectorAll('.tweak-btn');
+        btns.forEach(function(b) { b.disabled = false; });
+    }
 };
 </script>
