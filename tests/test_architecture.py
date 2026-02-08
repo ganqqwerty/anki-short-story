@@ -32,6 +32,7 @@ SETTINGS_TAB_MODULES = {
     "settings_ai_tab",
     "settings_fields_tab",
     "settings_fields_autodetect",
+    "settings_autodetect_dialog",
     "settings_params_tab",
     "settings_tweaks_tab",
 }
@@ -335,6 +336,9 @@ class TestSettingsTabsSelfContained:
     def test_settings_fields_autodetect(self) -> None:
         self._check("settings_fields_autodetect")
 
+    def test_settings_autodetect_dialog(self) -> None:
+        self._check("settings_autodetect_dialog")
+
     def test_settings_params_tab(self) -> None:
         self._check("settings_params_tab")
 
@@ -430,6 +434,9 @@ class TestNoDirectCoreLogicAccess:
 
     def test_settings_fields_autodetect(self) -> None:
         self._check("settings_fields_autodetect")
+
+    def test_settings_autodetect_dialog(self) -> None:
+        self._check("settings_autodetect_dialog")
 
     def test_settings_ai_tab(self) -> None:
         self._check("settings_ai_tab")

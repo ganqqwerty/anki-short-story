@@ -80,8 +80,13 @@ def on_auto_detect_clicked(row: NoteTypeRow, config: dict) -> None:
 
 
 def on_map_all_clicked(rows: list[NoteTypeRow], config: dict) -> None:
-    """Handle 'Map all fields automatically' button click."""
-    from .auto_mapping import auto_map_note_type
+    """Handle 'Map all fields automatically' button click.
+
+    Opens a modal progress dialog that runs LLM calls in a background
+    thread.  Results are applied to the row widgets only after the dialog
+    closes, so there is no risk of updating destroyed Qt widgets.
+    """
+    from .settings_autodetect_dialog import AutoDetectProgressDialog
 
     llm_config = config.get("llm", {})
     if not llm_config.get("api_key"):
@@ -94,16 +99,14 @@ def on_map_all_clicked(rows: list[NoteTypeRow], config: dict) -> None:
     if not to_process:
         return
 
-    set_buttons_enabled(rows, False)
+    # Build a lookup so we can find the right row for each result
+    row_by_model: dict[int, NoteTypeRow] = {r.model_id: r for r in rows}
 
-    for row in to_process:
-        row.status_label.setText("Queued...")
+    dlg = AutoDetectProgressDialog(to_process, llm_config, parent=rows[0].group_box.window())
+    dlg.exec()
 
-    def _worker():
-        for row in to_process:
-            mw.taskman.run_on_main(lambda r=row: r.status_label.setText("Detecting..."))
-            result = auto_map_note_type(mw.col, row.model_id, llm_config)
-            mw.taskman.run_on_main(lambda r=row, res=result: apply_result(r, res))
-        mw.taskman.run_on_main(lambda: set_buttons_enabled(rows, True))
-
-    threading.Thread(target=_worker, daemon=True).start()
+    # Apply results on the main thread — widgets are guaranteed alive
+    for model_id, result in dlg.results:
+        row = row_by_model.get(model_id)
+        if row is not None:
+            apply_result(row, result)
