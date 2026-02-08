@@ -1,15 +1,12 @@
-"""
-Reviewer menu integration — adds 'Generate Short Story' to the reviewer's More menu.
+"""Reviewer menu integration — adds 'Generate Short Story' to the reviewer's More menu.
 
 This module provides the UI for generating stories during card review.
 It uses the same story generator template as the congrats page for consistent UX.
 The core story generation logic is in story_service.py.
+Bridge command handling is in bridge_handler.py.
 """
 
-import html as html_module
-import json
 import logging
-import threading
 
 from aqt import mw, gui_hooks
 from aqt.qt import (
@@ -61,8 +58,9 @@ class StoryWebDialog(QDialog):
     def _load_ui(self):
         """Render and load the story generator template."""
         from .templates import render_story_generator
+        from .bridge_handler import get_config
 
-        config = mw.addonManager.getConfig(__name__.split('.')[0])
+        config = get_config()
         tweaks = (config or {}).get("tweaks", [])
 
         html = render_story_generator(self.cards, tweaks=tweaks)
@@ -71,116 +69,10 @@ class StoryWebDialog(QDialog):
 
     def _on_bridge_cmd(self, cmd: str):
         """Handle pycmd() calls from JavaScript."""
+        from .bridge_handler import dispatch_bridge_command
+
         logger.debug("StoryWebDialog bridge received: %s", cmd)
-
-        if cmd.startswith("generate_story:"):
-            self._handle_generate(cmd)
-        elif cmd.startswith("tweak_story:"):
-            self._handle_tweak(cmd)
-        elif cmd.startswith("open_browser:"):
-            try:
-                card_id = int(cmd[len("open_browser:"):])
-                self._open_browser(card_id)
-            except ValueError:
-                pass
-        return None
-
-    def _handle_generate(self, cmd: str):
-        """Generate story in background thread, update webview on complete."""
-        card_ids_json = cmd[len("generate_story:"):]
-        logger.debug("StoryWebDialog generating story for: %s", card_ids_json)
-
-        try:
-            card_ids = json.loads(card_ids_json)
-        except json.JSONDecodeError as e:
-            logger.debug("JSON decode error: %s", e)
-            return
-
-        config = mw.addonManager.getConfig(__name__.split('.')[0])
-
-        def _background():
-            from .story_service import generate_story
-
-            logger.debug("Starting background story generation from dialog, deck_id=%s", self.deck_id)
-            story, prompt, error = generate_story(mw.col, config, deck_id=self.deck_id, card_ids=card_ids)
-            logger.debug("Story generation complete: story=%s, error=%s", story is not None, error)
-
-            def _update():
-                if error:
-                    self.webview.eval(
-                        f"document.getElementById('story-status').innerText = 'Error: {error}';"
-                        "onStoryComplete(false);"
-                    )
-                elif story:
-                    escaped_story = html_module.escape(story)
-                    messages = [
-                        {"role": "user", "content": prompt or ""},
-                        {"role": "assistant", "content": story}
-                    ]
-                    messages_json = json.dumps(messages)
-
-                    self.webview.eval(
-                        f"document.getElementById('story-status').innerText = '';"
-                        f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)};"
-                        f"window.storyConversation = {messages_json};"
-                        "onStoryComplete(true);"
-                    )
-
-            mw.taskman.run_on_main(_update)
-
-        threading.Thread(target=_background, daemon=True).start()
-
-    def _handle_tweak(self, cmd: str):
-        """Refine story using conversation history in background thread."""
-        payload_json = cmd[len("tweak_story:"):]
-        logger.debug("StoryWebDialog tweak_story: %s", payload_json)
-
-        try:
-            payload = json.loads(payload_json)
-        except json.JSONDecodeError as e:
-            logger.debug("JSON decode error for tweak_story: %s", e)
-            return
-
-        conversation = payload.get("conversation", [])
-        tweak_prompt = payload.get("tweak_prompt", "")
-
-        if not conversation or not tweak_prompt:
-            return
-
-        config = mw.addonManager.getConfig(__name__.split('.')[0])
-
-        def _background():
-            from .story_service import refine_story
-
-            story, updated_conversation, error = refine_story(config, conversation, tweak_prompt)
-
-            def _update():
-                if error:
-                    self.webview.eval(
-                        f"document.getElementById('story-status').innerText = 'Error: {error}';"
-                        "onStoryComplete(false);"
-                    )
-                elif story:
-                    escaped_story = html_module.escape(story)
-                    messages_json = json.dumps(updated_conversation)
-
-                    self.webview.eval(
-                        f"document.getElementById('story-status').innerText = '';"
-                        f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)};"
-                        f"window.storyConversation = {messages_json};"
-                        "onStoryComplete(true);"
-                    )
-
-            mw.taskman.run_on_main(_update)
-
-        threading.Thread(target=_background, daemon=True).start()
-
-    def _open_browser(self, card_id: int):
-        """Open browser filtered to specific card."""
-        from aqt.browser import Browser
-
-        browser = Browser(mw, search=(f"cid:{card_id}",))
-        browser.show()
+        dispatch_bridge_command(cmd, self.webview.eval, deck_id=self.deck_id)
 
 
 def on_reviewer_context_menu(reviewer, menu) -> None:
@@ -205,7 +97,8 @@ def _generate_from_reviewer(reviewer) -> None:
     deck_id = card.did
     logger.debug("Getting cards for deck_id: %s", deck_id)
 
-    config = mw.addonManager.getConfig(__name__.split('.')[0])
+    from .bridge_handler import get_config
+    config = get_config()
 
     # Get cards for story generation
     from .story_service import get_cards_for_story

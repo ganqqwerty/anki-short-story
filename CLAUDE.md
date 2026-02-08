@@ -16,9 +16,10 @@ addon/
     llm.py                       — LLM API integration (OpenAI, Anthropic TODO)
     prompt.py                    — Jinja2 prompt template rendering
     templates.py                 — HTML template rendering
-    congrats_page.py             — congrats page UI (injection, bridge, story generation)
+    bridge_handler.py            — shared bridge command handling (generate, tweak, browser)
+    congrats_page.py             — congrats page UI (DOM injection, bridge routing)
     story_service.py             — pure story generation logic (no UI)
-    reviewer_menu.py             — reviewer More menu integration
+    reviewer_menu.py             — reviewer More menu dialog and integration
     settings.py                  — main settings dialog (3 tabs)
     settings_fields_tab.py       — note type field mappings
     settings_ai_tab.py           — API key, model, prompt template
