@@ -12,7 +12,7 @@ from .llm import call_llm, strip_llm_fences
 logger = logging.getLogger(__name__)
 
 _TEMPLATE_META_PROMPT = """\
-You are an expert at writing Jinja2 prompt templates for language learning story generation.
+You are an API specialized at writing requirements for language learning story generation.
 
 The user has a Jinja2 template that instructs an LLM to create a story from vocabulary words.
 The template receives a `cards` variable — a list of card objects, each with these fields:
@@ -28,7 +28,17 @@ Common Jinja2 patterns:
 - {% if not loop.last %} ... {% endif %}
 - {{ loop.index }}
 
-Improve the template below to produce better stories. Keep ALL Jinja2 syntax \
+Improve the template with story requirements, so that the LLM could produce better stories: 
+- Make sure that the template says explicitly, in which language to provide the result. If you don't know - write that the stories have to be in the language of the words the student is learning. 
+- If it's not written otherwise, add that the vocabulary words can occur in any order in the story
+- if it's not written otherwise, add that the each vocabulary word can be used multiple times throughout the story or omitted altogether.
+- If it's not written otherwise, add that the story can be conjugated. 
+- It's important to add to the requirements that we need only the text with Jinja2 placeholders, no markdown or html
+- If the template does not mention the desired size of the story, say that it should be 4 paragraphs long plus possibly a small dialog. 
+- If the user does not mention it explicitly, add that the story has to feature very simple grammar and vocabulary. 
+- It's an important requirement for a model that we only need a story, no explanation or preambles - unless the user explicitly wants that in the source template. 
+
+Keep ALL Jinja2 syntax \
 ({% %}, {{ }}) and variable names intact. Only improve the natural language \
 instructions around them.
 
@@ -38,14 +48,15 @@ TEMPLATE:
 """
 
 _TWEAK_META_PROMPT = """\
-You are an expert at writing prompts for language learning story modification.
-
+You are an LLM api that improves the tweak requirements for the stories for language learning. \
+Our users learn language by reading the stories, there stories include the vocabulary words. \
+Sometimes the story is not what the user needed, and the user wants to tweak it. \
 The user has a short instruction (a "tweak prompt") that tells an LLM how to \
 modify a previously generated story. The tweak should be clear, specific, and \
 effective at producing the desired modification while keeping all target \
-vocabulary words.
+vocabulary words. 
 
-Improve the tweak prompt below. Make it clearer and more effective.
+Improve the `tweak prompt` below. Make it clearer and more effective. Feel free to add some instructions that you think are important. 
 
 Respond with ONLY the improved prompt — no explanations, no markdown fences.
 
