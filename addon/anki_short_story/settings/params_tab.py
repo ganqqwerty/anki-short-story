@@ -25,12 +25,14 @@ class ParamsWidgets:
         show_story_on_congrats_cb: QCheckBox,
         debug_logging_cb: QCheckBox,
         randomize_order_cb: QCheckBox,
+        clickable_words_cb: QCheckBox,
     ):
         self.limit_combo = limit_combo
         self.days_back_input = days_back_input
         self.show_story_on_congrats_cb = show_story_on_congrats_cb
         self.debug_logging_cb = debug_logging_cb
         self.randomize_order_cb = randomize_order_cb
+        self.clickable_words_cb = clickable_words_cb
 
 
 def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
@@ -69,12 +71,17 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     randomize_order_cb.setChecked(config.get("card_selection", {}).get("randomize_order", False))
     layout.addWidget(randomize_order_cb)
 
+    # Clickable words in story
+    clickable_words_cb = QCheckBox("Make vocabulary words clickable in story")
+    clickable_words_cb.setChecked(config.get("clickable_words_in_story", True))
+    layout.addWidget(clickable_words_cb)
+
     # Debug logging
     debug_logging_cb = QCheckBox("Enable debug logging (requires restart)")
     debug_logging_cb.setChecked(config.get("debug_logging", False))
     layout.addWidget(debug_logging_cb)
 
-    widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb, randomize_order_cb)
+    widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb, randomize_order_cb, clickable_words_cb)
     return tab, widgets
 
 
@@ -102,3 +109,8 @@ def get_show_story_on_congrats(widgets: ParamsWidgets) -> bool:
 def get_debug_logging(widgets: ParamsWidgets) -> bool:
     """Extract debug_logging toggle from UI widgets."""
     return bool(widgets.debug_logging_cb.isChecked())
+
+
+def get_clickable_words_in_story(widgets: ParamsWidgets) -> bool:
+    """Extract clickable_words_in_story toggle from UI widgets."""
+    return bool(widgets.clickable_words_cb.isChecked())

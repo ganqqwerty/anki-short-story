@@ -88,6 +88,9 @@
 window.removedCardIds = new Set();
 window.storyConversation = null;
 
+// --- Clickable words state ---
+window.clickableWords = {{ clickable_words|safe }};
+
 // --- TTS state ---
 window.ttsConfigured = {{ tts_configured|safe }};
 window.ttsAudioElement = null;
@@ -244,7 +247,40 @@ window.onStoryComplete = function(success) {
             playBtn.disabled = false;
             playBtn.title = '';
         }
+        // Highlight vocabulary words in story
+        if (window.clickableWords) {
+            highlightWordsInStory();
+        }
     }
+};
+
+// --- Clickable words in story ---
+
+window.highlightWordsInStory = function() {
+    var allCards = JSON.parse(document.getElementById('card-data').textContent);
+    var remaining = allCards.filter(function(c) { return !window.removedCardIds.has(c.card_id); });
+    if (remaining.length === 0) return;
+
+    // Build word-to-cardId map and collect words (longest first for greedy matching)
+    var wordMap = {};
+    remaining.forEach(function(c) {
+        wordMap[c.word.toLowerCase()] = c.card_id;
+    });
+    var words = remaining.map(function(c) { return c.word; });
+    words.sort(function(a, b) { return b.length - a.length; });
+
+    // Escape regex special chars
+    var escaped = words.map(function(w) {
+        return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    });
+    var pattern = new RegExp('\\b(' + escaped.join('|') + ')\\b', 'gi');
+
+    var el = document.getElementById('story-result');
+    el.innerHTML = el.innerHTML.replace(pattern, function(match) {
+        var cardId = wordMap[match.toLowerCase()];
+        if (!cardId) return match;
+        return '<span class="story-word" onclick="openBrowser(' + cardId + ')">' + match + '</span>';
+    });
 };
 
 // --- TTS functions ---

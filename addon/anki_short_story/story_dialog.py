@@ -25,6 +25,7 @@ def _render_story_generator(
     selected_strategy: str = "most_fails",
     selected_period: str = "today",
     selected_suspended: str = "exclude",
+    clickable_words: str = "true",
 ) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
@@ -55,6 +56,7 @@ def _render_story_generator(
         selected_strategy=selected_strategy,
         selected_period=selected_period,
         selected_suspended=selected_suspended,
+        clickable_words=clickable_words,
     )
 
     logger.debug("_render_story_generator: html_length=%d", len(content))
@@ -68,6 +70,15 @@ def _render_story_generator(
             padding: 16px;
             margin: 0;
             line-height: 1.5;
+        }}
+        .story-word {{
+            color: #1565c0;
+            cursor: pointer;
+            border-bottom: 1px dotted #90caf9;
+        }}
+        .story-word:hover {{
+            background: #e3f2fd;
+            border-bottom-color: #1565c0;
         }}
     </style>
 </head>
@@ -126,6 +137,7 @@ class StoryWebDialog(QDialog):
         # Card selection defaults
         fsrs_enabled = is_fsrs_enabled(mw.col, self.deck_id)
         card_sel = config.get("card_selection", {})
+        clickable_words = "true" if config.get("clickable_words_in_story", True) else "false"
 
         html = _render_story_generator(
             self.cards,
@@ -135,6 +147,7 @@ class StoryWebDialog(QDialog):
             selected_strategy=card_sel.get("strategy", "most_fails"),
             selected_period=card_sel.get("period", "today"),
             selected_suspended=card_sel.get("suspended", "exclude"),
+            clickable_words=clickable_words,
         )
         self.webview.setHtml(html)
         logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
