@@ -4,11 +4,16 @@ When the user finishes reviewing, this module checks for problematic cards
 and opens a StoryWebDialog popup (the same dialog used from the reviewer
 More menu).  A boolean setting ``show_story_on_congrats`` controls whether
 the dialog appears automatically.
+
+Also adds a "Generate Short Story" button to the overview bottom bar
+(both the deck overview and the congrats screen) via the
+``overview_will_render_bottom`` filter hook.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -42,3 +47,27 @@ def on_overview_did_refresh(overview) -> None:
             StoryWebDialog.open_if_cards(mw, deck_id)
     else:
         _shown_this_session = False
+
+
+def on_overview_will_render_bottom(
+    link_handler: Callable[[str], bool],
+    links: list[list[str]],
+) -> Callable[[str], bool]:
+    """Add 'Generate Short Story' button to the overview bottom bar."""
+    from aqt import mw
+
+    links.append(["", "generate_story", "Generate Short Story"])
+
+    def wrapped_link_handler(url: str) -> bool:
+        if url == "generate_story":
+            from .story_dialog import StoryWebDialog
+
+            deck_id = mw.col.decks.get_current_id()
+            if not StoryWebDialog.open_if_cards(mw, deck_id):
+                from aqt.utils import showInfo
+
+                showInfo("No problematic cards found for this deck.")
+            return False
+        return link_handler(url)
+
+    return wrapped_link_handler

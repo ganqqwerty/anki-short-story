@@ -36,6 +36,9 @@ class TestNoDirectCoreLogicAccess:
     def test_story_dialog(self) -> None:
         self._check("story_dialog")
 
+    def test_deck_browser_menu(self) -> None:
+        self._check("deck_browser_menu")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 

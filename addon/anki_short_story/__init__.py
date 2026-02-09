@@ -51,14 +51,17 @@ if os.environ.get("DEBUG_ANKI"):
 from aqt import gui_hooks, mw  # noqa: E402
 from aqt.qt import qconnect  # noqa: E402
 
-# ---------------------------------------------------------------------------
-# Problematic-cards summary — fires once when the review session ends
-# ---------------------------------------------------------------------------
-from .congrats_page import on_overview_did_refresh  # noqa: E402
+from .congrats_page import (  # noqa: E402
+    on_overview_did_refresh,
+    on_overview_will_render_bottom,
+)
+from .deck_browser_menu import setup_deck_browser_menu  # noqa: E402
 from .reviewer_menu import setup_reviewer_menu  # noqa: E402
 
 gui_hooks.overview_did_refresh.append(on_overview_did_refresh)
+gui_hooks.overview_will_render_bottom.append(on_overview_will_render_bottom)
 setup_reviewer_menu()
+setup_deck_browser_menu()
 
 # ---------------------------------------------------------------------------
 # Settings — "Config" button in the add-on manager opens our custom dialog
@@ -86,6 +89,30 @@ def _setup_menu():
     submenu = mw.form.menuTools.addMenu("Anki Short Story")
     action = submenu.addAction("Short Story Settings")
     qconnect(action.triggered, _open_settings)
+
+    generate_menu = submenu.addMenu("Generate Story")
+    qconnect(generate_menu.aboutToShow, lambda: _populate_deck_menu(generate_menu))
+
+
+def _populate_deck_menu(menu):
+    """Dynamically populate the Generate Story submenu with all decks."""
+    menu.clear()
+    if not mw.col:
+        return
+    for deck in mw.col.decks.all_names_and_ids():
+        action = menu.addAction(deck.name)
+        deck_id = deck.id
+        qconnect(action.triggered, lambda checked=False, did=deck_id: _generate_for_deck(did))
+
+
+def _generate_for_deck(deck_id: int) -> None:
+    """Open story dialog for the selected deck from the Tools menu."""
+    from aqt.utils import showInfo
+
+    from .story_dialog import StoryWebDialog
+
+    if not StoryWebDialog.open_if_cards(mw, deck_id):
+        showInfo("No problematic cards found for this deck.")
 
 
 def _cleanup_tts_temp():
