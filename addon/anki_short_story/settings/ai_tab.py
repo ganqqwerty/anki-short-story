@@ -169,6 +169,17 @@ def _on_improve(
     threading.Thread(target=_worker, daemon=True).start()
 
 
+def _get_default_prompt_template() -> str:
+    """Load the default prompt template from config.json, falling back to the constant."""
+    from aqt import mw
+
+    addon = mw.addonManager.addonFromModule(__name__)
+    defaults = mw.addonManager.addonConfigDefaults(addon)
+    if defaults is not None:
+        return defaults.get("llm", {}).get("prompt_template", DEFAULT_TEMPLATE)
+    return DEFAULT_TEMPLATE
+
+
 def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     """Create the 'AI services' tab.
 
@@ -219,13 +230,15 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     template_input.setMinimumHeight(150)
     layout.addWidget(template_input)
 
-    # Button row: [Validate] [Improve My Prompt]  status_label
+    # Button row: [Validate] [Improve My Prompt] [Reset Prompt]  status_label
     btn_row = QHBoxLayout()
     validate_btn = QPushButton("Validate")
     improve_btn = QPushButton("Improve My Prompt")
+    reset_prompt_btn = QPushButton("Reset Prompt")
     template_status_label = QLabel("")
     btn_row.addWidget(validate_btn)
     btn_row.addWidget(improve_btn)
+    btn_row.addWidget(reset_prompt_btn)
     btn_row.addWidget(template_status_label)
     btn_row.addStretch()
     layout.addLayout(btn_row)
@@ -252,6 +265,8 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
         lambda: _on_improve(
             template_input, template_status_label, validate_btn, improve_btn,
             provider_combo, api_key_input, model_input, config))
+    reset_prompt_btn.clicked.connect(
+        lambda: template_input.setPlainText(_get_default_prompt_template()))
 
     # Update label and default model when provider changes
     def on_provider_changed(index: int) -> None:

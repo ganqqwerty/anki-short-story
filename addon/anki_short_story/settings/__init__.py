@@ -15,6 +15,7 @@ from aqt import mw
 from aqt.qt import (
     QDialog,
     QDialogButtonBox,
+    QMessageBox,
     QTabWidget,
     QVBoxLayout,
 )
@@ -29,6 +30,43 @@ from .params_tab import (
 )
 from .tts_tab import create_tts_tab, save_tts_config
 from .tweaks_tab import create_tweaks_tab, save_tweaks_config
+
+
+def _on_reset_all(dialog: QDialog) -> None:
+    """Reset all settings to shipped defaults (config.json).
+
+    Loads defaults via addonConfigDefaults, asks for confirmation,
+    then writes defaults and closes the dialog.
+    """
+    addon = mw.addonManager.addonFromModule(__name__)
+    defaults = mw.addonManager.addonConfigDefaults(addon)
+    if defaults is None:
+        QMessageBox.warning(
+            dialog,
+            "Reset Failed",
+            "Could not load default settings (config.json not found).",
+        )
+        return
+
+    result = QMessageBox.warning(
+        dialog,
+        "Reset All Settings",
+        "This will reset <b>all</b> settings to their defaults:\n\n"
+        "• API keys (OpenAI, Gemini, Anthropic, TTS)\n"
+        "• Field mappings for all note types\n"
+        "• Prompt template\n"
+        "• TTS configuration\n"
+        "• Tweak buttons\n"
+        "• Story generation parameters\n\n"
+        "This cannot be undone. Continue?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No,
+    )
+    if result != QMessageBox.StandardButton.Yes:
+        return
+
+    mw.addonManager.writeConfig(addon, defaults)
+    dialog.reject()
 
 
 class SettingsDialog(QDialog):
@@ -71,12 +109,20 @@ class SettingsDialog(QDialog):
         # Add tabs to main layout
         main_layout.addWidget(tabs)
 
-        # OK / Cancel buttons
+        # OK / Cancel / Reset buttons
         buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+            QDialogButtonBox.StandardButton.Ok
+            | QDialogButtonBox.StandardButton.Cancel
+            | QDialogButtonBox.StandardButton.RestoreDefaults
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+
+        reset_btn = buttons.button(QDialogButtonBox.StandardButton.RestoreDefaults)
+        assert reset_btn is not None
+        reset_btn.setText("Reset All Settings")
+        reset_btn.clicked.connect(lambda: _on_reset_all(self))
+
         main_layout.addWidget(buttons)
 
     def accept(self):

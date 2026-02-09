@@ -108,13 +108,21 @@ def _remove_tweak_row(widgets: TweaksWidgets, row: TweakRow) -> None:
 
 
 def _restore_defaults(widgets: TweaksWidgets) -> None:
-    """Remove all rows and re-add defaults."""
+    """Remove all rows and re-add defaults from config.json."""
+    from aqt import mw
+
     for row in list(widgets.rows):
         row.group.setParent(None)
         row.group.deleteLater()
     widgets.rows.clear()
 
-    for tweak in DEFAULT_TWEAKS:
+    tweaks = DEFAULT_TWEAKS
+    addon = mw.addonManager.addonFromModule(__name__)
+    defaults = mw.addonManager.addonConfigDefaults(addon)
+    if defaults is not None:
+        tweaks = defaults.get("tweaks", DEFAULT_TWEAKS)
+
+    for tweak in tweaks:
         _add_tweak_row(widgets, tweak["label"], tweak["prompt"])
 
 

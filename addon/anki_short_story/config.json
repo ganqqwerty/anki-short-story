@@ -33,6 +33,7 @@
         }
     },
     "show_story_on_congrats": true,
+    "debug_logging": false,
     "tweaks": [
         {"label": "Shorter story", "prompt": "Please make the story shorter while keeping all the target words."},
         {"label": "Longer story", "prompt": "Please make the story longer, adding more detail while keeping all the target words."},
