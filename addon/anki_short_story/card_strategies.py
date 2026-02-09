@@ -1,0 +1,290 @@
+"""Card selection strategies — multiple algorithms for finding problematic cards.
+
+Pure data module: no HTML rendering, no UI dependencies.
+Supports both SQL-based strategies (fail counts) and FSRS-based strategies
+(difficulty, stability, retrievability).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from anki.collection import Collection
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Strategy constants
+# ---------------------------------------------------------------------------
+STRATEGY_MOST_FAILS = "most_fails"
+STRATEGY_MOST_FAILS_HARDS = "most_fails_hards"
+STRATEGY_HARDEST = "hardest"
+STRATEGY_FRAGILE = "fragile"
+STRATEGY_FORGOTTEN = "forgotten"
+
+SQL_STRATEGIES = {STRATEGY_MOST_FAILS, STRATEGY_MOST_FAILS_HARDS}
+FSRS_STRATEGIES = {STRATEGY_HARDEST, STRATEGY_FRAGILE, STRATEGY_FORGOTTEN}
+ALL_STRATEGIES = SQL_STRATEGIES | FSRS_STRATEGIES
+
+# ---------------------------------------------------------------------------
+# Period mapping — dropdown value → days_back parameter
+# ---------------------------------------------------------------------------
+PERIOD_MAP: dict[str, int] = {
+    "today": 0,
+    "yesterday": 1,
+    "week": 6,
+    "month": 29,
+    "year": 364,
+}
+
+# ---------------------------------------------------------------------------
+# Suspended filter values
+# ---------------------------------------------------------------------------
+SUSPENDED_EXCLUDE = "exclude"
+SUSPENDED_INCLUDE = "include"
+SUSPENDED_ONLY = "only"
+
+
+def is_fsrs_enabled(col: Collection, deck_id: int | None) -> bool:
+    """Check whether FSRS is enabled for the given deck."""
+    if deck_id is None:
+        return False
+    try:
+        configs = col.decks.get_deck_configs_for_update(deck_id)
+        return bool(configs.fsrs)
+    except Exception:
+        logger.debug("is_fsrs_enabled: failed to check FSRS for deck %s", deck_id)
+        return False
+
+
+# ---------------------------------------------------------------------------
+# SQL helpers
+# ---------------------------------------------------------------------------
+
+def _build_suspended_clause(suspended: str) -> str:
+    """Return SQL fragment for suspended card filtering."""
+    if suspended == SUSPENDED_EXCLUDE:
+        return "AND cards.queue != -1"
+    if suspended == SUSPENDED_ONLY:
+        return "AND cards.queue = -1"
+    return ""  # include — no filter
+
+
+def _score_by_sql(
+    col: Collection,
+    strategy: str,
+    limit: int,
+    days_back: int,
+    suspended: str,
+    deck_id: int | None,
+) -> list[tuple[int, str]]:
+    """Run SQL-based strategy, returning [(card_id, metric_display), ...]."""
+    cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
+    today_start_ms = cutoff_seconds * 1000
+
+    # Ease filter depends on strategy
+    if strategy == STRATEGY_MOST_FAILS_HARDS:
+        ease_clause = "AND r.ease IN (1, 2)"
+    else:
+        ease_clause = "AND r.ease = 1"
+
+    suspended_clause = _build_suspended_clause(suspended)
+
+    # Build deck filter — must JOIN cards for both deck and suspended filtering
+    deck_clause = ""
+    params: list[int] = [today_start_ms]
+    if deck_id is not None:
+        deck_clause = "AND cards.did = ?"
+        params.append(deck_id)
+
+    sql = f"""
+        SELECT r.cid, CAST(count(*) AS TEXT) as metric
+        FROM revlog r
+        JOIN cards ON cards.id = r.cid
+        WHERE r.id > ?
+          {ease_clause}
+          AND r.type != 4
+          {suspended_clause}
+          {deck_clause}
+        GROUP BY r.cid
+        ORDER BY count(*) DESC
+        LIMIT {limit}
+    """
+
+    rows: list[tuple[int, str]] = col.db.all(sql, *params)
+    logger.debug("_score_by_sql(%s): found %d rows", strategy, len(rows))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# FSRS helpers
+# ---------------------------------------------------------------------------
+
+def _get_candidates_sql(
+    col: Collection,
+    days_back: int,
+    suspended: str,
+    deck_id: int | None,
+) -> list[int]:
+    """Return DISTINCT card IDs matching period + suspended + deck filters."""
+    cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
+    today_start_ms = cutoff_seconds * 1000
+
+    suspended_clause = _build_suspended_clause(suspended)
+    deck_clause = ""
+    params: list[int] = [today_start_ms]
+    if deck_id is not None:
+        deck_clause = "AND cards.did = ?"
+        params.append(deck_id)
+
+    sql = f"""
+        SELECT DISTINCT r.cid
+        FROM revlog r
+        JOIN cards ON cards.id = r.cid
+        WHERE r.id > ?
+          AND r.type != 4
+          {suspended_clause}
+          {deck_clause}
+    """
+
+    rows: list[tuple[int]] = col.db.all(sql, *params)
+    cids = [row[0] for row in rows]
+    logger.debug("_get_candidates_sql: found %d candidate cids", len(cids))
+    return cids
+
+
+def _score_by_fsrs(
+    col: Collection,
+    strategy: str,
+    candidates: list[int],
+    limit: int,
+) -> list[tuple[int, str]]:
+    """Score candidate cards using FSRS memory state, return top N."""
+    scored: list[tuple[int, str, float]] = []
+
+    for cid in candidates:
+        try:
+            card = col.get_card(cid)
+        except Exception:
+            continue
+
+        if strategy == STRATEGY_HARDEST:
+            if not card.memory_state:
+                continue
+            value = card.memory_state.difficulty
+            metric = f"D: {value:.2f}"
+            sort_key = -value  # higher difficulty first → most negative sort key
+
+        elif strategy == STRATEGY_FRAGILE:
+            if not card.memory_state:
+                continue
+            value = card.memory_state.stability
+            metric = f"S: {value:.1f}d"
+            sort_key = value  # lower stability first
+
+        elif strategy == STRATEGY_FORGOTTEN:
+            try:
+                stats = col.card_stats_data(cid)
+                value = stats.fsrs_retrievability
+            except Exception:
+                continue
+            if value == 0.0:
+                continue  # no retrievability data
+            metric = f"R: {value:.2f}"
+            sort_key = value  # lower retrievability first
+
+        else:
+            continue
+
+        scored.append((cid, metric, sort_key))
+
+    scored.sort(key=lambda x: x[2])
+    result = [(cid, metric) for cid, metric, _ in scored[:limit]]
+    logger.debug("_score_by_fsrs(%s): scored %d → returning %d", strategy, len(scored), len(result))
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
+
+def get_cards_by_strategy(
+    col: Collection,
+    strategy: str,
+    limit: int,
+    days_back: int,
+    suspended: str,
+    deck_id: int | None,
+) -> list[tuple[int, str]]:
+    """Select cards using the specified strategy.
+
+    Args:
+        col: Anki collection
+        strategy: One of ALL_STRATEGIES
+        limit: Maximum cards to return
+        days_back: How many days before today to include (0 = today only)
+        suspended: One of 'exclude', 'include', 'only'
+        deck_id: Filter to specific deck (None = all decks)
+
+    Returns:
+        List of (card_id, metric_display) tuples.
+        metric_display is a string like "3" (fail count), "D: 0.85", "S: 2.3d", "R: 0.42".
+    """
+    logger.debug(
+        "get_cards_by_strategy: strategy=%s limit=%d days_back=%d suspended=%s deck_id=%s",
+        strategy, limit, days_back, suspended, deck_id,
+    )
+
+    if strategy in SQL_STRATEGIES:
+        return _score_by_sql(col, strategy, limit, days_back, suspended, deck_id)
+
+    if strategy in FSRS_STRATEGIES:
+        candidates = _get_candidates_sql(col, days_back, suspended, deck_id)
+        return _score_by_fsrs(col, strategy, candidates, limit)
+
+    logger.debug("get_cards_by_strategy: unknown strategy %s, falling back to most_fails", strategy)
+    return _score_by_sql(col, STRATEGY_MOST_FAILS, limit, days_back, suspended, deck_id)
+
+
+def extract_card_data_by_strategy(
+    col: Collection,
+    config: dict | None,
+    strategy: str,
+    limit: int,
+    days_back: int,
+    suspended: str,
+    deck_id: int | None,
+) -> list[dict[str, str | int]]:
+    """Combine strategy-based card selection with field extraction.
+
+    Args:
+        col: Anki collection
+        config: Config dict with field mappings
+        strategy: One of ALL_STRATEGIES
+        limit: Maximum cards to return
+        days_back: How many days before today to include
+        suspended: One of 'exclude', 'include', 'only'
+        deck_id: Filter to specific deck
+
+    Returns:
+        List of card dicts with keys: card_id, word, definition, sentence, again_count.
+        The again_count field contains the strategy-specific metric string.
+    """
+    from .problematic_cards import extract_single_card
+
+    mappings: dict[str, dict[str, str]] = (config or {}).get("mappings", {})
+    results = get_cards_by_strategy(col, strategy, limit, days_back, suspended, deck_id)
+
+    if not results:
+        return []
+
+    card_data: list[dict[str, str | int]] = []
+    for cid, metric in results:
+        entry = extract_single_card(col, cid, metric, mappings)
+        if entry is not None:
+            card_data.append(entry)
+
+    logger.debug("extract_card_data_by_strategy: %d cards extracted", len(card_data))
+    return card_data

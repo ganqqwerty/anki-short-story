@@ -28,6 +28,10 @@ def _render_story_generator(
     cards: list[dict],
     tweaks: list[dict[str, str]] | None = None,
     tts_configured: str = "false",
+    fsrs_enabled: bool = False,
+    selected_strategy: str = "most_fails",
+    selected_period: str = "today",
+    selected_suspended: str = "exclude",
 ) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
@@ -54,6 +58,10 @@ def _render_story_generator(
         tweaks=tweaks,
         tweaks_json=tweaks_json,
         tts_configured=tts_configured,
+        fsrs_enabled=fsrs_enabled,
+        selected_strategy=selected_strategy,
+        selected_period=selected_period,
+        selected_suspended=selected_suspended,
     )
 
     logger.debug("_render_story_generator: html_length=%d", len(content))
@@ -111,6 +119,8 @@ class StoryWebDialog(QDialog):
 
     def _load_ui(self):
         """Render and load the story generator template."""
+        from .card_strategies import is_fsrs_enabled
+
         config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
         tweaks = (config or {}).get("tweaks", [])
 
@@ -120,7 +130,19 @@ class StoryWebDialog(QDialog):
         tts_has_key = bool(tts_config.get(tts_provider, {}).get("api_key", "")) if tts_provider else False
         tts_configured = "true" if (tts_provider and tts_has_key) else "false"
 
-        html = _render_story_generator(self.cards, tweaks=tweaks, tts_configured=tts_configured)
+        # Card selection defaults
+        fsrs_enabled = is_fsrs_enabled(mw.col, self.deck_id)
+        card_sel = config.get("card_selection", {})
+
+        html = _render_story_generator(
+            self.cards,
+            tweaks=tweaks,
+            tts_configured=tts_configured,
+            fsrs_enabled=fsrs_enabled,
+            selected_strategy=card_sel.get("strategy", "most_fails"),
+            selected_period=card_sel.get("period", "today"),
+            selected_suspended=card_sel.get("suspended", "exclude"),
+        )
         self.webview.setHtml(html)
         logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
 

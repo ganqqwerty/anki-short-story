@@ -1,9 +1,43 @@
 <!-- Complete story generation UI - reusable in any webview context -->
-<!-- This template contains word tags, generate button, story result, TTS controls, and all JavaScript -->
+<!-- This template contains card selection controls, word tags, generate button, story result, TTS controls, and all JavaScript -->
 
 <!-- Hidden JSON data for JavaScript -->
 <script type="application/json" id="card-data">{{ cards_json|safe }}</script>
 <script type="application/json" id="tweak-data">{{ tweaks_json|safe }}</script>
+
+<!-- Card selection controls -->
+<div id="card-controls" style="margin-bottom:12px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+  <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
+    Strategy
+    <select id="strategy-select" onchange="onControlChanged();" style="padding:3px 6px; font-size:13px;">
+      <option value="most_fails"{{ ' selected' if selected_strategy == 'most_fails' }}>Most fails</option>
+      <option value="most_fails_hards"{{ ' selected' if selected_strategy == 'most_fails_hards' }}>Fails + Hards</option>
+      {% if fsrs_enabled %}
+      <option value="hardest"{{ ' selected' if selected_strategy == 'hardest' }}>Hardest (FSRS)</option>
+      <option value="fragile"{{ ' selected' if selected_strategy == 'fragile' }}>Most fragile (FSRS)</option>
+      <option value="forgotten"{{ ' selected' if selected_strategy == 'forgotten' }}>Most forgotten (FSRS)</option>
+      {% endif %}
+    </select>
+  </label>
+  <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
+    Period
+    <select id="period-select" onchange="onControlChanged();" style="padding:3px 6px; font-size:13px;">
+      <option value="today"{{ ' selected' if selected_period == 'today' }}>Today</option>
+      <option value="yesterday"{{ ' selected' if selected_period == 'yesterday' }}>Yesterday</option>
+      <option value="week"{{ ' selected' if selected_period == 'week' }}>This week</option>
+      <option value="month"{{ ' selected' if selected_period == 'month' }}>This month</option>
+      <option value="year"{{ ' selected' if selected_period == 'year' }}>This year</option>
+    </select>
+  </label>
+  <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
+    Suspended
+    <select id="suspended-select" onchange="onControlChanged();" style="padding:3px 6px; font-size:13px;">
+      <option value="exclude"{{ ' selected' if selected_suspended == 'exclude' }}>Exclude</option>
+      <option value="include"{{ ' selected' if selected_suspended == 'include' }}>Include</option>
+      <option value="only"{{ ' selected' if selected_suspended == 'only' }}>Only suspended</option>
+    </select>
+  </label>
+</div>
 
 <!-- Word tags section -->
 <b>Cards you struggled with today:</b>
@@ -81,6 +115,83 @@ window.removeCard = function(cardId) {
 
 window.openBrowser = function(cardId) {
     pycmd('open_browser:' + cardId);
+};
+
+// --- Card selection controls ---
+
+window.onControlChanged = function() {
+    var strategy = document.getElementById('strategy-select').value;
+    var period = document.getElementById('period-select').value;
+    var suspended = document.getElementById('suspended-select').value;
+
+    console.log('[AnkiStory] onControlChanged:', strategy, period, suspended);
+
+    // Clear current state
+    window.removedCardIds.clear();
+    window.storyConversation = null;
+    document.getElementById('story-result').innerHTML = '';
+    document.getElementById('story-status').innerText = 'Loading cards...';
+    document.getElementById('generate-btn').disabled = true;
+    document.getElementById('tweak-buttons').style.display = 'none';
+    window.invalidateTTSAudio();
+
+    pycmd('refresh_cards:' + JSON.stringify({
+        strategy: strategy,
+        period: period,
+        suspended: suspended
+    }));
+};
+
+window.onCardsRefreshed = function(newCards) {
+    console.log('[AnkiStory] onCardsRefreshed:', newCards.length, 'cards');
+
+    // Update card-data JSON store
+    document.getElementById('card-data').textContent = JSON.stringify(newCards);
+
+    // Rebuild word tags
+    var container = document.getElementById('word-tags');
+    container.innerHTML = '';
+    newCards.forEach(function(card) {
+        var span = document.createElement('span');
+        span.className = 'word-tag';
+        span.setAttribute('data-card-id', card.card_id);
+        span.title = card.definition || '';
+        span.style.cssText = 'display:inline-flex; align-items:center; padding:4px 10px; background:#e3f2fd; border:1px solid #90caf9; border-radius:16px; font-size:14px; cursor:pointer; user-select:none;';
+
+        var textSpan = document.createElement('span');
+        textSpan.style.marginRight = '4px';
+        textSpan.onclick = function() { openBrowser(card.card_id); };
+
+        var wordText = document.createTextNode(card.word + ' ');
+        var metricSpan = document.createElement('span');
+        metricSpan.style.cssText = 'color:#666; font-size:12px;';
+        metricSpan.textContent = '(' + card.again_count + ')';
+
+        textSpan.appendChild(wordText);
+        textSpan.appendChild(metricSpan);
+
+        var removeBtn = document.createElement('button');
+        removeBtn.style.cssText = 'background:none; border:none; cursor:pointer; font-size:14px; color:#999; padding:0 2px; line-height:1;';
+        removeBtn.title = 'Remove from list';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.onclick = function(e) {
+            e.stopPropagation();
+            removeCard(card.card_id);
+        };
+
+        span.appendChild(textSpan);
+        span.appendChild(removeBtn);
+        container.appendChild(span);
+    });
+
+    // Reset removed set and update status
+    window.removedCardIds.clear();
+    document.getElementById('story-status').innerText = '';
+    document.getElementById('generate-btn').disabled = false;
+
+    if (newCards.length === 0) {
+        document.getElementById('story-status').innerText = 'No cards found for this selection.';
+    }
 };
 
 window.generateStory = function() {

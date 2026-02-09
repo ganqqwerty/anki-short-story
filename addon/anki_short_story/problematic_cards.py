@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Canonical card dict fields produced by _extract_single_card.
+# Canonical card dict fields produced by extract_single_card.
 # Used by prompt_validator for template variable checking and by
 # settings_ai_tab for the help text.  Order matters for UI display.
 CARD_FIELD_DESCRIPTIONS: dict[str, str] = {
@@ -82,10 +82,10 @@ def strip_html(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
 
 
-def _extract_single_card(
+def extract_single_card(
     col: Collection,
     cid: int,
-    again_count: int,
+    again_count: int | str,
     mappings: dict[str, dict[str, str]],
 ) -> dict[str, str | int] | None:
     """Extract data for one card, or None if the card should be skipped."""
@@ -155,7 +155,7 @@ def extract_card_data(
 
     card_data: list[dict[str, str | int]] = []
     for cid, again_count in results:
-        entry = _extract_single_card(col, cid, again_count, mappings)
+        entry = extract_single_card(col, cid, again_count, mappings)
         if entry is not None:
             card_data.append(entry)
 

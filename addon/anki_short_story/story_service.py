@@ -68,6 +68,51 @@ def get_cards_for_story(
     return cards
 
 
+def get_cards_for_story_with_strategy(
+    col,
+    config: dict,
+    strategy: str,
+    period: str,
+    suspended: str,
+    deck_id: int | None = None,
+) -> list[dict]:
+    """Get cards using a specific strategy, period, and suspended filter.
+
+    This is called by the refresh_cards bridge command when the user changes
+    any of the three dropdown controls in the story generator widget.
+
+    Args:
+        col: Anki collection object
+        config: Add-on config dict
+        strategy: Strategy name (e.g. 'most_fails', 'hardest')
+        period: Period name (e.g. 'today', 'week')
+        suspended: Suspended filter ('exclude', 'include', 'only')
+        deck_id: Filter to specific deck (None = all decks)
+
+    Returns:
+        List of card data dicts with word, definition, sentence, again_count, card_id.
+    """
+    from .card_strategies import PERIOD_MAP, extract_card_data_by_strategy
+
+    card_sel = config.get("card_selection", {})
+    limit = card_sel.get("limit", 10)
+    days_back = PERIOD_MAP.get(period, 0)
+
+    cards = extract_card_data_by_strategy(
+        col, config,
+        strategy=strategy,
+        limit=limit,
+        days_back=days_back,
+        suspended=suspended,
+        deck_id=deck_id,
+    )
+    logger.debug(
+        "get_cards_for_story_with_strategy: strategy=%s period=%s suspended=%s → %d cards",
+        strategy, period, suspended, len(cards),
+    )
+    return cards
+
+
 def generate_story(
     col,
     config: dict,

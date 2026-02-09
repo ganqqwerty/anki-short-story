@@ -18,6 +18,20 @@ from collections.abc import Callable
 logger = logging.getLogger(__name__)
 
 
+def _parse_json_command(cmd: str, prefix: str) -> tuple[str, object | None]:
+    """Extract and parse JSON payload from a prefixed bridge command.
+
+    Returns:
+        (raw_payload, parsed) — parsed is None on decode error.
+    """
+    raw = cmd[len(prefix):]
+    try:
+        return raw, json.loads(raw)
+    except json.JSONDecodeError as e:
+        logger.debug("JSON decode error for %s: %s", prefix.rstrip(":"), e)
+        return raw, None
+
+
 def dispatch_bridge_command(
     cmd: str,
     eval_fn: Callable[[str], None],
@@ -35,25 +49,21 @@ def dispatch_bridge_command(
         True if the command was handled, False otherwise.
     """
     if cmd.startswith("generate_story:"):
-        card_ids_json = cmd[len("generate_story:"):]
-        logger.debug("Bridge received generate_story, raw JSON: %s", card_ids_json)
-        try:
-            card_ids = json.loads(card_ids_json)
-            logger.debug("Parsed card_ids: %s, types: %s", card_ids, [type(x) for x in card_ids])
-        except json.JSONDecodeError as e:
-            logger.debug("JSON decode error: %s", e)
-            card_ids = None
+        _, card_ids = _parse_json_command(cmd, "generate_story:")
+        logger.debug("Bridge received generate_story, card_ids: %s", card_ids)
         _handle_generate(card_ids, eval_fn, deck_id)
         return True
 
     if cmd.startswith("tweak_story:"):
-        payload_json = cmd[len("tweak_story:"):]
-        logger.debug("Bridge received tweak_story, raw JSON: %s", payload_json)
-        try:
-            payload = json.loads(payload_json)
+        _, payload = _parse_json_command(cmd, "tweak_story:")
+        if payload:
             _handle_tweak(payload, eval_fn)
-        except json.JSONDecodeError as e:
-            logger.debug("JSON decode error for tweak_story: %s", e)
+        return True
+
+    if cmd.startswith("refresh_cards:"):
+        _, payload = _parse_json_command(cmd, "refresh_cards:")
+        if payload:
+            _handle_refresh_cards(payload, eval_fn, deck_id)
         return True
 
     if cmd.startswith("open_browser:"):
@@ -64,14 +74,15 @@ def dispatch_bridge_command(
             pass
         return True
 
+    return _dispatch_tts_command(cmd, eval_fn)
+
+
+def _dispatch_tts_command(cmd: str, eval_fn: Callable[[str], None]) -> bool:
+    """Handle TTS-related bridge commands."""
     if cmd.startswith("tts_play:"):
-        text_json = cmd[len("tts_play:"):]
-        logger.debug("Bridge received tts_play, raw JSON: %s", text_json[:80])
-        try:
-            text = json.loads(text_json)
+        _, text = _parse_json_command(cmd, "tts_play:")
+        if text:
             _handle_tts_play(text, eval_fn)
-        except json.JSONDecodeError as e:
-            logger.debug("JSON decode error for tts_play: %s", e)
         return True
 
     if cmd.startswith("tts_download:"):
@@ -190,6 +201,46 @@ def _handle_tweak(
         mw.taskman.run_on_main(_update_ui)
 
     threading.Thread(target=_do_call, daemon=True).start()
+
+
+def _handle_refresh_cards(
+    payload: dict,
+    eval_fn: Callable[[str], None],
+    deck_id: int | None,
+) -> None:
+    """Refresh card list based on strategy/period/suspended controls.
+
+    Args:
+        payload: Dict with 'strategy', 'period', 'suspended' keys.
+        eval_fn: JS eval callback for UI updates.
+        deck_id: Current deck ID.
+    """
+    from aqt import mw
+
+    from .story_service import get_cards_for_story_with_strategy
+
+    strategy = payload.get("strategy", "most_fails")
+    period = payload.get("period", "today")
+    suspended = payload.get("suspended", "exclude")
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+
+    def _do_refresh():
+        cards = get_cards_for_story_with_strategy(
+            mw.col, config,
+            strategy=strategy,
+            period=period,
+            suspended=suspended,
+            deck_id=deck_id,
+        )
+        cards_json = json.dumps(cards)
+
+        def _update_ui():
+            eval_fn(f"window.onCardsRefreshed({cards_json});")
+
+        mw.taskman.run_on_main(_update_ui)
+
+    threading.Thread(target=_do_refresh, daemon=True).start()
 
 
 # ---------------------------------------------------------------------------

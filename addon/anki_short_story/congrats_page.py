@@ -66,6 +66,13 @@ def build_html(
     tts_has_key = bool(tts_config.get(tts_provider, {}).get("api_key", "")) if tts_provider else False
     tts_configured = "true" if (tts_provider and tts_has_key) else "false"
 
+    # Check if FSRS is enabled for this deck
+    from .card_strategies import is_fsrs_enabled
+    fsrs_enabled = is_fsrs_enabled(col, deck_id)
+
+    # Card selection defaults for dropdown controls
+    card_sel = (config or {}).get("card_selection", {})
+
     # Prepare context for template
     context = {
         "show_instruction": len(card_data) == 0,
@@ -74,6 +81,10 @@ def build_html(
         "tweaks": tweaks,
         "tweaks_json": tweaks_json,
         "tts_configured": tts_configured,
+        "fsrs_enabled": fsrs_enabled,
+        "selected_strategy": card_sel.get("strategy", "most_fails"),
+        "selected_period": card_sel.get("period", "today"),
+        "selected_suspended": card_sel.get("suspended", "exclude"),
     }
 
     html = render_template("congrats/problematic_cards.html", **context)

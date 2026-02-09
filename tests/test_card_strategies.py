@@ -1,0 +1,430 @@
+"""Tests for card_strategies.py — card selection strategies.
+
+Tests run outside Anki via mocks in conftest.py.
+"""
+
+import json
+from unittest.mock import MagicMock
+
+from anki_short_story.card_strategies import (
+    ALL_STRATEGIES,
+    FSRS_STRATEGIES,
+    PERIOD_MAP,
+    SQL_STRATEGIES,
+    STRATEGY_FORGOTTEN,
+    STRATEGY_FRAGILE,
+    STRATEGY_HARDEST,
+    STRATEGY_MOST_FAILS,
+    STRATEGY_MOST_FAILS_HARDS,
+    SUSPENDED_EXCLUDE,
+    SUSPENDED_INCLUDE,
+    SUSPENDED_ONLY,
+    _build_suspended_clause,
+    _get_candidates_sql,
+    _score_by_fsrs,
+    _score_by_sql,
+    extract_card_data_by_strategy,
+    get_cards_by_strategy,
+    is_fsrs_enabled,
+)
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+_MODEL_ID = 100
+_MODEL_FIELDS = ["Front", "Def", "Sent"]
+_FULL_MAPPING = {"target_word": "Front", "definition": "Def", "target_sentence": "Sent"}
+_FULL_CONFIG = {"mappings": {str(_MODEL_ID): _FULL_MAPPING}}
+
+
+def _col(
+    *,
+    day_cutoff: int = 1_000_000,
+    db_rows: list | None = None,
+    cards: dict[int, tuple[int, list[str]]] | None = None,
+    models: dict[int, list[str]] | None = None,
+    fsrs_enabled: bool = False,
+):
+    """Build a mock collection with optional FSRS support."""
+    if cards is None:
+        cards = {}
+    if models is None:
+        models = {}
+    if db_rows is None:
+        db_rows = [(cid, "1") for cid in cards]
+
+    col = MagicMock()
+    col.sched.day_cutoff = day_cutoff
+    col.db.all.return_value = db_rows
+
+    # FSRS config
+    configs_for_update = MagicMock()
+    configs_for_update.fsrs = fsrs_enabled
+    col.decks.get_deck_configs_for_update.return_value = configs_for_update
+
+    def _get_card(cid):
+        if cid not in cards:
+            raise Exception(f"card {cid} not found")
+        mid, fields = cards[cid]
+        card = MagicMock()
+        card.note.return_value.mid = mid
+        card.note.return_value.fields = fields
+        return card
+
+    def _get_model(mid):
+        if mid not in models:
+            return None
+        return {"flds": [{"name": name, "ord": i} for i, name in enumerate(models[mid])]}
+
+    col.get_card = _get_card
+    col.models.get = _get_model
+    return col
+
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+
+class TestConstants:
+    def test_strategy_sets_disjoint(self):
+        assert SQL_STRATEGIES & FSRS_STRATEGIES == set()
+
+    def test_all_strategies_is_union(self):
+        assert ALL_STRATEGIES == SQL_STRATEGIES | FSRS_STRATEGIES
+
+    def test_period_map_keys(self):
+        assert set(PERIOD_MAP.keys()) == {"today", "yesterday", "week", "month", "year"}
+
+    def test_period_map_today_is_zero(self):
+        assert PERIOD_MAP["today"] == 0
+
+
+# ---------------------------------------------------------------------------
+# _build_suspended_clause
+# ---------------------------------------------------------------------------
+
+
+class TestBuildSuspendedClause:
+    def test_exclude(self):
+        clause = _build_suspended_clause(SUSPENDED_EXCLUDE)
+        assert "queue != -1" in clause
+
+    def test_only(self):
+        clause = _build_suspended_clause(SUSPENDED_ONLY)
+        assert "queue = -1" in clause
+
+    def test_include(self):
+        clause = _build_suspended_clause(SUSPENDED_INCLUDE)
+        assert clause == ""
+
+
+# ---------------------------------------------------------------------------
+# is_fsrs_enabled
+# ---------------------------------------------------------------------------
+
+
+class TestIsFsrsEnabled:
+    def test_fsrs_enabled(self):
+        col = _col(fsrs_enabled=True)
+        assert is_fsrs_enabled(col, 1) is True
+
+    def test_fsrs_disabled(self):
+        col = _col(fsrs_enabled=False)
+        assert is_fsrs_enabled(col, 1) is False
+
+    def test_no_deck_id(self):
+        col = _col()
+        assert is_fsrs_enabled(col, None) is False
+
+    def test_exception_returns_false(self):
+        col = MagicMock()
+        col.decks.get_deck_configs_for_update.side_effect = Exception("fail")
+        assert is_fsrs_enabled(col, 1) is False
+
+
+# ---------------------------------------------------------------------------
+# _score_by_sql
+# ---------------------------------------------------------------------------
+
+
+class TestScoreBySql:
+    def test_most_fails_filters_ease_1(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+        sql = col.db.all.call_args[0][0]
+        assert "ease = 1" in sql
+        assert "ease IN (1, 2)" not in sql
+
+    def test_most_fails_hards_filters_ease_1_and_2(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS_HARDS, 10, 0, SUSPENDED_EXCLUDE, None)
+        sql = col.db.all.call_args[0][0]
+        assert "ease IN (1, 2)" in sql
+
+    def test_suspended_exclude_clause(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+        sql = col.db.all.call_args[0][0]
+        assert "queue != -1" in sql
+
+    def test_suspended_only_clause(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_ONLY, None)
+        sql = col.db.all.call_args[0][0]
+        assert "queue = -1" in sql
+
+    def test_suspended_include_no_clause(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_INCLUDE, None)
+        sql = col.db.all.call_args[0][0]
+        # Should not contain suspended filter
+        assert "queue != -1" not in sql
+        assert "queue = -1" not in sql
+
+    def test_deck_filter(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, 42)
+        sql = col.db.all.call_args[0][0]
+        assert "cards.did = ?" in sql
+        # deck_id should be second param
+        params = col.db.all.call_args[0][1:]
+        assert 42 in params
+
+    def test_no_deck_filter(self):
+        col = _col()
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+        sql = col.db.all.call_args[0][0]
+        assert "cards.did" not in sql
+
+    def test_returns_db_rows(self):
+        col = _col(db_rows=[(1, "5"), (2, "3")])
+        result = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+        assert result == [(1, "5"), (2, "3")]
+
+    def test_time_boundary(self):
+        col = _col(day_cutoff=1_000_000)
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+        today_start_ms = col.db.all.call_args[0][1]
+        assert today_start_ms == (1_000_000 - 86400) * 1000
+
+    def test_days_back_boundary(self):
+        col = _col(day_cutoff=1_000_000)
+        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 6, SUSPENDED_EXCLUDE, None)
+        today_start_ms = col.db.all.call_args[0][1]
+        assert today_start_ms == (1_000_000 - 86400 * 7) * 1000
+
+
+# ---------------------------------------------------------------------------
+# _get_candidates_sql
+# ---------------------------------------------------------------------------
+
+
+class TestGetCandidatesSql:
+    def test_returns_distinct_cids(self):
+        col = _col(db_rows=[(1,), (2,), (3,)])
+        result = _get_candidates_sql(col, 0, SUSPENDED_EXCLUDE, None)
+        assert result == [1, 2, 3]
+
+    def test_suspended_filter_in_sql(self):
+        col = _col(db_rows=[])
+        _get_candidates_sql(col, 0, SUSPENDED_ONLY, None)
+        sql = col.db.all.call_args[0][0]
+        assert "queue = -1" in sql
+
+    def test_deck_filter(self):
+        col = _col(db_rows=[])
+        _get_candidates_sql(col, 0, SUSPENDED_EXCLUDE, 99)
+        sql = col.db.all.call_args[0][0]
+        assert "cards.did = ?" in sql
+
+
+# ---------------------------------------------------------------------------
+# _score_by_fsrs
+# ---------------------------------------------------------------------------
+
+
+class TestScoreByFsrs:
+    def _col_with_fsrs_cards(self, card_data):
+        """Build a mock col where cards have FSRS memory_state.
+
+        card_data: dict mapping cid → (difficulty, stability)
+        """
+        col = MagicMock()
+
+        def _get_card(cid):
+            if cid not in card_data:
+                raise Exception(f"card {cid} not found")
+            diff, stab = card_data[cid]
+            card = MagicMock()
+            card.memory_state.difficulty = diff
+            card.memory_state.stability = stab
+            return card
+
+        col.get_card = _get_card
+        return col
+
+    def test_hardest_sorts_by_difficulty_desc(self):
+        col = self._col_with_fsrs_cards({
+            1: (0.5, 10.0),
+            2: (0.9, 10.0),
+            3: (0.3, 10.0),
+        })
+        result = _score_by_fsrs(col, STRATEGY_HARDEST, [1, 2, 3], 10)
+        # Highest difficulty first
+        assert result[0][0] == 2  # D=0.9
+        assert result[1][0] == 1  # D=0.5
+        assert result[2][0] == 3  # D=0.3
+
+    def test_hardest_metric_format(self):
+        col = self._col_with_fsrs_cards({1: (0.85, 10.0)})
+        result = _score_by_fsrs(col, STRATEGY_HARDEST, [1], 10)
+        assert result[0][1] == "D: 0.85"
+
+    def test_fragile_sorts_by_stability_asc(self):
+        col = self._col_with_fsrs_cards({
+            1: (0.5, 30.0),
+            2: (0.5, 2.0),
+            3: (0.5, 15.0),
+        })
+        result = _score_by_fsrs(col, STRATEGY_FRAGILE, [1, 2, 3], 10)
+        # Lowest stability first
+        assert result[0][0] == 2  # S=2.0
+        assert result[1][0] == 3  # S=15.0
+        assert result[2][0] == 1  # S=30.0
+
+    def test_fragile_metric_format(self):
+        col = self._col_with_fsrs_cards({1: (0.5, 2.3)})
+        result = _score_by_fsrs(col, STRATEGY_FRAGILE, [1], 10)
+        assert result[0][1] == "S: 2.3d"
+
+    def test_forgotten_sorts_by_retrievability_asc(self):
+        col = MagicMock()
+        # cards with different retrievability
+        stats_map = {
+            1: MagicMock(fsrs_retrievability=0.9),
+            2: MagicMock(fsrs_retrievability=0.3),
+            3: MagicMock(fsrs_retrievability=0.6),
+        }
+        col.card_stats_data = lambda cid: stats_map[cid]
+        col.get_card = MagicMock()
+
+        result = _score_by_fsrs(col, STRATEGY_FORGOTTEN, [1, 2, 3], 10)
+        assert result[0][0] == 2  # R=0.3
+        assert result[1][0] == 3  # R=0.6
+        assert result[2][0] == 1  # R=0.9
+
+    def test_forgotten_metric_format(self):
+        col = MagicMock()
+        col.card_stats_data.return_value = MagicMock(fsrs_retrievability=0.42)
+        result = _score_by_fsrs(col, STRATEGY_FORGOTTEN, [1], 10)
+        assert result[0][1] == "R: 0.42"
+
+    def test_limit_applied(self):
+        col = self._col_with_fsrs_cards({
+            1: (0.9, 10.0),
+            2: (0.8, 10.0),
+            3: (0.7, 10.0),
+        })
+        result = _score_by_fsrs(col, STRATEGY_HARDEST, [1, 2, 3], 2)
+        assert len(result) == 2
+
+    def test_skips_cards_without_memory_state(self):
+        col = MagicMock()
+        card_with = MagicMock()
+        card_with.memory_state.difficulty = 0.5
+        card_without = MagicMock()
+        card_without.memory_state = None
+
+        def _get_card(cid):
+            return card_with if cid == 1 else card_without
+
+        col.get_card = _get_card
+        result = _score_by_fsrs(col, STRATEGY_HARDEST, [1, 2], 10)
+        assert len(result) == 1
+        assert result[0][0] == 1
+
+    def test_forgotten_skips_zero_retrievability(self):
+        col = MagicMock()
+        col.card_stats_data.return_value = MagicMock(fsrs_retrievability=0.0)
+        result = _score_by_fsrs(col, STRATEGY_FORGOTTEN, [1], 10)
+        assert len(result) == 0
+
+
+# ---------------------------------------------------------------------------
+# get_cards_by_strategy — dispatcher
+# ---------------------------------------------------------------------------
+
+
+class TestGetCardsByStrategy:
+    def test_sql_strategy_uses_sql(self):
+        col = _col(db_rows=[(1, "3")])
+        result = get_cards_by_strategy(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+        assert result == [(1, "3")]
+
+    def test_unknown_strategy_falls_back(self):
+        col = _col(db_rows=[(1, "1")])
+        result = get_cards_by_strategy(col, "nonexistent", 10, 0, SUSPENDED_EXCLUDE, None)
+        # Should fall back to most_fails and still return results
+        assert result == [(1, "1")]
+
+
+# ---------------------------------------------------------------------------
+# extract_card_data_by_strategy
+# ---------------------------------------------------------------------------
+
+
+class TestExtractCardDataByStrategy:
+    def test_basic_extraction(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["word1", "def1", "sent1"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, "3")],
+        )
+        data = extract_card_data_by_strategy(
+            col, _FULL_CONFIG, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None
+        )
+        assert len(data) == 1
+        assert data[0]["word"] == "word1"
+        assert data[0]["again_count"] == "3"
+
+    def test_empty_results(self):
+        col = _col(db_rows=[])
+        data = extract_card_data_by_strategy(
+            col, _FULL_CONFIG, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None
+        )
+        assert data == []
+
+    def test_skips_unconfigured_cards(self):
+        col = _col(
+            cards={1: (_MODEL_ID, ["word", "def", "sent"])},
+            models={_MODEL_ID: _MODEL_FIELDS},
+            db_rows=[(1, "1")],
+        )
+        data = extract_card_data_by_strategy(
+            col, {"mappings": {}}, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None
+        )
+        assert data == []
+
+
+# ---------------------------------------------------------------------------
+# Bridge command parsing — refresh_cards
+# ---------------------------------------------------------------------------
+
+
+class TestRefreshCardsBridgeCommand:
+    def test_parse_refresh_cards_command(self):
+        payload = {"strategy": "most_fails", "period": "week", "suspended": "exclude"}
+        url = "refresh_cards:" + json.dumps(payload)
+        prefix = "refresh_cards:"
+        assert url.startswith(prefix)
+        parsed = json.loads(url[len(prefix):])
+        assert parsed["strategy"] == "most_fails"
+        assert parsed["period"] == "week"
+        assert parsed["suspended"] == "exclude"
+
+    def test_command_prefix_detection(self):
+        url = 'refresh_cards:{"strategy":"most_fails"}'
+        assert url.startswith("refresh_cards:")
+        assert not url.startswith("generate_story:")
