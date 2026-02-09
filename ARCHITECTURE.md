@@ -6,7 +6,7 @@ This document describes the architectural decisions, module organization, and te
 
 Anki Short Story is built as a pure Python add-on that integrates with Anki's hook system and congrats page. It uses Jinja2 templates for both LLM prompts and HTML generation, vendored dependencies for portability, and pure functions for testability.
 
-**Core workflow**: Query problematic cards → Extract field data → Render HTML template → Inject into congrats page → Generate story via LLM API on user request.
+**Core workflow**: Select cards by strategy → Extract field data → Render HTML template → Inject into congrats page → Generate story via LLM API on user request.
 
 ## Architectural Decisions
 
@@ -224,15 +224,19 @@ templates/
 
 ### Core Logic
 
-**`problematic_cards.py`** (pure data access — no HTML/UI)
-- `get_problematic_cards(col, limit, days_back, deck_id)` - SQL query for cards with ease=1
-  - Queries revlog table for today's reviews (based on `day_cutoff`)
-  - Filters: ease=1 (Again button), type!=4 (not rescheduled), specific deck
-  - Returns: `[(card_id, again_count), ...]` sorted by count descending
+**`card_strategies.py`** (card selection — multiple strategies, no UI)
+- `get_cards_by_strategy(col, strategy, limit, days_back, suspended, deck_id)` - Unified card selection
+  - SQL strategies: `most_fails` (ease=1), `most_fails_hards` (ease=1,2)
+  - FSRS strategies: `hardest` (difficulty), `fragile` (stability), `forgotten` (retrievability)
+  - Returns: `[(card_id, metric_display), ...]` sorted by metric
+- `extract_card_data_by_strategy(...)` - Combines strategy selection with field extraction
+- `has_cards_by_strategy(col, days_back, suspended, deck_id)` - Lightweight existence check (LIMIT 1)
+- `is_fsrs_enabled(col, deck_id)` - Check FSRS status for a deck
+
+**`problematic_cards.py`** (card field extraction utilities — no HTML/UI)
+- `extract_single_card(col, cid, metric, mappings)` - Extract fields for one card using config mappings
 - `strip_html(text)` - Removes HTML tags with regex
-- `extract_card_data(col, config, limit, days_back, deck_id)` - Extracts displayable card data
-  - Filters cards by note type mappings in config
-  - Returns: `[{word, definition, sentence, again_count}, ...]`
+- `CARD_FIELDS`, `CARD_FIELD_DESCRIPTIONS` - Constants used by prompt validation
 
 ### LLM Integration
 
@@ -254,8 +258,9 @@ templates/
 ### UI
 
 **`congrats_page.py`**
-- `build_html(col, config, limit, days_back, deck_id)` - Builds HTML for congrats page
-  - Combines data from `problematic_cards` with templates from `templates.py`
+- `build_html(col, config, deck_id)` - Builds HTML for congrats page
+  - Routes through `story_service.get_cards_for_story_with_strategy()` for card data
+  - Uses `card_strategies.has_cards_by_strategy()` for lightweight existence check
   - Returns: HTML string or None (if no cards)
   - Shows instruction message if cards exist but note types not mapped
 - `on_overview_did_refresh(overview)` - Hook callback when congrats page loads
@@ -278,13 +283,15 @@ templates/
 - `setup_reviewer_menu()` - Registers hook for reviewer context menu
   - Adds "Generate Short Story" to reviewer's More menu
 
-**`story_service.py`**
-- `get_cards_for_story(col, config, deck_id)` - Get problematic cards for display
-- `filter_cards_by_ids(all_cards, card_ids)` - Filter to specific card IDs
-- `generate_story(col, config, deck_id, card_ids)` - Core story generation
+**`story_service.py`** (service layer — orchestrates card selection and story generation)
+- `get_cards_for_story_with_strategy(col, config, strategy, period, suspended, deck_id)` - Get cards using configurable strategy
+- `get_card_data_by_ids(col, config, card_ids)` - Extract field data for specific card IDs (used when user selects cards in UI)
+- `generate_story(col, config, deck_id, card_data)` - Core story generation
+  - Accepts pre-fetched `card_data` or queries using config defaults as fallback
   - Returns `(story, prompt, error)` tuple
   - Pure function, no UI dependencies
   - Called by both congrats page and reviewer dialog
+- `refine_story(config, conversation, tweak)` - Refine story via conversation history
 
 **`templates.py`** (generic rendering utilities)
 - `render_template(template_name, **context)` - Renders HTML from template files
@@ -394,13 +401,13 @@ templates/
 
 `overview.mw.col.decks.get_current_id()` retrieves current deck to filter problematic cards.
 
-### 3. Query Problematic Cards
+### 3. Select Cards by Strategy
 
-`get_problematic_cards()` in `problematic_cards.py` queries revlog table: ease=1 (Again button), type!=4 (not rescheduled), today's reviews only, filtered by deck. Returns card IDs with again counts, sorted descending.
+`card_strategies.get_cards_by_strategy()` selects cards using the configured strategy (default: `most_fails`). SQL strategies query revlog; FSRS strategies use card memory state. Returns `[(card_id, metric), ...]`.
 
 ### 4. Extract Card Data
 
-`extract_card_data()` retrieves notes for each card, checks config mappings for note type, extracts fields, strips HTML, replaces empty fields with "(empty)". Returns list of dicts with word/definition/sentence/again_count.
+`story_service.get_cards_for_story_with_strategy()` combines strategy selection with field extraction via `problematic_cards.extract_single_card()`. Checks config mappings for note type, strips HTML, replaces empty fields with "(empty)". Returns list of dicts with word/definition/sentence/again_count.
 
 ### 5. Build HTML
 
@@ -496,8 +503,10 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         "max_tokens": 1000
     },
     "card_selection": {
-        "limit": 10,        # number of words to include
-        "days_back": 0      # 0 = today only, 1 = today + yesterday
+        "limit": 10,              # number of words to include
+        "strategy": "most_fails", # most_fails, most_fails_hards, hardest, fragile, forgotten
+        "period": "today",        # today, yesterday, week, month, year
+        "suspended": "exclude"    # exclude, include, only
     },
     "tweaks": [              # tweak buttons shown after story generation
         {"label": "Shorter", "prompt": "Make the story shorter"},
@@ -520,13 +529,8 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 ### What's Tested (Automated)
 
-**`test_problematic_cards.py`** (39 tests)
-- `_strip_html()` - HTML stripping correctness
-- `get_problematic_cards()` - SQL query correctness
-  - Today boundary calculation
-  - Filters (ease=1, type!=4)
-  - Ordering (descending by count)
-  - Limit parameter
+**`test_problematic_cards.py`**
+- `strip_html()` - HTML stripping correctness
 - `build_html()` - HTML generation
   - None when no cards
   - Contains word fields
@@ -535,12 +539,8 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
   - Deleted cards skipped
   - Instruction message when note types not mapped
   - Empty field placeholder
-- `extract_card_data()` - Field extraction with config
-  - Basic extraction
-  - Skips unconfigured note types
-  - Multiple cards
-  - HTML stripping
-  - Empty field handling
+  - Config/field-mapping logic (unconfigured MID, partial mappings, stale mappings)
+  - Interactive UI elements (card data JSON, word tags, generate button)
 
 **`test_prompt.py`** (9 tests)
 - `render_prompt()` - Jinja2 prompt rendering
@@ -606,13 +606,15 @@ Custom Jinja2 filters: Can register functions in `_env.filters` (e.g., `make_cli
 ## File Organization Principles
 
 ### Separation of Concerns
-- **Data** (`problematic_cards.py`) separated from **Logic** (`story_service.py`) and **UI** (`congrats_page.py`, `reviewer_menu.py`)
-- **Settings** split into `settings/` package with 4 tab files (fields, AI, params, tweaks)
+- **Card selection** (`card_strategies.py`) separated from **field extraction** (`problematic_cards.py`), **service orchestration** (`story_service.py`), and **UI** (`congrats_page.py`, `reviewer_menu.py`)
+- All card selection routes through a single path: `card_strategies` → `story_service` → UI
+- **Settings** split into `settings/` package with tab files (fields, AI, params, tweaks, TTS)
 - **Templates** separate from Python (`.html` files)
 - **Rendering** (`templates.py`) is generic; business-specific rendering lives in the UI module that needs it
 
 ### Module Independence
-- `problematic_cards.py` is pure functions, fully testable
+- `card_strategies.py` encapsulates all selection algorithms (SQL and FSRS), fully testable
+- `problematic_cards.py` provides field extraction utilities, no selection logic
 - `prompt.py` is standalone (no Anki dependencies)
 - `llm.py` is API-agnostic dispatcher (easy to add providers)
 
@@ -673,7 +675,7 @@ Module layering is enforced by `tests/test_architecture/`, which parses source f
 
 | Layer | Modules | May import aqt/anki at module level? |
 |-------|---------|--------------------------------------|
-| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `settings.auto_mapping`, `prompt_validator`, `prompt_enhancer` | No |
+| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `card_strategies`, `settings.auto_mapping`, `prompt_validator`, `prompt_enhancer`, `tts` | No |
 | Bridge | `bridge_handler` | No (lazy imports in functions OK) |
 | UI | `congrats_page`, `reviewer_menu` | Yes |
 | Settings | `settings` | Yes |

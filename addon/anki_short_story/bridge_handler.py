@@ -120,13 +120,20 @@ def _handle_generate(
 
     from aqt import mw
 
-    from .story_service import generate_story
+    from .story_service import generate_story, get_card_data_by_ids
 
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
     def _do_call():
         logger.debug("Starting LLM call in background thread")
-        story, prompt, error = generate_story(mw.col, config, deck_id=deck_id, card_ids=card_ids)
+        # Fetch card data by IDs directly — avoids re-querying with a
+        # potentially different strategy than what the user selected.
+        fetched_card_data = None
+        if card_ids is not None:
+            fetched_card_data = get_card_data_by_ids(mw.col, config, card_ids)
+        story, prompt, error = generate_story(
+            mw.col, config, deck_id=deck_id, card_data=fetched_card_data,
+        )
         logger.debug("generate_story completed, story=%s, error=%s", story is not None, error)
 
         def _update_ui():

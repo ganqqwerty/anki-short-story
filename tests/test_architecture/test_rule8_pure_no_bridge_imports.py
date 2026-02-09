@@ -43,5 +43,8 @@ class TestPureModulesNoBridgeImports:
     def test_prompt_enhancer(self) -> None:
         self._check("prompt_enhancer")
 
+    def test_card_strategies(self) -> None:
+        self._check("card_strategies")
+
     def test_tts(self) -> None:
         self._check("tts")

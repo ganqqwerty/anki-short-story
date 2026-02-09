@@ -1,8 +1,9 @@
 """
-Problematic cards data access — SQL queries and card data extraction.
+Card field extraction utilities.
 
 Pure data module: no HTML rendering, no UI dependencies.
-To change what "problematic" means, edit get_problematic_cards() only.
+Card *selection* logic (strategies, SQL queries) lives in card_strategies.py.
+This module provides field extraction for individual cards and shared constants.
 """
 
 from __future__ import annotations
@@ -27,54 +28,6 @@ CARD_FIELD_DESCRIPTIONS: dict[str, str] = {
     "card_id": "unique card ID",
 }
 CARD_FIELDS: frozenset[str] = frozenset(CARD_FIELD_DESCRIPTIONS)
-
-
-def get_problematic_cards(
-    col: Collection,
-    limit: int = 10,
-    days_back: int = 0,
-    deck_id: int | None = None
-) -> list[tuple[int, int]]:
-    """Return most-problematic cards as [(card_id, again_count), ...].
-
-    Args:
-        col: Anki collection
-        limit: Maximum number of cards to return (default: 10)
-        days_back: How many days before today to include (0 = today only, 1 = today + yesterday, etc.)
-        deck_id: Filter to specific deck (None = all decks)
-
-    Currently defined as: cards answered Again (ease=1), ranked by
-    how many times Again was pressed.  Edit this function to refine the
-    definition (e.g. weight by interval, include Hard, factor in time spent).
-    """
-    logger.debug("get_problematic_cards: limit=%d, days_back=%d, deck_id=%s", limit, days_back, deck_id)
-    # Calculate time boundary
-    cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
-    today_start_ms = cutoff_seconds * 1000
-
-    # Build SQL with optional deck filter
-    sql = """
-        SELECT r.cid, count(*) as again_count
-        FROM revlog r
-        WHERE r.id > ?
-          AND r.ease = 1
-          AND r.type != 4
-    """
-    params: list = [today_start_ms]
-
-    if deck_id is not None:
-        sql += " AND r.cid IN (SELECT id FROM cards WHERE did = ?)"
-        params.append(deck_id)
-
-    sql += f"""
-        GROUP BY r.cid
-        ORDER BY again_count DESC
-        LIMIT {limit}
-    """
-
-    rows: list[tuple[int, int]] = col.db.all(sql, *params)
-    logger.debug("get_problematic_cards: found %d rows", len(rows))
-    return rows
 
 
 def strip_html(text: str) -> str:
@@ -125,41 +78,5 @@ def extract_single_card(
         "again_count": str(again_count),
     }
 
-
-def extract_card_data(
-    col: Collection,
-    config: dict | None,
-    limit: int = 10,
-    days_back: int = 0,
-    deck_id: int | None = None
-) -> list[dict[str, str | int]]:
-    """Return card data for all problematic cards with valid mappings.
-
-    Args:
-        col: Anki collection
-        config: Config dict with field mappings
-        limit: Maximum number of cards to return (default: 10)
-        days_back: How many days before today to include (0 = today only, 1 = today + yesterday, etc.)
-        deck_id: Filter to specific deck (None = all decks)
-
-    Returns:
-        List of dicts with keys: card_id, word, definition, sentence, again_count.
-        Cards whose Note Type is unconfigured or whose model was deleted are skipped.
-    """
-    logger.debug("extract_card_data: limit=%d, days_back=%d, deck_id=%s", limit, days_back, deck_id)
-    mappings: dict[str, dict[str, str]] = (config or {}).get("mappings", {})
-
-    results = get_problematic_cards(col, limit=limit, days_back=days_back, deck_id=deck_id)
-    if not results:
-        return []
-
-    card_data: list[dict[str, str | int]] = []
-    for cid, again_count in results:
-        entry = extract_single_card(col, cid, again_count, mappings)
-        if entry is not None:
-            card_data.append(entry)
-
-    logger.debug("extract_card_data: %d cards extracted", len(card_data))
-    return card_data
 
 

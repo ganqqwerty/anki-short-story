@@ -51,5 +51,8 @@ class TestPureModulesNoDependencyOnUI:
     def test_tts(self) -> None:
         self._check("tts")
 
+    def test_card_strategies(self) -> None:
+        self._check("card_strategies")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")

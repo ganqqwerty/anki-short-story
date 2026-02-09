@@ -210,6 +210,42 @@ def _score_by_fsrs(
 # Public API
 # ---------------------------------------------------------------------------
 
+def has_cards_by_strategy(
+    col: Collection,
+    days_back: int,
+    suspended: str,
+    deck_id: int | None,
+) -> bool:
+    """Check whether any reviewed cards exist for the given filters.
+
+    Lightweight check (LIMIT 1) used to distinguish "no cards at all"
+    from "cards exist but note types aren't mapped" on the congrats page.
+    """
+    cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
+    today_start_ms = cutoff_seconds * 1000
+
+    suspended_clause = _build_suspended_clause(suspended)
+    deck_clause = ""
+    params: list[int] = [today_start_ms]
+    if deck_id is not None:
+        deck_clause = "AND cards.did = ?"
+        params.append(deck_id)
+
+    sql = f"""
+        SELECT 1
+        FROM revlog r
+        JOIN cards ON cards.id = r.cid
+        WHERE r.id > ?
+          AND r.type != 4
+          {suspended_clause}
+          {deck_clause}
+        LIMIT 1
+    """
+
+    rows = col.db.all(sql, *params)
+    return len(rows) > 0
+
+
 def get_cards_by_strategy(
     col: Collection,
     strategy: str,

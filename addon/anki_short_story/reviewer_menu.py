@@ -189,9 +189,16 @@ def _generate_from_reviewer(reviewer) -> None:
 
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
-    # Get cards for story generation
-    from .story_service import get_cards_for_story
-    cards = get_cards_for_story(mw.col, config, deck_id=deck_id)
+    # Get cards for story generation using config defaults
+    from .story_service import get_cards_for_story_with_strategy
+    card_sel = config.get("card_selection", {})
+    cards = get_cards_for_story_with_strategy(
+        mw.col, config,
+        strategy=card_sel.get("strategy", "most_fails"),
+        period=card_sel.get("period", "today"),
+        suspended=card_sel.get("suspended", "exclude"),
+        deck_id=deck_id,
+    )
 
     if not cards:
         showInfo("No problematic cards found for this deck.")

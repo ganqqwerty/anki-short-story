@@ -1,14 +1,13 @@
-"""Tests for problematic_cards.py — runs outside Anki via mocks in conftest.py.
+"""Tests for problematic_cards.py and congrats_page.build_html.
+
+Tests run outside Anki via mocks in conftest.py.
 
 What these protect against:
-  - Regressions in query logic (wrong SQL, wrong date boundary)
   - Regressions in HTML generation (missing fields, broken escaping)
   - Crashes on edge cases (deleted cards, empty fields)
+  - Field extraction logic (strip_html, extract_single_card)
 
-What they DON'T protect against (needs manual verification after Anki updates):
-  - Hook name changes          → check gui_hooks.py in Anki's site-packages
-  - Congrats page DOM changes  → check congrats.js in Anki's web bundle
-  - revlog schema changes      → would surface as empty results inside Anki
+Card *selection* SQL is tested in test_card_strategies.py.
 """
 
 import json
@@ -16,8 +15,6 @@ from unittest.mock import MagicMock
 
 from anki_short_story.congrats_page import build_html
 from anki_short_story.problematic_cards import (
-    extract_card_data,
-    get_problematic_cards,
     strip_html,
 )
 
@@ -39,18 +36,25 @@ def _col(
               this dict will raise on get_card() (simulates a deleted card).
     models  – {model_id: [field_name, ...]}.  Used by col.models.get(); any
               model_id not present returns None (simulates a deleted note type).
-    db_rows – what db.all() returns.  Defaults to one row per card, count = 1.
+    db_rows – scored rows returned by _score_by_sql: [(cid, "count"), ...].
+              Defaults to one row per card with count "1".
+              Also controls has_cards_by_strategy: if non-empty, returns [(1,)].
     """
     if cards is None:
         cards = {}
     if models is None:
         models = {}
     if db_rows is None:
-        db_rows = [(cid, 1) for cid in cards]
+        db_rows = [(cid, "1") for cid in cards]
 
     col = MagicMock()
     col.sched.day_cutoff = day_cutoff
-    col.db.all.return_value = db_rows
+
+    # build_html makes two db.all calls:
+    # 1. has_cards_by_strategy → [(1,)] or []
+    # 2. _score_by_sql → db_rows
+    has_result = [(1,)] if db_rows else []
+    col.db.all.side_effect = [has_result, db_rows]
 
     def _get_card(cid):
         if cid not in cards:
@@ -118,50 +122,6 @@ class TestStripHtml:
 
 
 # ---------------------------------------------------------------------------
-# get_problematic_cards  –  SQL correctness
-# ---------------------------------------------------------------------------
-
-
-class TestGetProblematicCards:
-    def test_today_boundary_calculation(self):
-        """today_start_ms must equal (day_cutoff - 86400) * 1000."""
-        col = _col(day_cutoff=1_000_000)
-        get_problematic_cards(col)
-        # db.all is called as db.all(sql, today_start_ms)
-        _, today_start_ms = col.db.all.call_args[0]
-        assert today_start_ms == (1_000_000 - 86400) * 1000
-
-    def test_filters_ease_1_only(self):
-        col = _col()
-        get_problematic_cards(col)
-        sql = col.db.all.call_args[0][0]
-        assert "ease = 1" in sql
-
-    def test_excludes_resched_type(self):
-        col = _col()
-        get_problematic_cards(col)
-        sql = col.db.all.call_args[0][0]
-        assert "type != 4" in sql
-
-    def test_ordered_descending(self):
-        col = _col()
-        get_problematic_cards(col)
-        sql = col.db.all.call_args[0][0].upper()
-        assert "ORDER BY" in sql
-        assert sql.index("ORDER BY") < sql.index("DESC")
-
-    def test_limited_to_10(self):
-        col = _col()
-        get_problematic_cards(col)
-        sql = col.db.all.call_args[0][0].upper()
-        assert "LIMIT 10" in sql
-
-    def test_returns_db_rows_verbatim(self):
-        col = _col(db_rows=[(111, 5), (222, 2)])
-        assert get_problematic_cards(col) == [(111, 5), (222, 2)]
-
-
-# ---------------------------------------------------------------------------
 # build_html  –  end-to-end output
 # ---------------------------------------------------------------------------
 
@@ -186,7 +146,7 @@ class TestBuildHtml:
         col = _col(
             cards={1: (_MODEL_ID, ["x", "d", "s"])},
             models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(1, 7)],
+            db_rows=[(1, "7")],
         )
         html = build_html(col, _FULL_CONFIG)
         assert "7" in html
@@ -205,14 +165,14 @@ class TestBuildHtml:
         col = _col(
             cards={1: (_MODEL_ID, ["kept", "d", "s"])},
             models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(1, 1), (999, 3)],
+            db_rows=[(1, "1"), (999, "3")],
         )
         html = build_html(col, _FULL_CONFIG)
         assert "kept" in html
 
     def test_all_cards_deleted_shows_instruction(self):
         """Problematic cards exist in revlog but can't be retrieved → show instruction."""
-        html = build_html(_col(cards={}, db_rows=[(999, 1)]), _FULL_CONFIG)
+        html = build_html(_col(cards={}, db_rows=[(999, "1")]), _FULL_CONFIG)
         assert html is not None
         assert "not configured yet" in html
         assert "Tools → Add-ons" in html
@@ -229,7 +189,7 @@ class TestBuildHtml:
         col = _col(
             cards={1: (_MODEL_ID, ["word", "d", "s"])},
             models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(1, 3)],
+            db_rows=[(1, "3")],
         )
         html = build_html(col, _FULL_CONFIG)
         assert "&times;" in html  # the × character entity
@@ -363,82 +323,6 @@ class TestBuildHtmlWithConfig:
 
 
 # ---------------------------------------------------------------------------
-# extract_card_data — data extraction for LLM prompts
-# ---------------------------------------------------------------------------
-
-
-class TestExtractCardData:
-    """Tests for extract_card_data — used by both build_html and LLM prompt builder."""
-
-    def test_extract_card_data_basic(self):
-        col = _col(
-            cards={1: (_MODEL_ID, ["word1", "def1", "sent1"])},
-            models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(1, 3)],
-        )
-        data = extract_card_data(col, _FULL_CONFIG)
-        assert len(data) == 1
-        assert data[0]["word"] == "word1"
-        assert data[0]["definition"] == "def1"
-        assert data[0]["sentence"] == "sent1"
-        assert data[0]["again_count"] == "3"
-
-    def test_extract_card_data_skips_unconfigured(self):
-        col = _col(
-            cards={1: (_MODEL_ID, ["word", "def", "sent"])},
-            models={_MODEL_ID: _MODEL_FIELDS},
-        )
-        data = extract_card_data(col, {"mappings": {}})  # no mapping for _MODEL_ID
-        assert data == []
-
-    def test_extract_card_data_multiple_cards(self):
-        col = _col(
-            cards={
-                1: (_MODEL_ID, ["w1", "d1", "s1"]),
-                2: (_MODEL_ID, ["w2", "d2", "s2"]),
-            },
-            models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(1, 1), (2, 5)],
-        )
-        data = extract_card_data(col, _FULL_CONFIG)
-        assert len(data) == 2
-        assert data[0]["word"] == "w1"
-        assert data[1]["word"] == "w2"
-        assert data[1]["again_count"] == "5"
-
-    def test_extract_card_data_strips_html(self):
-        col = _col(
-            cards={1: (_MODEL_ID, ["<b>word</b>", "<i>def</i>", "<br>sent"])},
-            models={_MODEL_ID: _MODEL_FIELDS},
-        )
-        data = extract_card_data(col, _FULL_CONFIG)
-        assert len(data) == 1
-        assert data[0]["word"] == "word"
-        assert data[0]["definition"] == "def"
-        assert data[0]["sentence"] == "sent"
-
-    def test_extract_card_data_empty_field(self):
-        col = _col(
-            cards={1: (_MODEL_ID, ["", "def", "sent"])},
-            models={_MODEL_ID: _MODEL_FIELDS},
-        )
-        data = extract_card_data(col, _FULL_CONFIG)
-        assert len(data) == 1
-        assert data[0]["word"] == "(empty)"
-
-    def test_extract_card_data_includes_card_id(self):
-        """Each card data dict should include the card_id for filtering."""
-        col = _col(
-            cards={42: (_MODEL_ID, ["word", "def", "sent"])},
-            models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(42, 1)],
-        )
-        data = extract_card_data(col, _FULL_CONFIG)
-        assert len(data) == 1
-        assert data[0]["card_id"] == 42
-
-
-# ---------------------------------------------------------------------------
 # build_html — interactive UI elements
 # ---------------------------------------------------------------------------
 
@@ -453,7 +337,7 @@ class TestBuildHtmlInteractive:
         return _col(
             cards={cid: (mid, fields)},
             models={mid: _MODEL_FIELDS},
-            db_rows=[(cid, 1)],
+            db_rows=[(cid, "1")],
         )
 
     def test_contains_cards_json_data(self):
@@ -517,7 +401,7 @@ class TestBuildHtmlInteractive:
                 20: (_MODEL_ID, ["w2", "d2", "s2"]),
             },
             models={_MODEL_ID: _MODEL_FIELDS},
-            db_rows=[(10, 1), (20, 2)],
+            db_rows=[(10, "1"), (20, "2")],
         )
         html = build_html(col, _FULL_CONFIG)
         assert 'data-card-id="10"' in html
