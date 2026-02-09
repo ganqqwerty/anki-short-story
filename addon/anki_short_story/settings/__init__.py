@@ -24,6 +24,7 @@ from .fields_tab import create_fields_tab, save_mappings
 from .params_tab import (
     create_params_tab,
     get_debug_logging,
+    get_show_story_on_congrats,
     save_params_config,
 )
 from .tts_tab import create_tts_tab, save_tts_config
@@ -90,6 +91,7 @@ class SettingsDialog(QDialog):
             "llm": save_ai_config(self._ai_widgets, self._config),
             "tts": save_tts_config(self._tts_widgets),
             "tweaks": save_tweaks_config(self._tweaks_widgets),
+            "show_story_on_congrats": get_show_story_on_congrats(self._params_widgets),
             "debug_logging": debug,
         }
 

@@ -6,7 +6,7 @@ This document describes the architectural decisions, module organization, and te
 
 Anki Short Story is built as a pure Python add-on that integrates with Anki's hook system and congrats page. It uses Jinja2 templates for both LLM prompts and HTML generation, vendored dependencies for portability, and pure functions for testability.
 
-**Core workflow**: Select cards by strategy → Extract field data → Render HTML template → Inject into congrats page → Generate story via LLM API on user request.
+**Core workflow**: Select cards by strategy → Extract field data → Open story dialog popup → Generate story via LLM API on user request.
 
 ## Architectural Decisions
 
@@ -98,9 +98,6 @@ Anki Short Story is built as a pure Python add-on that integrates with Anki's ho
 **Structure**:
 ```
 templates/
-  congrats/              — page-level templates
-    problematic_cards.html
-    instruction_message.html
   story/                 — story generator UI
     story_generator.html  — complete UI with word tags, button, and JS
   components/            — reusable components
@@ -123,7 +120,7 @@ templates/
 
 **Why**: API calls can take 2-10 seconds. Blocking the main thread would freeze Anki's UI.
 
-**Implementation**: `congrats_page.py` spawns `threading.Thread` for `call_llm()`.
+**Implementation**: `bridge_handler.py` spawns `threading.Thread` for `call_llm()`.
 
 **Benefits**:
 - UI remains responsive during API calls
@@ -140,7 +137,7 @@ templates/
 
 **Why**: Anki's congrats page is a SvelteKit app. JavaScript must communicate with Python add-on code.
 
-**Implementation**: Button uses `pycmd('generate_story')`, handler wraps `overview._linkHandler` in `congrats_page.py`, which handles story generation directly.
+**Implementation**: Button uses `pycmd('generate_story')`, handled via `StoryWebDialog._on_bridge_cmd()` which dispatches to `bridge_handler.py`.
 
 **Benefits**:
 - Clean integration with Anki's modern UI
@@ -148,25 +145,25 @@ templates/
 - Standard Anki pattern (used by many add-ons)
 
 **Trade-offs**:
-- Must wrap `_linkHandler` to intercept specific commands
 - Bridge is one-way (JS → Python); updates require `web.eval()`
 
-### 8. DOM Injection with Polling
+### 8. Story Dialog Popup on Congrats
 
-**Decision**: Poll for `#congrats` element before injecting HTML.
+**Decision**: Open a `StoryWebDialog` popup when a review session ends, instead of injecting HTML into the congrats page DOM.
 
-**Why**: Congrats page is a SvelteKit app that loads asynchronously. The DOM may not be ready when the hook fires.
+**Why**: DOM injection into Anki's SvelteKit congrats page was fragile (dependent on CSS class names, required polling, manual `<script>` eval). A standalone dialog reuses the same `StoryWebDialog` already used from the reviewer More menu.
 
-**Implementation**: See `inject_into_congrats()` in `congrats_page.py`. Polls every 50ms for up to 5 seconds, injects when found.
+**Implementation**: `congrats_page.py` hooks `overview_did_refresh`, checks `show_story_on_congrats` setting, fetches cards, and opens `StoryWebDialog.exec()`.
 
 **Benefits**:
-- Reliable injection even with async page load
-- Graceful fallback (gives up after 5 seconds)
-- No race conditions
+- No dependency on SvelteKit internals or DOM structure
+- Single code path for story dialog (shared with reviewer menu)
+- Configurable via settings checkbox (can be disabled)
+- No JavaScript polling or manual script evaluation
 
 **Trade-offs**:
-- Slightly delayed injection (up to 5 seconds worst case)
-- Polling adds small overhead (mitigated by 100ms interval)
+- Story is in a separate window rather than inline on the congrats page
+- Dialog is modal (blocks interaction with Anki until closed)
 
 ### 9. Minimal External Dependencies
 
@@ -257,31 +254,24 @@ templates/
 
 ### UI
 
-**`congrats_page.py`**
-- `build_html(col, config, deck_id)` - Builds HTML for congrats page
-  - Routes through `story_service.get_cards_for_story_with_strategy()` for card data
-  - Uses `card_strategies.has_cards_by_strategy()` for lightweight existence check
-  - Returns: HTML string or None (if no cards)
-  - Shows instruction message if cards exist but note types not mapped
-- `on_overview_did_refresh(overview)` - Hook callback when congrats page loads
-  - Gets current deck ID
-  - Builds HTML via `build_html()`
-  - Injects into congrats page
-  - Sets up bridge handler
-- `inject_into_congrats(overview, html)` - DOM injection with polling
-  - Polls for `.congrats` element (up to 5 seconds)
-  - Injects HTML via `web.eval()`
-- `_setup_bridge_handler(overview)` - Wraps `overview._linkHandler`
-  - Intercepts bridge commands via `bridge_handler.dispatch_bridge_command()`
-
-**`reviewer_menu.py`**
-- `_render_story_generator(cards, tweaks)` - Renders standalone story generator HTML document
-  - Wraps `story_generator.html` template in full HTML document for `AnkiWebView`
-- `StoryWebDialog` - Modal dialog for story generation during review
+**`story_dialog.py`** (self-contained story dialog)
+- `StoryWebDialog` - Modal dialog for story generation
   - Uses `AnkiWebView` with `_render_story_generator()`
   - Bridge command handling via `bridge_handler.dispatch_bridge_command()`
+  - `open_if_cards(parent, deck_id)` - Class method: fetches cards, opens dialog if any exist, returns `True`/`False`
+- `_render_story_generator(cards, tweaks)` - Renders standalone story generator HTML document
+
+**`congrats_page.py`**
+- `on_overview_did_refresh(overview)` - Hook callback when congrats page loads
+  - Checks `show_story_on_congrats` setting (default: True)
+  - Gets current deck ID
+  - Delegates to `StoryWebDialog.open_if_cards()`
+  - Tracks `_shown_this_session` flag to show dialog only once per session
+
+**`reviewer_menu.py`**
 - `setup_reviewer_menu()` - Registers hook for reviewer context menu
   - Adds "Generate Short Story" to reviewer's More menu
+- `_generate_from_reviewer(reviewer)` - Delegates to `StoryWebDialog.open_if_cards()`
 
 **`story_service.py`** (service layer — orchestrates card selection and story generation)
 - `get_cards_for_story_with_strategy(col, config, strategy, period, suspended, deck_id)` - Get cards using configurable strategy
@@ -330,9 +320,11 @@ templates/
 - `create_params_tab(config)` - Creates "Story generation params" tab
   - Card limit combo box (5, 10, 15)
   - Days back input (0 = today only)
+  - Show story on congrats checkbox (auto-open dialog after review)
   - Returns: `(QWidget, ParamsWidgets)`
 - `save_params_config(widgets)` - Extracts params from UI
   - Returns: `{limit, days_back}`
+- `get_show_story_on_congrats(widgets)` - Extracts show story toggle
 
 **`settings/tweaks_tab.py`**
 - Creates "Tweaks" tab for managing tweak buttons
@@ -369,15 +361,6 @@ templates/
 
 ### Templates
 
-**`templates/congrats/problematic_cards.html`**
-- Main wrapper template for congrats page
-- Conditionally shows instruction message or story generator
-- Includes: `instruction_message.html`, `story/story_generator.html`
-
-**`templates/congrats/instruction_message.html`**
-- Shows when problematic cards exist but note types aren't mapped
-- Guides user to settings
-
 **`templates/story/story_generator.html`**
 - Self-contained story generator UI (used by both congrats page and reviewer dialog)
 - Word tags with click-to-browse and remove functionality
@@ -409,21 +392,17 @@ templates/
 
 `story_service.get_cards_for_story_with_strategy()` combines strategy selection with field extraction via `problematic_cards.extract_single_card()`. Checks config mappings for note type, strips HTML, replaces empty fields with "(empty)". Returns list of dicts with word/definition/sentence/again_count.
 
-### 5. Build HTML
+### 5. Open Story Dialog
 
-`build_html()` prepares context with show_instruction flag and cards list, calls `render_template()`. Jinja2 conditionally includes instruction message or card list with story UI. Returns HTML string.
+If `show_story_on_congrats` is enabled, `congrats_page.py` calls `StoryWebDialog.open_if_cards(mw, deck_id)`. The class method fetches cards via config defaults — if cards exist it opens the dialog, which renders the `story_generator.html` template in an `AnkiWebView`.
 
-### 6. Inject into Congrats Page
+### 6. User Clicks "Generate Story"
 
-`inject_into_congrats()` generates JavaScript that polls for #congrats element (100ms intervals, 5 second timeout), injects HTML via `insertAdjacentHTML` when found. Executes via `overview.web.eval()`.
+Button's `pycmd('generate_story:[...]')` triggers Anki bridge with selected card IDs as JSON. `StoryWebDialog._on_bridge_cmd()` dispatches via `bridge_handler.dispatch_bridge_command()`.
 
-### 7. User Clicks "Generate Story"
+### 7. Generate Story in Background
 
-Button's `pycmd('generate_story:[...]')` triggers Anki bridge with selected card IDs as JSON. Wrapped handler in `congrats_page.py` intercepts, calls `_handle_generate_story(card_ids)`.
-
-### 8. Generate Story in Background
-
-`_handle_generate_story()` shows status message, spawns background thread that calls `generate_story()` from `story_service.py` (which extracts cards, renders prompt via Jinja2, calls LLM API), then injects response into #story-result via `web.eval()` on main thread.
+`bridge_handler` shows status message, spawns background thread that calls `generate_story()` from `story_service.py` (which extracts cards, renders prompt via Jinja2, calls LLM API), then injects response into #story-result via `webview.eval()` on main thread.
 
 ## Anki Integration Points
 
@@ -465,21 +444,15 @@ Button's `pycmd('generate_story:[...]')` triggers Anki bridge with selected card
 - `mw.col.decks.get_current_id()` - Current deck ID
 
 **Web Bridge**
-- `overview.web.eval(js_code)` - Execute JavaScript in webview
-- `overview._linkHandler(url)` - Handle pycmd() calls from JS
+- `webview.eval(js_code)` - Execute JavaScript in webview
+- `webview.set_bridge_command(handler, context)` - Handle pycmd() calls from JS
 
 **Day Cutoff**
 - `mw.col.sched.day_cutoff` - Timestamp when "today" started
 
 ### SvelteKit Integration
 
-Anki 25.09+ uses SvelteKit for the congrats page. This affects how we inject HTML:
-
-**Challenge**: SvelteKit apps load asynchronously. The DOM may not be ready when the hook fires.
-
-**Solution**: Poll for `#congrats` element before injecting.
-
-**Bridge Commands**: Use Anki's standard `pycmd()` mechanism. SvelteKit doesn't interfere with this.
+Anki 25.09+ uses SvelteKit for the congrats page. The story dialog avoids SvelteKit entirely — it opens a standalone `QDialog` with its own `AnkiWebView`, so there is no dependency on the congrats page DOM structure.
 
 ## Config Structure
 
@@ -508,6 +481,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         "period": "today",        # today, yesterday, week, month, year
         "suspended": "exclude"    # exclude, include, only
     },
+    "show_story_on_congrats": true,  # auto-open story dialog after review
     "tweaks": [              # tweak buttons shown after story generation
         {"label": "Shorter", "prompt": "Make the story shorter"},
         {"label": "Simpler", "prompt": "Use simpler vocabulary"}
@@ -520,6 +494,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
 - Card selection: `config.get("card_selection", {})`
+- Show story on congrats: `config.get("show_story_on_congrats", True)`
 - Tweaks: `config.get("tweaks", [])`
 - Debug logging: `config.get("debug_logging", False)`
 
@@ -531,16 +506,6 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 **`test_problematic_cards.py`**
 - `strip_html()` - HTML stripping correctness
-- `build_html()` - HTML generation
-  - None when no cards
-  - Contains word fields
-  - Again count displayed
-  - HTML stripped from card fields
-  - Deleted cards skipped
-  - Instruction message when note types not mapped
-  - Empty field placeholder
-  - Config/field-mapping logic (unconfigured MID, partial mappings, stale mappings)
-  - Interactive UI elements (card data JSON, word tags, generate button)
 
 **`test_prompt.py`** (9 tests)
 - `render_prompt()` - Jinja2 prompt rendering
@@ -554,15 +519,9 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 **Hook Integration**
 - `overview_did_refresh` firing
-- Bridge command wrapping
+- Story dialog opening
 - **Why not tested**: Requires Anki running
-- **Manual verification**: Finish review, check congrats page
-
-**DOM Injection**
-- Polling for `#congrats` element
-- `web.eval()` execution
-- **Why not tested**: Requires browser/webview
-- **Manual verification**: Check HTML appears on congrats page
+- **Manual verification**: Finish review, check story dialog appears
 
 **LLM API Calls**
 - HTTP requests to OpenAI
@@ -606,7 +565,7 @@ Custom Jinja2 filters: Can register functions in `_env.filters` (e.g., `make_cli
 ## File Organization Principles
 
 ### Separation of Concerns
-- **Card selection** (`card_strategies.py`) separated from **field extraction** (`problematic_cards.py`), **service orchestration** (`story_service.py`), and **UI** (`congrats_page.py`, `reviewer_menu.py`)
+- **Card selection** (`card_strategies.py`) separated from **field extraction** (`problematic_cards.py`), **service orchestration** (`story_service.py`), and **UI** (`story_dialog.py`, `congrats_page.py`, `reviewer_menu.py`)
 - All card selection routes through a single path: `card_strategies` → `story_service` → UI
 - **Settings** split into `settings/` package with tab files (fields, AI, params, tweaks, TTS)
 - **Templates** separate from Python (`.html` files)
@@ -677,7 +636,7 @@ Module layering is enforced by `tests/test_architecture/`, which parses source f
 |-------|---------|--------------------------------------|
 | Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `card_strategies`, `settings.auto_mapping`, `prompt_validator`, `prompt_enhancer`, `tts` | No |
 | Bridge | `bridge_handler` | No (lazy imports in functions OK) |
-| UI | `congrats_page`, `reviewer_menu` | Yes |
+| UI | `congrats_page`, `reviewer_menu`, `story_dialog` | Yes |
 | Settings | `settings` | Yes |
 | Settings tabs | `settings.ai_tab`, `settings.fields_tab`, `settings.fields_autodetect`, `settings.autodetect_dialog`, `settings.params_tab`, `settings.tweaks_tab` | Yes |
 | Entry point | `__init__` | Yes |

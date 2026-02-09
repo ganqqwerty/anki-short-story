@@ -15,7 +15,7 @@ PURE_MODULES = {
     "card_strategies",
 }
 BRIDGE_MODULES = {"bridge_handler"}
-UI_MODULES = {"congrats_page", "reviewer_menu"}
+UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog"}
 SETTINGS_MODULES = {"settings"}
 SETTINGS_TAB_MODULES = {
     "settings.ai_tab",

@@ -22,10 +22,12 @@ class ParamsWidgets:
         self,
         limit_combo: QComboBox,
         days_back_input: QLineEdit,
+        show_story_on_congrats_cb: QCheckBox,
         debug_logging_cb: QCheckBox,
     ):
         self.limit_combo = limit_combo
         self.days_back_input = days_back_input
+        self.show_story_on_congrats_cb = show_story_on_congrats_cb
         self.debug_logging_cb = debug_logging_cb
 
 
@@ -55,12 +57,17 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     days_back_input.setText(str(config.get("card_selection", {}).get("days_back", 0)))
     layout.addWidget(days_back_input)
 
+    # Show story dialog on congrats
+    show_story_cb = QCheckBox("Show story dialog when review session ends")
+    show_story_cb.setChecked(config.get("show_story_on_congrats", True))
+    layout.addWidget(show_story_cb)
+
     # Debug logging
     debug_logging_cb = QCheckBox("Enable debug logging (requires restart)")
     debug_logging_cb.setChecked(config.get("debug_logging", False))
     layout.addWidget(debug_logging_cb)
 
-    widgets = ParamsWidgets(limit_combo, days_back_input, debug_logging_cb)
+    widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb)
     return tab, widgets
 
 
@@ -77,6 +84,11 @@ def save_params_config(widgets: ParamsWidgets) -> dict:
         "limit": int(widgets.limit_combo.currentText()),
         "days_back": int(widgets.days_back_input.text() or "0"),
     }
+
+
+def get_show_story_on_congrats(widgets: ParamsWidgets) -> bool:
+    """Extract show_story_on_congrats toggle from UI widgets."""
+    return bool(widgets.show_story_on_congrats_cb.isChecked())
 
 
 def get_debug_logging(widgets: ParamsWidgets) -> bool:

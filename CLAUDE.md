@@ -19,16 +19,17 @@ addon/
     prompt_enhancer.py           — LLM-based prompt and tweak improvement
     templates.py                 — generic HTML template rendering utilities
     bridge_handler.py            — shared bridge command handling (generate, tweak, browser)
-    congrats_page.py             — congrats page UI (DOM injection, HTML building, bridge routing)
+    congrats_page.py             — congrats page hook (opens StoryWebDialog on session end)
     story_service.py             — pure story generation logic (no UI)
-    reviewer_menu.py             — reviewer More menu dialog, story generator rendering
+    story_dialog.py              — StoryWebDialog (self-contained modal dialog with open_if_cards)
+    reviewer_menu.py             — reviewer More menu entry (delegates to story_dialog)
     settings/                    — settings dialog package
       __init__.py                — SettingsDialog, tab composition
       ai_tab.py                  — API key, model, prompt template
       fields_tab.py              — note type field mappings
       fields_autodetect.py       — auto-detect field mappings helper
       autodetect_dialog.py       — auto-detect progress dialog
-      params_tab.py              — card limit, days back, debug logging
+      params_tab.py              — card limit, days back, show story on congrats, debug logging
       tweaks_tab.py              — tweak button configuration
       auto_mapping/              — LLM-based automatic field mapping
         __init__.py              — public API (auto_map_note_type, auto_map_all_note_types)
@@ -38,9 +39,6 @@ addon/
         sampler.py               — sample card fetching
         types.py                 — FieldMapping, AutoMappingResult types
     templates/
-      congrats/                  — congrats page templates
-        problematic_cards.html   — main wrapper
-        instruction_message.html — unmapped note types message
       story/                     — reusable story generator
         story_generator.html     — complete UI (tags, button, result, JS)
       components/                — reusable UI components
@@ -50,7 +48,7 @@ addon/
       markupsafe/                — Jinja2 dependency
 tests/
   conftest.py                    — mocks aqt/anki so tests run outside Anki
-  test_problematic_cards.py      — tests for SQL, HTML generation, field mapping
+  test_problematic_cards.py      — tests for strip_html utility
   test_prompt.py                 — tests for Jinja2 prompt rendering
   test_bridge_commands.py        — tests for bridge command parsing
   test_story_service.py          — tests for story generation logic
@@ -100,35 +98,24 @@ Renders prompts using Jinja2 template strings from config (user-editable in sett
 
 ### 2. HTML Generation (`templates.py`)
 
-Renders HTML for the congrats page from template files:
+Renders HTML for the story dialog from template files:
 - Templates located in `addon/anki_short_story/templates/`
 - Organized by purpose:
-  - `templates/congrats/` — page-level templates
+  - `templates/story/` — story generator UI
   - `templates/components/` — reusable UI elements
 - Jinja2 environment with autoescape enabled (prevents XSS)
 - Template loading cached (no file I/O after first render)
 
 **Template Files**:
-- `congrats/problematic_cards.html` - Main wrapper with conditional logic
-- `congrats/instruction_message.html` - Unmapped note types message
 - `story/story_generator.html` - Complete story UI (word tags, generate button, result area, all JS)
 - `components/card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
 
-Python prepares context dict (show_instruction flag, cards list), `render_template()` renders. See `build_html()` in `congrats_page.py`.
-
 **Story Generator Architecture**:
-The `story_generator.html` template is a self-contained UI component used by both:
-- **Congrats page** (injected via `congrats_page.py`)
-- **Reviewer dialog** (standalone `AnkiWebView` via `reviewer_menu.py`)
+The `story_generator.html` template is a self-contained UI component rendered by `story_dialog.py` into a `StoryWebDialog` (modal `QDialog` with `AnkiWebView`). The dialog fetches its own cards via `StoryWebDialog.open_if_cards(parent, deck_id)` and is opened from both:
+- **Congrats page** (automatically via `congrats_page.py` when review session ends)
+- **Reviewer menu** (manually via "Generate Short Story" in the More menu)
 
-Both places show identical UI: word tags + Generate button + story result area.
-
-**Benefits**:
-- Clean separation of logic and presentation
-- Easy to add UI features without string concatenation
-- Jinja2 handles HTML escaping automatically
-- Reusable components via `{% include %}`
-- Future features (buttons, controls) just add new templates
+Both places are one-liner calls to `StoryWebDialog.open_if_cards()`.
 
 ## JavaScript in Anki WebView (CRITICAL)
 
@@ -192,7 +179,7 @@ The JSON is already safely escaped by Python's `json.dumps()`, so `|safe` is app
 
 ### 4. Current JavaScript location
 
-Interactive JavaScript is defined in `templates/story/story_generator.html` as inline `<script>` tags. When injecting HTML via `innerHTML`, the scripts are manually executed using `eval(script.textContent)` — see `inject_into_congrats()` in `congrats_page.py`.
+Interactive JavaScript is defined in `templates/story/story_generator.html` as inline `<script>` tags. The `StoryWebDialog` loads templates via `AnkiWebView.setHtml()`, which executes scripts normally.
 
 ## Config Structure
 
@@ -219,6 +206,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         "limit": 10,              # number of words to include in story
         "days_back": 0            # 0 = today only, 1 = today + yesterday, etc.
     },
+    "show_story_on_congrats": true,  # auto-open story dialog after review
     "tweaks": [                   # tweak buttons shown after story generation
         {"label": "Shorter", "prompt": "Make the story shorter"},
         {"label": "Simpler", "prompt": "Use simpler vocabulary"}
@@ -231,6 +219,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
 - Card selection: `config.get("card_selection", {})`
+- Show story on congrats: `config.get("show_story_on_congrats", True)`
 - Tweaks: `config.get("tweaks", [])`
 - Debug logging: `config.get("debug_logging", False)`
 

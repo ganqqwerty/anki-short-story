@@ -27,9 +27,6 @@ on first run, and caches everything.  Subsequent runs are fast.
 |---|---|
 | **problematic_cards.py** ||
 | `_strip_html` | Tag removal, whitespace collapsing, edge cases |
-| `get_problematic_cards` | SQL: correct date boundary, ease=1 filter, type!=4 filter, ORDER BY … DESC, LIMIT 10 |
-| `build_html` | First-field extraction, HTML stripping, deleted-card resilience, empty-field placeholder, Again-count display, json.dumps safety, config mapping logic, instruction message, interactive UI elements |
-| `extract_card_data` | Field extraction with config mappings, HTML stripping, empty field handling, note type filtering, card_id inclusion |
 | **prompt.py** ||
 | `render_prompt` | Jinja2 template rendering, loops, conditionals, loop variables (loop.last, loop.index), invalid syntax handling |
 | **story_service.py** ||
@@ -45,7 +42,7 @@ Tests live in `tests/`.  `conftest.py` injects mock modules for `aqt` and
 normal Python process — no running Anki required.
 
 **Test files**:
-- `test_problematic_cards.py` - Tests for SQL queries, HTML generation, field mapping, interactive UI
+- `test_problematic_cards.py` - Tests for strip_html utility
 - `test_prompt.py` - Tests for Jinja2 prompt rendering
 - `test_bridge_commands.py` - Tests for bridge command parsing
 - `test_story_service.py` - Tests for pure story generation logic
@@ -66,7 +63,6 @@ testable. UI modules (`congrats_page.py`, `reviewer_menu.py`, settings) require 
 | Risk | How to detect | Where to look |
 |---|---|---|
 | Hook name changed | Error popup on Anki startup | `aqt/gui_hooks.py` in Anki's site-packages |
-| Congrats page DOM changed | Problematic-cards list silently disappears from the finished screen | `.congrats` class in `congrats.js` inside Anki's web bundle |
 | `revlog` schema changed | Query returns nothing; no list shown | Raw SQL in `get_problematic_cards()` |
 
 Anki's site-packages path (for reading source):
