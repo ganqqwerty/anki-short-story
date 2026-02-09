@@ -24,11 +24,13 @@ class ParamsWidgets:
         days_back_input: QLineEdit,
         show_story_on_congrats_cb: QCheckBox,
         debug_logging_cb: QCheckBox,
+        randomize_order_cb: QCheckBox,
     ):
         self.limit_combo = limit_combo
         self.days_back_input = days_back_input
         self.show_story_on_congrats_cb = show_story_on_congrats_cb
         self.debug_logging_cb = debug_logging_cb
+        self.randomize_order_cb = randomize_order_cb
 
 
 def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
@@ -62,12 +64,17 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     show_story_cb.setChecked(config.get("show_story_on_congrats", True))
     layout.addWidget(show_story_cb)
 
+    # Randomize word order
+    randomize_order_cb = QCheckBox("Send words in random order")
+    randomize_order_cb.setChecked(config.get("card_selection", {}).get("randomize_order", False))
+    layout.addWidget(randomize_order_cb)
+
     # Debug logging
     debug_logging_cb = QCheckBox("Enable debug logging (requires restart)")
     debug_logging_cb.setChecked(config.get("debug_logging", False))
     layout.addWidget(debug_logging_cb)
 
-    widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb)
+    widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb, randomize_order_cb)
     return tab, widgets
 
 
@@ -83,6 +90,7 @@ def save_params_config(widgets: ParamsWidgets) -> dict:
     return {
         "limit": int(widgets.limit_combo.currentText()),
         "days_back": int(widgets.days_back_input.text() or "0"),
+        "randomize_order": bool(widgets.randomize_order_cb.isChecked()),
     }
 
 

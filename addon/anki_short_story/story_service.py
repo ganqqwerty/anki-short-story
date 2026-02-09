@@ -6,6 +6,7 @@ reused by different UI contexts (congrats page, reviewer menu, etc.).
 """
 
 import logging
+import random
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +139,12 @@ def generate_story(
             deck_id=deck_id,
         )
         logger.debug("queried card_data: %d cards", len(card_data))
+
+    # Randomize card order if configured
+    if config.get("card_selection", {}).get("randomize_order", False):
+        card_data = list(card_data)  # copy to avoid mutating the original
+        random.shuffle(card_data)
+        logger.debug("Randomized card order")
 
     logger.debug("card_data: %d cards, words: %s", len(card_data), [c['word'] for c in card_data])
 

@@ -190,6 +190,93 @@ class TestGenerateStory:
 
 
 # ---------------------------------------------------------------------------
+# generate_story — randomize_order setting
+# ---------------------------------------------------------------------------
+
+
+class TestGenerateStoryRandomizeOrder:
+    """Tests for the randomize_order config option."""
+
+    _CARD_DATA = [
+        {"card_id": i, "word": f"w{i}", "definition": f"d{i}",
+         "sentence": f"s{i}", "again_count": "1"}
+        for i in range(10)
+    ]
+
+    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_shuffles_when_enabled(self, mock_render, mock_llm):
+        """When randomize_order is true, card_data order should be shuffled."""
+        mock_render.return_value = "prompt"
+        mock_llm.return_value = "story"
+        config = {
+            "llm": {"api_key": "sk-test"},
+            "card_selection": {"randomize_order": True},
+        }
+        col = MagicMock()
+
+        # Run many times — with 10 cards the chance of same order is 1/10! ≈ 0
+        orders = set()
+        for _ in range(5):
+            generate_story(col, config, card_data=list(self._CARD_DATA))
+            rendered_cards = mock_render.call_args[0][0]
+            orders.add(tuple(c["card_id"] for c in rendered_cards))
+
+        assert len(orders) > 1, "Expected different card orders across runs"
+
+    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_preserves_order_when_disabled(self, mock_render, mock_llm):
+        """When randomize_order is false (default), order is preserved."""
+        mock_render.return_value = "prompt"
+        mock_llm.return_value = "story"
+        config = {
+            "llm": {"api_key": "sk-test"},
+            "card_selection": {"randomize_order": False},
+        }
+        col = MagicMock()
+
+        generate_story(col, config, card_data=list(self._CARD_DATA))
+
+        rendered_cards = mock_render.call_args[0][0]
+        ids = [c["card_id"] for c in rendered_cards]
+        assert ids == list(range(10))
+
+    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_preserves_order_by_default(self, mock_render, mock_llm):
+        """When randomize_order is not in config, order is preserved."""
+        mock_render.return_value = "prompt"
+        mock_llm.return_value = "story"
+        config = {"llm": {"api_key": "sk-test"}}
+        col = MagicMock()
+
+        generate_story(col, config, card_data=list(self._CARD_DATA))
+
+        rendered_cards = mock_render.call_args[0][0]
+        ids = [c["card_id"] for c in rendered_cards]
+        assert ids == list(range(10))
+
+    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_does_not_mutate_original_card_data(self, mock_render, mock_llm):
+        """Shuffle should not modify the original card_data list."""
+        mock_render.return_value = "prompt"
+        mock_llm.return_value = "story"
+        config = {
+            "llm": {"api_key": "sk-test"},
+            "card_selection": {"randomize_order": True},
+        }
+        col = MagicMock()
+        original = list(self._CARD_DATA)
+        original_ids = [c["card_id"] for c in original]
+
+        generate_story(col, config, card_data=original)
+
+        assert [c["card_id"] for c in original] == original_ids
+
+
+# ---------------------------------------------------------------------------
 # refine_story — story refinement via conversation history
 # ---------------------------------------------------------------------------
 

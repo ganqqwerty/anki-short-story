@@ -5,7 +5,8 @@
         "days_back": 0,
         "strategy": "most_fails",
         "period": "today",
-        "suspended": "exclude"
+        "suspended": "exclude",
+        "randomize_order": false
     },
     "llm": {
         "provider": "openai",
