@@ -5,14 +5,22 @@ This tab allows users to configure:
 - How many days back to look for problematic cards
 """
 
+import os
+import subprocess
+import sys
+
+from aqt import mw
 from aqt.qt import (
     QCheckBox,
     QComboBox,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPushButton,
     QVBoxLayout,
     QWidget,
 )
+from aqt.utils import showInfo
 
 
 class ParamsWidgets:
@@ -76,10 +84,40 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     clickable_words_cb.setChecked(config.get("clickable_words_in_story", True))
     layout.addWidget(clickable_words_cb)
 
-    # Debug logging
+    # Debug logging section
     debug_logging_cb = QCheckBox("Enable debug logging (requires restart)")
     debug_logging_cb.setChecked(config.get("debug_logging", False))
     layout.addWidget(debug_logging_cb)
+
+    # Help text explaining where logs go
+    addon = mw.addonManager.addonFromModule("anki_short_story")
+    addon_dir = mw.addonManager.addonsFolder(addon)
+    log_file = os.path.join(addon_dir, "anki_short_story.log")
+
+    help_text = QLabel(
+        "Logs are always written to file (at DEBUG level).\n"
+        "This checkbox only controls console output.\n\n"
+        f"Log file location:\n{log_file}\n\n"
+        "Send this file when reporting issues."
+    )
+    help_text.setWordWrap(True)
+    help_text.setStyleSheet("QLabel { color: #666; font-size: 10pt; margin-left: 20px; }")
+    layout.addWidget(help_text)
+
+    # Buttons to access log file
+    button_layout = QHBoxLayout()
+    button_layout.addStretch()
+
+    copy_path_btn = QPushButton("Copy Log Path")
+    copy_path_btn.clicked.connect(lambda: _copy_log_path(log_file))
+    button_layout.addWidget(copy_path_btn)
+
+    open_folder_btn = QPushButton("Open Log Folder")
+    open_folder_btn.clicked.connect(lambda: _open_log_folder(addon_dir))
+    button_layout.addWidget(open_folder_btn)
+
+    button_layout.addStretch()
+    layout.addLayout(button_layout)
 
     widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb, randomize_order_cb, clickable_words_cb)
     return tab, widgets
@@ -114,3 +152,21 @@ def get_debug_logging(widgets: ParamsWidgets) -> bool:
 def get_clickable_words_in_story(widgets: ParamsWidgets) -> bool:
     """Extract clickable_words_in_story toggle from UI widgets."""
     return bool(widgets.clickable_words_cb.isChecked())
+
+
+def _copy_log_path(log_file: str) -> None:
+    """Copy log file path to clipboard."""
+    from aqt.qt import QApplication
+    clipboard = QApplication.clipboard()
+    clipboard.setText(log_file)
+    showInfo(f"Log file path copied to clipboard:\n{log_file}")
+
+
+def _open_log_folder(addon_dir: str) -> None:
+    """Open the addon directory in Finder/Explorer."""
+    if sys.platform == "darwin":
+        subprocess.run(["open", addon_dir])
+    elif sys.platform == "win32":
+        os.startfile(addon_dir)
+    else:  # Linux
+        subprocess.run(["xdg-open", addon_dir])

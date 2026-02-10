@@ -116,6 +116,61 @@ If VS Code updates the debugpy extension, this path will change. Update the path
 find ~/.vscode/extensions -name "debugpy" -type d | head -5
 ```
 
+## Getting Debug Logs for Bug Reports
+
+When reporting an issue, please include the log file to help diagnose the problem:
+
+### 1. Enable debug logging (if not already enabled)
+
+- Open Anki
+- Go to **Tools → Anki Short Story → Short Story Settings**
+- Click the **"Story Generation Params"** tab
+- Check **"Enable debug logging (requires restart)"**
+- Click **OK** and restart Anki
+
+### 2. Reproduce the issue
+
+Trigger the problem you're reporting so it gets captured in the logs.
+
+### 3. Find the log file
+
+The log file location is shown in the settings dialog, or you can navigate to it directly:
+
+**macOS:**
+```
+~/Library/Application Support/Anki2/{profile}/addons21/1000000001/anki_short_story.log
+```
+
+**Windows:**
+```
+%APPDATA%\Anki2\{profile}\addons21\1000000001\anki_short_story.log
+```
+
+**Linux:**
+```
+~/.local/share/Anki2/{profile}/addons21/1000000001/anki_short_story.log
+```
+
+Replace `{profile}` with your Anki profile name (usually "User 1").
+
+**Quick access:**
+- In settings, click **"Copy Log Path"** to copy the path to clipboard
+- In settings, click **"Open Log Folder"** to open the folder in Finder/Explorer
+
+### 4. Attach the log file
+
+Attach `anki_short_story.log` to your issue report on GitHub.
+
+### Alternative: Terminal output (no restart required)
+
+If you don't want to restart Anki, you can capture logs directly from the terminal:
+
+```bash
+/Applications/Anki.app/Contents/MacOS/launcher
+```
+
+Then reproduce the issue and copy the terminal output.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |

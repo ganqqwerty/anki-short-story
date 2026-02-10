@@ -167,7 +167,8 @@ def _score_by_fsrs(
     for cid in candidates:
         try:
             card = col.get_card(cid)
-        except Exception:
+        except Exception as e:
+            logger.debug("failed to score card %s: %s", cid, e)
             continue
 
         if strategy == STRATEGY_HARDEST:
@@ -188,7 +189,8 @@ def _score_by_fsrs(
             try:
                 stats = col.card_stats_data(cid)
                 value = stats.fsrs_retrievability
-            except Exception:
+            except Exception as e:
+                logger.debug("failed to get retrievability for card %s: %s", cid, e)
                 continue
             if value == 0.0:
                 continue  # no retrievability data

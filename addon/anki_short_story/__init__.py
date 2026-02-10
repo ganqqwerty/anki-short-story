@@ -8,6 +8,7 @@ and how to attach a debugger.
 __version__ = "0.1.0"
 
 import logging
+import logging.handlers
 import os
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger("anki_short_story")
 logger.setLevel(logging.INFO)
+
+# File handler will be added in _setup_file_logging() after profile loads
 
 # ---------------------------------------------------------------------------
 # Vendor path setup — must come before any imports that need vendored packages
@@ -83,8 +86,45 @@ def _migrate_config():
         logger.info("config migrated to version %s", migrated.get("_config_version"))
 
 
+def _setup_file_logging():
+    """Add rotating file handler for persistent debug logs.
+
+    Log file location: {profile}/addons21/{addon_id}/anki_short_story.log
+    Always logs at DEBUG level to file, console respects debug_logging toggle.
+    """
+    addon = mw.addonManager.addonFromModule(__name__)
+    addon_dir = mw.addonManager.addonsFolder(addon)
+    log_file = os.path.join(addon_dir, "anki_short_story.log")
+
+    # Create addon directory if it doesn't exist
+    os.makedirs(addon_dir, exist_ok=True)
+
+    # Add rotating file handler (max 1MB, keep 3 backups)
+    file_handler = logging.handlers.RotatingFileHandler(
+        log_file,
+        maxBytes=1024 * 1024,  # 1MB
+        backupCount=3,
+        encoding="utf-8"
+    )
+    file_handler.setLevel(logging.DEBUG)  # Always DEBUG for file
+    file_formatter = logging.Formatter(
+        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    )
+    file_handler.setFormatter(file_formatter)
+
+    # Add to root logger (catches all addon modules)
+    root_logger = logging.getLogger("anki_short_story")
+    root_logger.addHandler(file_handler)
+
+    logger.debug("file logging enabled: %s", log_file)
+
+
 def _apply_log_level():
-    """Read debug_logging from config and set log level accordingly."""
+    """Read debug_logging from config and set console log level accordingly.
+
+    File logging always uses DEBUG level (set in _setup_file_logging).
+    This only affects console output.
+    """
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
     if config.get("debug_logging", False):
         logger.setLevel(logging.DEBUG)
@@ -140,6 +180,7 @@ def _cleanup_tts_temp():
 
 # Register startup callbacks
 gui_hooks.main_window_did_init.append(_migrate_config)
+gui_hooks.main_window_did_init.append(_setup_file_logging)
 gui_hooks.main_window_did_init.append(_apply_log_level)
 gui_hooks.main_window_did_init.append(_setup_menu)
 gui_hooks.main_window_did_init.append(_cleanup_tts_temp)

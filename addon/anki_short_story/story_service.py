@@ -53,6 +53,29 @@ def get_cards_for_story_with_strategy(
         "get_cards_for_story_with_strategy: strategy=%s period=%s suspended=%s → %d cards",
         strategy, period, suspended, len(cards),
     )
+
+    # Log context if no cards found to help debug why
+    if not cards:
+        from .card_strategies import (
+            FSRS_STRATEGIES,
+            has_cards_by_strategy,
+            is_fsrs_enabled,
+        )
+
+        mappings = config.get("mappings", {})
+        has_any_cards = has_cards_by_strategy(col, days_back, suspended, deck_id)
+        fsrs_enabled = is_fsrs_enabled(col, deck_id) if deck_id else False
+
+        logger.info(
+            "No cards found: strategy=%s, period=%s (days_back=%d), suspended=%s, deck_id=%s, "
+            "mapped_note_types=%d, has_cards_in_period=%s, fsrs_enabled=%s",
+            strategy, period, days_back, suspended, deck_id,
+            len(mappings), has_any_cards, fsrs_enabled
+        )
+
+        if strategy in FSRS_STRATEGIES and not fsrs_enabled:
+            logger.info("FSRS strategy selected but FSRS is not enabled for this deck")
+
     return cards
 
 
@@ -117,8 +140,8 @@ def generate_story(
     from .llm import call_llm
     from .prompt import render_prompt
 
-    logger.debug("generate_story called with deck_id=%s, card_ids=%s, card_data=%s",
-                 deck_id, card_ids, "provided" if card_data is not None else "None")
+    logger.info("Generating story: deck_id=%s, card_ids=%s, card_data=%s",
+                deck_id, card_ids, "provided" if card_data is not None else "None")
 
     # Validate API key
     llm_config = config.get("llm", {})
@@ -174,6 +197,7 @@ def generate_story(
     if story is None:
         return None, prompt, "Failed to generate story. Check your API key and internet connection."
 
+    logger.info("Story generation completed: %d cards, %d chars", len(card_data), len(story))
     return story, prompt, None
 
 
@@ -201,6 +225,8 @@ def refine_story(
 
     if not api_key:
         return None, None, "API key not configured. Open Settings to add it."
+
+    logger.info("Refining story with tweak: %.50s", tweak_prompt)
 
     # Build updated conversation with the tweak prompt
     messages = list(conversation) + [{"role": "user", "content": tweak_prompt}]

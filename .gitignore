@@ -16,3 +16,4 @@ dist/
 # Environment / secrets
 .env
 .env.*
+/addon/anki_short_story/anki_short_story.log

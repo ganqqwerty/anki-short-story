@@ -45,7 +45,8 @@ def call_llm(
     """
     provider = config.get("provider", "openai")
     model = config.get("model", "")
-    logger.debug("call_llm: provider=%s, model=%s", provider, model)
+    prompt_length = len(prompt) if isinstance(prompt, str) else sum(len(m.get("content", "")) for m in prompt)
+    logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
 
     if provider == "openai":
         result = _call_openai(prompt, config)
@@ -101,7 +102,7 @@ def _call_openai(prompt: str | list[dict[str, str]], config: dict) -> str | None
             logger.debug("_call_openai: response length=%d", len(content))
             return content
     except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.debug("_call_openai: error %s: %s", type(e).__name__, e)
+        logger.warning("_call_openai: error %s: %s", type(e).__name__, e)
         return None
 
 
@@ -151,7 +152,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> str | None
             logger.debug("_call_gemini: response length=%d", len(content))
             return content
     except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.debug("_call_gemini: error %s: %s", type(e).__name__, e)
+        logger.warning("_call_gemini: error %s: %s", type(e).__name__, e)
         return None
 
 
@@ -196,5 +197,5 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | N
             logger.debug("_call_anthropic: response length=%d", len(content))
             return content
     except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.debug("_call_anthropic: error %s: %s", type(e).__name__, e)
+        logger.warning("_call_anthropic: error %s: %s", type(e).__name__, e)
         return None

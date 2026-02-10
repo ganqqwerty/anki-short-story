@@ -46,7 +46,8 @@ def extract_single_card(
         card = col.get_card(cid)
         note = card.note()
         mid_str = str(note.mid)
-    except Exception:
+    except Exception as e:
+        logger.debug("failed to extract card %s: %s", cid, e)
         return None  # card may have been deleted
 
     mapping = mappings.get(mid_str)

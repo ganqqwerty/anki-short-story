@@ -43,7 +43,8 @@ def fetch_sample_cards(
     for (nid,) in rows:
         try:
             note = col.get_note(nid)
-        except Exception:
+        except Exception as e:
+            logger.debug("failed to fetch sample for note %s: %s", nid, e)
             continue
         card: dict[str, str] = {}
         for i, name in enumerate(field_names):

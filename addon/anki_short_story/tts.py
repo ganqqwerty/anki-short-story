@@ -96,7 +96,7 @@ def generate_speech(text: str, tts_config: dict) -> tuple[bytes | None, str | No
     if not api_key:
         return None, f"API key not configured for TTS provider '{provider}'."
 
-    logger.debug("generate_speech: provider=%s", provider)
+    logger.info("Generating TTS: provider=%s, text_length=%d", provider, len(text))
 
     if provider == "openai":
         return _call_openai_tts(text, provider_config)
@@ -222,10 +222,10 @@ def _call_openai_tts(
             body_text = e.read().decode("utf-8", errors="replace")
         except Exception:
             pass
-        logger.debug("_call_openai_tts: HTTP %d: %s", e.code, body_text)
+        logger.warning("_call_openai_tts: HTTP %d: %s", e.code, body_text)
         return None, f"OpenAI TTS error (HTTP {e.code})"
     except (urllib.error.URLError, TimeoutError) as e:
-        logger.debug("_call_openai_tts: error %s: %s", type(e).__name__, e)
+        logger.warning("_call_openai_tts: error %s: %s", type(e).__name__, e)
         return None, f"OpenAI TTS network error: {e}"
 
 
@@ -266,10 +266,10 @@ def _call_elevenlabs_tts(
             body_text = e.read().decode("utf-8", errors="replace")
         except Exception:
             pass
-        logger.debug("_call_elevenlabs_tts: HTTP %d: %s", e.code, body_text)
+        logger.warning("_call_elevenlabs_tts: HTTP %d: %s", e.code, body_text)
         return None, f"ElevenLabs TTS error (HTTP {e.code})"
     except (urllib.error.URLError, TimeoutError) as e:
-        logger.debug("_call_elevenlabs_tts: error %s: %s", type(e).__name__, e)
+        logger.warning("_call_elevenlabs_tts: error %s: %s", type(e).__name__, e)
         return None, f"ElevenLabs TTS network error: {e}"
 
 
@@ -329,13 +329,13 @@ def _call_gemini_tts(
             body_text = e.read().decode("utf-8", errors="replace")
         except Exception:
             pass
-        logger.debug("_call_gemini_tts: HTTP %d: %s", e.code, body_text)
+        logger.warning("_call_gemini_tts: HTTP %d: %s", e.code, body_text)
         return None, f"Gemini TTS error (HTTP {e.code})"
     except (
         urllib.error.URLError, KeyError, IndexError,
         json.JSONDecodeError, TimeoutError,
     ) as e:
-        logger.debug("_call_gemini_tts: error %s: %s", type(e).__name__, e)
+        logger.warning("_call_gemini_tts: error %s: %s", type(e).__name__, e)
         return None, f"Gemini TTS error: {e}"
 
 
