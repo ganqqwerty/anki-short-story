@@ -56,6 +56,9 @@ class TestPureModulesNoAnkiImports:
     def test_config_migration(self) -> None:
         self._check("config_migration")
 
+    def test_db_helpers(self) -> None:
+        self._check("db_helpers")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 

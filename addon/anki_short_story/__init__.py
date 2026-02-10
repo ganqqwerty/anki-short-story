@@ -151,12 +151,13 @@ def _setup_menu():
 
 def _populate_deck_menu(menu):
     """Dynamically populate the Generate Story submenu with all decks."""
+    from .db_helpers import get_all_decks
+
     menu.clear()
     if not mw.col:
         return
-    for deck in mw.col.decks.all_names_and_ids():
-        action = menu.addAction(deck.name)
-        deck_id = deck.id
+    for deck_id, deck_name in get_all_decks(mw.col):
+        action = menu.addAction(deck_name)
         qconnect(action.triggered, lambda checked=False, did=deck_id: _generate_for_deck(did))
 
 

@@ -21,6 +21,8 @@ from aqt.qt import (
     QWidget,
 )
 
+from ..db_helpers import get_all_models, get_model_fields
+
 _NOT_MAPPED = "(not mapped)"
 _ROLES = ("target_word", "definition", "target_sentence")
 _ROLE_LABELS = ("Target Word:", "Definition:", "Sentence:")
@@ -70,19 +72,18 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[NoteTypeRow]]:
 
     # Note type groups
     mappings = config.get("mappings", {})
-    note_types = mw.col.models.all_names_and_ids()
+    note_types = get_all_models(mw.col)
     rows: list[NoteTypeRow] = []
 
-    for nt in note_types:
-        model = mw.col.models.get(nt.id)
-        if model is None:
+    for nt_id, nt_name in note_types:
+        try:
+            field_names = get_model_fields(mw.col, nt_id)
+        except KeyError:
             continue
-
-        field_names = [f["name"] for f in model["flds"]]
-        existing = mappings.get(str(nt.id), {})
+        existing = mappings.get(str(nt_id), {})
 
         # Create group box for this note type
-        group_box = QGroupBox(nt.name)
+        group_box = QGroupBox(nt_name)
         group_layout = QGridLayout(group_box)
 
         # Field mapping rows (label + dropdown)
@@ -114,8 +115,8 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[NoteTypeRow]]:
         group_layout.addLayout(btn_row, len(_ROLES), 0, 1, 2)
 
         row = NoteTypeRow(
-            model_id=nt.id,
-            model_name=nt.name,
+            model_id=nt_id,
+            model_name=nt_name,
             combos=combos,
             group_box=group_box,
             status_label=status_label,

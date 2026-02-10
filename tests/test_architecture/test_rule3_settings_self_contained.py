@@ -1,7 +1,8 @@
-"""Rule 3 — Settings tab modules: only import from aqt/anki or other settings."""
+"""Rule 3 — Settings tab modules: only import from aqt/anki, other settings, or PURE layer."""
 
 from .conftest import (
     ALL_LAYERS,
+    PURE_MODULES,
     SETTINGS_MODULES,
     SETTINGS_TAB_MODULES,
     _imports_addon_modules,
@@ -9,11 +10,11 @@ from .conftest import (
     get_module_level_imports,
 )
 
-ALLOWED_ADDON = SETTINGS_MODULES | SETTINGS_TAB_MODULES
+ALLOWED_ADDON = SETTINGS_MODULES | SETTINGS_TAB_MODULES | PURE_MODULES
 
 
 class TestSettingsTabsSelfContained:
-    """Settings tab modules must not import non-settings addon modules."""
+    """Settings tab modules must not import UI/BRIDGE/ENTRY_POINT modules (can import PURE/SETTINGS)."""
 
     def _check(self, module_name: str) -> None:
         for path in _module_files(module_name):

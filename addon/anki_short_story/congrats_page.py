@@ -15,6 +15,8 @@ from __future__ import annotations
 import logging
 from typing import Callable
 
+from .db_helpers import get_current_deck_id, is_review_session_finished
+
 logger = logging.getLogger(__name__)
 
 _shown_this_session = False
@@ -24,7 +26,7 @@ def on_overview_did_refresh(overview) -> None:
     """Hook callback: show story dialog when review session ends."""
     global _shown_this_session
 
-    is_finished = overview.mw.col.sched._is_finished()
+    is_finished = is_review_session_finished(overview.mw.col)
     logger.debug("on_overview_did_refresh: is_finished=%s", is_finished)
     if is_finished:
         if not _shown_this_session:
@@ -40,7 +42,7 @@ def on_overview_did_refresh(overview) -> None:
                 logger.debug("on_overview_did_refresh: show_story_on_congrats disabled")
                 return
 
-            deck_id = overview.mw.col.decks.get_current_id()
+            deck_id = get_current_deck_id(overview.mw.col)
 
             from .story_dialog import StoryWebDialog
 
@@ -62,7 +64,7 @@ def on_overview_will_render_bottom(
         if url == "generate_story":
             from .story_dialog import StoryWebDialog
 
-            deck_id = mw.col.decks.get_current_id()
+            deck_id = get_current_deck_id(mw.col)
             if not StoryWebDialog.open_if_cards(mw, deck_id):
                 from aqt.utils import showInfo
 
