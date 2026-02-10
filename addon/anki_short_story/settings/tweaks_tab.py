@@ -36,7 +36,7 @@ class TweakRow:
     group: QGroupBox
     label_input: QLineEdit
     prompt_input: QPlainTextEdit
-    improve_btn: QPushButton | None = None
+    idea_btn: QPushButton | None = None
     status_label: QLabel | None = None
 
 
@@ -72,21 +72,21 @@ def _add_tweak_row(
     prompt_input.setMaximumHeight(60)
     group_layout.addWidget(prompt_input)
 
-    # Improve button row
-    improve_row = QHBoxLayout()
-    improve_btn = QPushButton("Improve")
+    # Idea button row
+    idea_row = QHBoxLayout()
+    idea_btn = QPushButton("Give me an idea")
     status_label = QLabel("")
-    improve_row.addWidget(improve_btn)
-    improve_row.addWidget(status_label)
-    improve_row.addStretch()
-    group_layout.addLayout(improve_row)
+    idea_row.addWidget(idea_btn)
+    idea_row.addWidget(status_label)
+    idea_row.addStretch()
+    group_layout.addLayout(idea_row)
 
     row = TweakRow(
         group=group, label_input=label_input, prompt_input=prompt_input,
-        improve_btn=improve_btn, status_label=status_label,
+        idea_btn=idea_btn, status_label=status_label,
     )
 
-    qconnect(improve_btn.clicked, lambda _=None, r=row: _on_improve_tweak(r, widgets))
+    qconnect(idea_btn.clicked, lambda _=None, r=row: _on_suggest_tweak(r, widgets))
 
     # Remove button
     remove_btn = QPushButton("Remove")
@@ -126,14 +126,14 @@ def _restore_defaults(widgets: TweaksWidgets) -> None:
         _add_tweak_row(widgets, tweak["label"], tweak["prompt"])
 
 
-def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
-    """Handle Improve button click for a tweak row (threaded LLM call)."""
+def _on_suggest_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
+    """Handle 'Give me an idea' button click for a tweak row (threaded LLM call)."""
     import threading
 
     from aqt import mw
 
     assert row.status_label is not None
-    assert row.improve_btn is not None
+    assert row.idea_btn is not None
 
     llm_config = widgets.config.get("llm", {})
     if not llm_config.get("api_key"):
@@ -141,26 +141,27 @@ def _on_improve_tweak(row: TweakRow, widgets: TweaksWidgets) -> None:
         row.status_label.setStyleSheet("color: red")
         return
 
-    text = row.prompt_input.toPlainText()
+    existing_tweaks = [r.label_input.text().strip() for r in widgets.rows if r.label_input.text().strip()]
     status_label = row.status_label
-    improve_btn = row.improve_btn
-    improve_btn.setEnabled(False)
+    idea_btn = row.idea_btn
+    idea_btn.setEnabled(False)
     status_label.setStyleSheet("color: gray")
-    status_label.setText("Improving...")
+    status_label.setText("Thinking...")
 
     def _worker() -> None:
-        from ..prompt_enhancer import enhance_tweak
-        improved, error = enhance_tweak(text, llm_config)
+        from ..prompt_enhancer import suggest_tweak
+        label, prompt, error = suggest_tweak(existing_tweaks, llm_config)
 
         def _finish() -> None:
             if error:
                 status_label.setStyleSheet("color: red")
                 status_label.setText(error)
             else:
-                row.prompt_input.setPlainText(improved)
+                row.label_input.setText(label)
+                row.prompt_input.setPlainText(prompt)
                 status_label.setStyleSheet("color: green")
-                status_label.setText("Prompt improved")
-            improve_btn.setEnabled(True)
+                status_label.setText("Idea applied")
+            idea_btn.setEnabled(True)
 
         mw.taskman.run_on_main(_finish)
 

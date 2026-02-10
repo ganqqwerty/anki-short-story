@@ -5,7 +5,7 @@ from unittest.mock import patch
 from anki_short_story.llm import strip_llm_fences
 from anki_short_story.prompt_enhancer import (
     enhance_template,
-    enhance_tweak,
+    suggest_tweak,
 )
 
 LLM_CONFIG = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o-mini", "max_tokens": 1000}
@@ -61,20 +61,40 @@ class TestEnhanceTemplate:
         assert "LLM call failed" in error
 
 
-class TestEnhanceTweak:
-    """enhance_tweak should call LLM and return improved tweak prompt."""
+class TestSuggestTweak:
+    """suggest_tweak should call LLM and return a new tweak idea."""
 
     @patch("anki_short_story.prompt_enhancer.call_llm")
     def test_success(self, mock_llm) -> None:
-        mock_llm.return_value = "Better tweak instruction"
-        result, error = enhance_tweak("Make it shorter", LLM_CONFIG)
-        assert result == "Better tweak instruction"
+        mock_llm.return_value = "LABEL: Noir style\nPROMPT: Rewrite as a film noir narrative"
+        label, prompt, error = suggest_tweak(["Shorter story"], LLM_CONFIG)
+        assert label == "Noir style"
+        assert prompt == "Rewrite as a film noir narrative"
         assert error is None
         mock_llm.assert_called_once()
 
     @patch("anki_short_story.prompt_enhancer.call_llm")
     def test_llm_failure(self, mock_llm) -> None:
         mock_llm.return_value = None
-        result, error = enhance_tweak("Make it shorter", LLM_CONFIG)
-        assert result is None
+        label, prompt, error = suggest_tweak(["Shorter story"], LLM_CONFIG)
+        assert label is None
+        assert prompt is None
+        assert error is not None
         assert "LLM call failed" in error
+
+    @patch("anki_short_story.prompt_enhancer.call_llm")
+    def test_unparseable_response(self, mock_llm) -> None:
+        mock_llm.return_value = "Here is a random response with no structure"
+        label, prompt, error = suggest_tweak([], LLM_CONFIG)
+        assert label is None
+        assert prompt is None
+        assert error is not None
+        assert "parse" in error.lower()
+
+    @patch("anki_short_story.prompt_enhancer.call_llm")
+    def test_existing_tweaks_passed_in_prompt(self, mock_llm) -> None:
+        mock_llm.return_value = "LABEL: Time travel\nPROMPT: Set the story in the future"
+        suggest_tweak(["Shorter story", "Easier story"], LLM_CONFIG)
+        call_args = mock_llm.call_args[0][0]
+        assert "Shorter story" in call_args
+        assert "Easier story" in call_args

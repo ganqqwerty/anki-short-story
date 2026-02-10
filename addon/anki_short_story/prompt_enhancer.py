@@ -50,20 +50,26 @@ Respond with ONLY the improved template — no explanations and no Markdown fenc
 ORIGINAL TEMPLATE:
 """
 
-_TWEAK_META_PROMPT = """\
-You are an LLM api that improves the tweak requirements for the stories for language learning. \
-Our users learn language by reading the stories, there stories include the vocabulary words. \
-Sometimes the story is not what the user needed, and the user wants to tweak it. \
-The user has a short instruction (a "tweak prompt") that tells an LLM how to \
-modify a previously generated story. The tweak should be clear, specific, and \
-effective at producing the desired modification while keeping all target \
-vocabulary words. 
+_TWEAK_IDEA_PROMPT = """\
+You help users who learn languages by reading short stories containing their vocabulary words. \
+After a story is generated, users can "tweak" it — each tweak is a button with a short label \
+and a prompt that tells the LLM how to modify the story.
 
-Improve the `tweak prompt` below. Make it clearer and more effective. Feel free to add some instructions that you think are important. 
+Generate ONE creative, specific tweak idea. Be inventive — go beyond simple adjustments like \
+"make it shorter" or "make it easier". Think of fun, surprising, or pedagogically useful ways \
+to transform a story (e.g. change the genre, add a plot twist, rewrite as a recipe, turn it \
+into a news article, add humor, set it in a specific era, etc.).
 
-Respond with ONLY the improved prompt — no explanations, no markdown fences.
+The tweak must keep all target vocabulary words in the result.
 
-TWEAK PROMPT:
+Do NOT duplicate any of the existing tweaks listed below.
+
+EXISTING TWEAKS:
+{existing}
+
+Respond with EXACTLY two lines, no extra text:
+LABEL: <short button label, 2-4 words>
+PROMPT: <the instruction for the LLM>
 """
 
 
@@ -87,21 +93,47 @@ def enhance_template(template_str: str, llm_config: dict) -> tuple[str | None, s
     return strip_llm_fences(result), None
 
 
-def enhance_tweak(tweak_prompt: str, llm_config: dict) -> tuple[str | None, str | None]:
-    """Improve a tweak prompt using an LLM.
+def suggest_tweak(
+    existing_tweaks: list[str], llm_config: dict,
+) -> tuple[str | None, str | None, str | None]:
+    """Generate a new tweak idea using an LLM.
 
     Args:
-        tweak_prompt: The current tweak instruction text.
+        existing_tweaks: Labels of tweaks already present (to avoid duplicates).
         llm_config: LLM config dict (provider, api_key, model, max_tokens).
 
     Returns:
-        (improved_prompt, None) on success, or (None, error_message) on failure.
+        (label, prompt, None) on success, or (None, None, error_message) on failure.
     """
-    logger.debug("enhance_tweak: tweak_length=%d", len(tweak_prompt))
-    prompt = _TWEAK_META_PROMPT + tweak_prompt
+    logger.debug("suggest_tweak: existing=%d", len(existing_tweaks))
+    existing = "\n".join(f"- {t}" for t in existing_tweaks) if existing_tweaks else "(none)"
+    prompt = _TWEAK_IDEA_PROMPT.format(existing=existing)
     result = call_llm(prompt, llm_config)
     if result is None:
-        logger.debug("enhance_tweak: LLM call failed")
-        return None, "LLM call failed — check your API key and network connection."
-    logger.debug("enhance_tweak: success")
-    return strip_llm_fences(result), None
+        logger.debug("suggest_tweak: LLM call failed")
+        return None, None, "LLM call failed — check your API key and network connection."
+    label, tweak_prompt = _parse_tweak_response(strip_llm_fences(result))
+    if label is None:
+        logger.debug("suggest_tweak: failed to parse response: %s", result)
+        return None, None, "Could not parse LLM response."
+    logger.debug("suggest_tweak: label=%s", label)
+    return label, tweak_prompt, None
+
+
+def _parse_tweak_response(text: str) -> tuple[str | None, str | None]:
+    """Parse a LABEL: / PROMPT: response from the LLM.
+
+    Returns:
+        (label, prompt) on success, or (None, None) if parsing fails.
+    """
+    label: str | None = None
+    prompt: str | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.upper().startswith("LABEL:"):
+            label = stripped[len("LABEL:"):].strip()
+        elif stripped.upper().startswith("PROMPT:"):
+            prompt = stripped[len("PROMPT:"):].strip()
+    if label and prompt:
+        return label, prompt
+    return None, None
