@@ -29,17 +29,6 @@ FSRS_STRATEGIES = {STRATEGY_HARDEST, STRATEGY_FRAGILE, STRATEGY_FORGOTTEN}
 ALL_STRATEGIES = SQL_STRATEGIES | FSRS_STRATEGIES
 
 # ---------------------------------------------------------------------------
-# Period mapping — dropdown value → days_back parameter
-# ---------------------------------------------------------------------------
-PERIOD_MAP: dict[str, int] = {
-    "today": 0,
-    "yesterday": 1,
-    "week": 6,
-    "month": 29,
-    "year": 364,
-}
-
-# ---------------------------------------------------------------------------
 # Suspended filter values
 # ---------------------------------------------------------------------------
 SUSPENDED_EXCLUDE = "exclude"

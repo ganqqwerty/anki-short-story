@@ -9,7 +9,6 @@ from unittest.mock import MagicMock
 from anki_short_story.card_strategies import (
     ALL_STRATEGIES,
     FSRS_STRATEGIES,
-    PERIOD_MAP,
     SQL_STRATEGIES,
     STRATEGY_FORGOTTEN,
     STRATEGY_FRAGILE,
@@ -93,12 +92,6 @@ class TestConstants:
 
     def test_all_strategies_is_union(self):
         assert ALL_STRATEGIES == SQL_STRATEGIES | FSRS_STRATEGIES
-
-    def test_period_map_keys(self):
-        assert set(PERIOD_MAP.keys()) == {"today", "yesterday", "week", "month", "year"}
-
-    def test_period_map_today_is_zero(self):
-        assert PERIOD_MAP["today"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -415,13 +408,13 @@ class TestExtractCardDataByStrategy:
 
 class TestRefreshCardsBridgeCommand:
     def test_parse_refresh_cards_command(self):
-        payload = {"strategy": "most_fails", "period": "week", "suspended": "exclude"}
+        payload = {"strategy": "most_fails", "days_back": 6, "suspended": "exclude"}
         url = "refresh_cards:" + json.dumps(payload)
         prefix = "refresh_cards:"
         assert url.startswith(prefix)
         parsed = json.loads(url[len(prefix):])
         assert parsed["strategy"] == "most_fails"
-        assert parsed["period"] == "week"
+        assert parsed["days_back"] == 6
         assert parsed["suspended"] == "exclude"
 
     def test_command_prefix_detection(self):

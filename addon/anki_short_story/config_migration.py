@@ -43,6 +43,34 @@ def deep_merge(defaults: dict[str, Any], user: dict[str, Any]) -> dict[str, Any]
     return merged
 
 
+def _remove_legacy_period(config: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Remove legacy period field — now using days_back only.
+
+    If period exists but days_back doesn't, convert it to days_back first.
+
+    Returns (modified_config, was_changed).
+    """
+    card_sel = config.get("card_selection", {})
+    if "period" not in card_sel:
+        return config, False
+
+    # If period exists but days_back doesn't, convert it
+    if "days_back" not in card_sel:
+        period_to_days = {
+            "today": 0,
+            "yesterday": 1,
+            "week": 6,
+            "month": 29,
+            "year": 364,
+        }
+        card_sel["days_back"] = period_to_days.get(card_sel["period"], 0)
+
+    # Remove legacy field
+    del card_sel["period"]
+
+    return config, True
+
+
 def migrate_config(
     user_config: dict[str, Any],
     defaults: dict[str, Any],
@@ -52,9 +80,14 @@ def migrate_config(
     Returns ``(migrated_config, was_changed)`` so the caller only writes back
     when something actually changed.
     """
-    merged = deep_merge(defaults, user_config)
+    # Convert legacy period to days_back BEFORE deep_merge
+    # (otherwise defaults.days_back would overwrite the converted value)
+    user_copy = copy.deepcopy(user_config)
+    user_copy, period_converted = _remove_legacy_period(user_copy)
+
+    merged = deep_merge(defaults, user_copy)
     version = merged.get("_config_version", 0)
-    changed = merged != user_config
+    changed = merged != user_config or period_converted
 
     # --- versioned migration chain ---
     # v0 → v1: deep-merge alone is sufficient (no restructuring needed).

@@ -175,7 +175,7 @@ class TestGenerateStory:
         mock_llm.return_value = "story"
         config = {
             "llm": {"api_key": "sk-test"},
-            "card_selection": {"strategy": "most_fails_hards", "period": "week", "suspended": "include"},
+            "card_selection": {"strategy": "most_fails_hards", "days_back": 6, "suspended": "include"},
         }
         col = MagicMock()
 
@@ -184,7 +184,7 @@ class TestGenerateStory:
         mock_extract.assert_called_once()
         call_kwargs = mock_extract.call_args[1]
         assert call_kwargs["strategy"] == "most_fails_hards"
-        assert call_kwargs["days_back"] == 6  # week → 6
+        assert call_kwargs["days_back"] == 6
         assert call_kwargs["suspended"] == "include"
         assert call_kwargs["deck_id"] == 42
 

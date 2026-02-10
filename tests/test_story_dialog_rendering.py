@@ -15,7 +15,7 @@ def _render_with_clickable(clickable_words: str) -> str:
         tts_configured="false",
         fsrs_enabled=False,
         selected_strategy="most_fails",
-        selected_period="today",
+        selected_days_back=0,
         selected_suspended="exclude",
         clickable_words=clickable_words,
     )

@@ -215,10 +215,10 @@ def _handle_refresh_cards(
     eval_fn: Callable[[str], None],
     deck_id: int | None,
 ) -> None:
-    """Refresh card list based on strategy/period/suspended controls.
+    """Refresh card list based on strategy/days_back/suspended controls.
 
     Args:
-        payload: Dict with 'strategy', 'period', 'suspended' keys.
+        payload: Dict with 'strategy', 'days_back', 'suspended' keys.
         eval_fn: JS eval callback for UI updates.
         deck_id: Current deck ID.
     """
@@ -227,7 +227,7 @@ def _handle_refresh_cards(
     from .story_service import get_cards_for_story_with_strategy
 
     strategy = payload.get("strategy", "most_fails")
-    period = payload.get("period", "today")
+    days_back = payload.get("days_back", 0)
     suspended = payload.get("suspended", "exclude")
 
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
@@ -236,7 +236,7 @@ def _handle_refresh_cards(
         cards = get_cards_for_story_with_strategy(
             mw.col, config,
             strategy=strategy,
-            period=period,
+            days_back=days_back,
             suspended=suspended,
             deck_id=deck_id,
         )

@@ -22,11 +22,11 @@
   <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
     Period
     <select id="period-select" onchange="onControlChanged();" style="padding:3px 6px; font-size:13px;">
-      <option value="today"{{ ' selected' if selected_period == 'today' }}>Today</option>
-      <option value="yesterday"{{ ' selected' if selected_period == 'yesterday' }}>Yesterday</option>
-      <option value="week"{{ ' selected' if selected_period == 'week' }}>This week</option>
-      <option value="month"{{ ' selected' if selected_period == 'month' }}>This month</option>
-      <option value="year"{{ ' selected' if selected_period == 'year' }}>This year</option>
+      <option value="0"{{ ' selected' if selected_days_back == 0 }}>Today</option>
+      <option value="1"{{ ' selected' if selected_days_back == 1 }}>Yesterday</option>
+      <option value="6"{{ ' selected' if selected_days_back == 6 }}>This week</option>
+      <option value="29"{{ ' selected' if selected_days_back == 29 }}>This month</option>
+      <option value="364"{{ ' selected' if selected_days_back == 364 }}>This year</option>
     </select>
   </label>
   <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
@@ -124,10 +124,10 @@ window.openBrowser = function(cardId) {
 
 window.onControlChanged = function() {
     var strategy = document.getElementById('strategy-select').value;
-    var period = document.getElementById('period-select').value;
+    var daysBack = parseInt(document.getElementById('period-select').value, 10);
     var suspended = document.getElementById('suspended-select').value;
 
-    console.log('[AnkiStory] onControlChanged:', strategy, period, suspended);
+    console.log('[AnkiStory] onControlChanged:', strategy, daysBack, suspended);
 
     // Clear current state
     window.removedCardIds.clear();
@@ -140,7 +140,7 @@ window.onControlChanged = function() {
 
     pycmd('refresh_cards:' + JSON.stringify({
         strategy: strategy,
-        period: period,
+        days_back: daysBack,
         suspended: suspended
     }));
 };

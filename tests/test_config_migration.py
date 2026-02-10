@@ -118,7 +118,6 @@ class TestMigrateConfig:
                 "limit": 10,
                 "days_back": 0,
                 "strategy": "most_fails",
-                "period": "today",
                 "suspended": "exclude",
             },
         }
@@ -130,7 +129,7 @@ class TestMigrateConfig:
         assert migrated["card_selection"]["limit"] == 15
         assert migrated["card_selection"]["days_back"] == 3
         assert migrated["card_selection"]["strategy"] == "most_fails"
-        assert migrated["card_selection"]["period"] == "today"
+        assert "period" not in migrated["card_selection"]
         assert migrated["_config_version"] == CURRENT_CONFIG_VERSION
 
     def test_version_zero_upgraded(self) -> None:
@@ -148,3 +147,60 @@ class TestMigrateConfig:
         }
         migrated, changed = migrate_config(user, defaults)
         assert migrated["mappings"] == {"99999": {"target_word": "Front"}}
+
+    def test_legacy_period_removed_when_days_back_exists(self) -> None:
+        """Legacy period field should be removed if days_back exists."""
+        defaults = {"_config_version": 1, "card_selection": {"days_back": 0}}
+        user = {
+            "_config_version": 1,
+            "card_selection": {"period": "week", "days_back": 6},
+        }
+        migrated, changed = migrate_config(user, defaults)
+        assert changed is True
+        assert "period" not in migrated["card_selection"]
+        assert migrated["card_selection"]["days_back"] == 6
+
+    def test_legacy_period_converted_when_days_back_missing(self) -> None:
+        """Legacy period should be converted to days_back if days_back is missing."""
+        defaults = {"_config_version": 1, "card_selection": {"days_back": 0}}
+        user = {
+            "_config_version": 1,
+            "card_selection": {"period": "week"},
+        }
+        migrated, changed = migrate_config(user, defaults)
+        assert changed is True
+        assert "period" not in migrated["card_selection"]
+        assert migrated["card_selection"]["days_back"] == 6  # week → 6
+
+    def test_legacy_period_conversion_all_values(self) -> None:
+        """Test all period values convert correctly."""
+        defaults = {"_config_version": 1, "card_selection": {"days_back": 0}}
+
+        test_cases = [
+            ("today", 0),
+            ("yesterday", 1),
+            ("week", 6),
+            ("month", 29),
+            ("year", 364),
+        ]
+
+        for period, expected_days in test_cases:
+            user = {
+                "_config_version": 1,
+                "card_selection": {"period": period},
+            }
+            migrated, changed = migrate_config(user, defaults)
+            assert migrated["card_selection"]["days_back"] == expected_days
+            assert "period" not in migrated["card_selection"]
+
+    def test_no_period_field_no_change(self) -> None:
+        """If there's no period field, migration should not add it."""
+        defaults = {"_config_version": 1, "card_selection": {"days_back": 0}}
+        user = {
+            "_config_version": 1,
+            "card_selection": {"days_back": 5},
+        }
+        migrated, changed = migrate_config(user, defaults)
+        # Changed because of version stamp, but period should not appear
+        assert "period" not in migrated["card_selection"]
+        assert migrated["card_selection"]["days_back"] == 5

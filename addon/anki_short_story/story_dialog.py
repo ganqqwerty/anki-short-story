@@ -24,7 +24,7 @@ def _render_story_generator(
     tts_configured: str = "false",
     fsrs_enabled: bool = False,
     selected_strategy: str = "most_fails",
-    selected_period: str = "today",
+    selected_days_back: int = 0,
     selected_suspended: str = "exclude",
     clickable_words: str = "true",
 ) -> str:
@@ -55,7 +55,7 @@ def _render_story_generator(
         tts_configured=tts_configured,
         fsrs_enabled=fsrs_enabled,
         selected_strategy=selected_strategy,
-        selected_period=selected_period,
+        selected_days_back=selected_days_back,
         selected_suspended=selected_suspended,
         clickable_words=clickable_words,
     )
@@ -149,7 +149,7 @@ class StoryWebDialog(QDialog):
             tts_configured=tts_configured,
             fsrs_enabled=fsrs_enabled,
             selected_strategy=card_sel.get("strategy", "most_fails"),
-            selected_period=card_sel.get("period", "today"),
+            selected_days_back=card_sel.get("days_back", 0),
             selected_suspended=card_sel.get("suspended", "exclude"),
             clickable_words=clickable_words,
         )
@@ -191,7 +191,7 @@ class StoryWebDialog(QDialog):
             mw.col,
             config,
             strategy=card_sel.get("strategy", "most_fails"),
-            period=card_sel.get("period", "today"),
+            days_back=card_sel.get("days_back", 0),
             suspended=card_sel.get("suspended", "exclude"),
             deck_id=deck_id,
         )

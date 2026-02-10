@@ -5,7 +5,6 @@
         "limit": 10,
         "days_back": 0,
         "strategy": "most_fails",
-        "period": "today",
         "suspended": "exclude",
         "randomize_order": false
     },
