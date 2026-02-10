@@ -483,3 +483,188 @@ class TestGetAudioMimeType:
 
     def test_elevenlabs_returns_mpeg(self):
         assert get_audio_mime_type("elevenlabs") == "audio/mpeg"
+
+
+# ---------------------------------------------------------------------------
+# cleanup_tts_files error handling
+# ---------------------------------------------------------------------------
+
+
+class TestCleanupTTSFilesErrorHandling:
+    """Test error handling in cleanup_tts_files."""
+
+    def test_handles_oserror_when_removing_file(self, tmp_path):
+        """Should log but not raise when file removal fails."""
+        from anki_short_story.tts import cleanup_tts_files
+
+        tts_file = tmp_path / "tts_123_voice.mp3"
+        tts_file.write_bytes(b"audio")
+
+        # Make file read-only to trigger OSError on removal
+        with patch("os.remove", side_effect=OSError("Permission denied")):
+            cleanup_tts_files(str(tmp_path))  # Should not raise
+
+
+# ---------------------------------------------------------------------------
+# TTS provider error handling
+# ---------------------------------------------------------------------------
+
+
+class TestElevenLabsTTSErrors:
+    """Test error handling for ElevenLabs TTS."""
+
+    @patch("urllib.request.urlopen")
+    def test_handles_http_error(self, mock_urlopen):
+        """Should handle HTTPError and return error message."""
+        from anki_short_story.tts import _call_elevenlabs_tts
+        from urllib.error import HTTPError
+
+        error = HTTPError(None, 401, "Unauthorized", {}, None)
+        error.read = lambda: b'{"error": "Invalid API key"}'
+        mock_urlopen.side_effect = error
+
+        config = {"api_key": "bad_key", "voice_id": "voice123"}
+        audio, error_msg = _call_elevenlabs_tts("Hello", config)
+
+        assert audio is None
+        assert "HTTP 401" in error_msg
+
+    @patch("urllib.request.urlopen")
+    def test_handles_http_error_with_unreadable_body(self, mock_urlopen):
+        """Should handle HTTPError when body can't be read."""
+        from anki_short_story.tts import _call_elevenlabs_tts
+        from urllib.error import HTTPError
+
+        error = HTTPError(None, 500, "Server Error", {}, None)
+        error.read = MagicMock(side_effect=Exception("Can't read"))
+        mock_urlopen.side_effect = error
+
+        config = {"api_key": "key", "voice_id": "voice"}
+        audio, error_msg = _call_elevenlabs_tts("Hello", config)
+
+        assert audio is None
+        assert "HTTP 500" in error_msg
+
+    @patch("urllib.request.urlopen")
+    def test_handles_url_error(self, mock_urlopen):
+        """Should handle URLError (network errors)."""
+        from anki_short_story.tts import _call_elevenlabs_tts
+        from urllib.error import URLError
+
+        mock_urlopen.side_effect = URLError("Network unreachable")
+
+        config = {"api_key": "key", "voice_id": "voice"}
+        audio, error_msg = _call_elevenlabs_tts("Hello", config)
+
+        assert audio is None
+        assert "network error" in error_msg.lower()
+
+    @patch("urllib.request.urlopen")
+    def test_handles_timeout(self, mock_urlopen):
+        """Should handle timeout errors."""
+        from anki_short_story.tts import _call_elevenlabs_tts
+
+        mock_urlopen.side_effect = TimeoutError("Request timed out")
+
+        config = {"api_key": "key", "voice_id": "voice"}
+        audio, error_msg = _call_elevenlabs_tts("Hello", config)
+
+        assert audio is None
+        assert "network error" in error_msg.lower()
+
+
+class TestGeminiTTSErrors:
+    """Test error handling for Gemini TTS."""
+
+    @patch("urllib.request.urlopen")
+    def test_handles_http_error(self, mock_urlopen):
+        """Should handle HTTPError and return error message."""
+        from anki_short_story.tts import _call_gemini_tts
+        from urllib.error import HTTPError
+
+        error = HTTPError(None, 403, "Forbidden", {}, None)
+        error.read = lambda: b'{"error": "API key invalid"}'
+        mock_urlopen.side_effect = error
+
+        config = {"api_key": "bad_key"}
+        audio, error_msg = _call_gemini_tts("Hello", config)
+
+        assert audio is None
+        assert "HTTP 403" in error_msg
+
+    @patch("urllib.request.urlopen")
+    def test_handles_http_error_with_unreadable_body(self, mock_urlopen):
+        """Should handle HTTPError when body can't be read."""
+        from anki_short_story.tts import _call_gemini_tts
+        from urllib.error import HTTPError
+
+        error = HTTPError(None, 500, "Server Error", {}, None)
+        error.read = MagicMock(side_effect=Exception("Can't read"))
+        mock_urlopen.side_effect = error
+
+        config = {"api_key": "key"}
+        audio, error_msg = _call_gemini_tts("Hello", config)
+
+        assert audio is None
+        assert "HTTP 500" in error_msg
+
+    @patch("urllib.request.urlopen")
+    def test_handles_url_error(self, mock_urlopen):
+        """Should handle URLError (network errors)."""
+        from anki_short_story.tts import _call_gemini_tts
+        from urllib.error import URLError
+
+        mock_urlopen.side_effect = URLError("DNS lookup failed")
+
+        config = {"api_key": "key"}
+        audio, error_msg = _call_gemini_tts("Hello", config)
+
+        assert audio is None
+        assert "error" in error_msg.lower()
+
+    @patch("urllib.request.urlopen")
+    def test_handles_key_error(self, mock_urlopen):
+        """Should handle malformed JSON response."""
+        from anki_short_story.tts import _call_gemini_tts
+
+        mock_response = MagicMock()
+        mock_response.read.return_value = b'{"wrong": "structure"}'
+        mock_response.__enter__.return_value = mock_response
+        mock_response.__exit__.return_value = False
+        mock_urlopen.return_value = mock_response
+
+        config = {"api_key": "key"}
+        audio, error_msg = _call_gemini_tts("Hello", config)
+
+        assert audio is None
+        assert "error" in error_msg.lower()
+
+    @patch("urllib.request.urlopen")
+    def test_handles_json_decode_error(self, mock_urlopen):
+        """Should handle invalid JSON response."""
+        from anki_short_story.tts import _call_gemini_tts
+
+        mock_response = MagicMock()
+        mock_response.read.return_value = b'not json'
+        mock_response.__enter__.return_value = mock_response
+        mock_response.__exit__.return_value = False
+        mock_urlopen.return_value = mock_response
+
+        config = {"api_key": "key"}
+        audio, error_msg = _call_gemini_tts("Hello", config)
+
+        assert audio is None
+        assert "error" in error_msg.lower()
+
+    @patch("urllib.request.urlopen")
+    def test_handles_timeout(self, mock_urlopen):
+        """Should handle timeout errors."""
+        from anki_short_story.tts import _call_gemini_tts
+
+        mock_urlopen.side_effect = TimeoutError("Request timed out")
+
+        config = {"api_key": "key"}
+        audio, error_msg = _call_gemini_tts("Hello", config)
+
+        assert audio is None
+        assert "error" in error_msg.lower()

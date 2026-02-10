@@ -46,3 +46,5 @@ class TestStripHtml:
         # Verify we at least don't crash and the visible text is present.
         result = strip_html('<span title="a>b">content</span>')
         assert "content" in result
+
+

@@ -141,3 +141,49 @@ class TestFetchSampleCards:
         )
         samples = fetch_sample_cards(col, 100, ["Word"])
         assert len(samples[0]["Word"]) == 100
+
+
+class TestFetchSampleCardsEdgeCases:
+    """Test edge cases and error paths in fetch_sample_cards."""
+
+    def test_empty_result_when_no_notes_found(self):
+        """Should return empty list when note type has no notes."""
+        col = _col(
+            models={100: ("Empty", ["Field1"])},
+            notes={},  # No notes
+        )
+        samples = fetch_sample_cards(col, 100, ["Field1"])
+        assert samples == []
+
+    def test_handles_missing_fields_gracefully(self):
+        """Should handle case where requested fields don't exist in notes."""
+        col = _col(
+            models={100: ("Test", ["Field1", "Field2"])},
+            notes={1: (100, ["value1", "value2"])},
+        )
+        # Request a field that doesn't exist in the field list
+        samples = fetch_sample_cards(col, 100, ["Field1", "Field2", "NonExistent"])
+        # Should still work for existing fields
+        assert len(samples) == 1
+        assert "Field1" in samples[0]
+
+    def test_boundary_limit_zero(self):
+        """Should handle limit=0 (though not a typical use case)."""
+        col = _col(
+            models={100: ("Test", ["Field"])},
+            notes={1: (100, ["value"])},
+        )
+        samples = fetch_sample_cards(col, 100, ["Field"], limit=0)
+        assert samples == []
+
+    def test_boundary_limit_one(self):
+        """Should correctly handle limit=1."""
+        col = _col(
+            models={100: ("Test", ["Field"])},
+            notes={
+                1: (100, ["first"]),
+                2: (100, ["second"]),
+            },
+        )
+        samples = fetch_sample_cards(col, 100, ["Field"], limit=1)
+        assert len(samples) == 1

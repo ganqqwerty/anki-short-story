@@ -149,6 +149,41 @@ def _get_candidates_sql(
     return cids
 
 
+def _score_hardest(card) -> tuple[str, float] | None:
+    """Score card by FSRS difficulty (higher = harder)."""
+    if not card.memory_state:
+        return None
+    value = card.memory_state.difficulty
+    metric = f"D: {value:.2f}"
+    sort_key = -value  # higher difficulty first → most negative sort key
+    return (metric, sort_key)
+
+
+def _score_fragile(card) -> tuple[str, float] | None:
+    """Score card by FSRS stability (lower = more fragile)."""
+    if not card.memory_state:
+        return None
+    value = card.memory_state.stability
+    metric = f"S: {value:.1f}d"
+    sort_key = value  # lower stability first
+    return (metric, sort_key)
+
+
+def _score_forgotten(col: Collection, cid: int) -> tuple[str, float] | None:
+    """Score card by FSRS retrievability (lower = more forgotten)."""
+    try:
+        stats = col.card_stats_data(cid)
+        value = stats.fsrs_retrievability
+    except Exception as e:
+        logger.debug("failed to get retrievability for card %s: %s", cid, e)
+        return None
+    if value < 0.001:
+        return None  # no retrievability data (effectively zero)
+    metric = f"R: {value:.2f}"
+    sort_key = value  # lower retrievability first
+    return (metric, sort_key)
+
+
 def _score_by_fsrs(
     col: Collection,
     strategy: str,
@@ -165,36 +200,17 @@ def _score_by_fsrs(
             logger.debug("failed to score card %s: %s", cid, e)
             continue
 
+        score_result = None
         if strategy == STRATEGY_HARDEST:
-            if not card.memory_state:
-                continue
-            value = card.memory_state.difficulty
-            metric = f"D: {value:.2f}"
-            sort_key = -value  # higher difficulty first → most negative sort key
-
+            score_result = _score_hardest(card)
         elif strategy == STRATEGY_FRAGILE:
-            if not card.memory_state:
-                continue
-            value = card.memory_state.stability
-            metric = f"S: {value:.1f}d"
-            sort_key = value  # lower stability first
-
+            score_result = _score_fragile(card)
         elif strategy == STRATEGY_FORGOTTEN:
-            try:
-                stats = col.card_stats_data(cid)
-                value = stats.fsrs_retrievability
-            except Exception as e:
-                logger.debug("failed to get retrievability for card %s: %s", cid, e)
-                continue
-            if value < 0.001:
-                continue  # no retrievability data (effectively zero)
-            metric = f"R: {value:.2f}"
-            sort_key = value  # lower retrievability first
+            score_result = _score_forgotten(col, cid)
 
-        else:
-            continue
-
-        scored.append((cid, metric, sort_key))
+        if score_result:
+            metric, sort_key = score_result
+            scored.append((cid, metric, sort_key))
 
     scored.sort(key=lambda x: x[2])
     result = [(cid, metric) for cid, metric, _ in scored[:limit]]

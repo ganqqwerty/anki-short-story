@@ -111,7 +111,7 @@ def _restore_defaults(widgets: TweaksWidgets) -> None:
     """Remove all rows and re-add defaults from config.json."""
     from aqt import mw
 
-    for row in list(widgets.rows):
+    for row in widgets.rows:
         row.group.setParent(None)
         row.group.deleteLater()
     widgets.rows.clear()

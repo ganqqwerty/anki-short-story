@@ -421,3 +421,111 @@ class TestRefreshCardsBridgeCommand:
         url = 'refresh_cards:{"strategy":"most_fails"}'
         assert url.startswith("refresh_cards:")
         assert not url.startswith("generate_story:")
+
+
+# ---------------------------------------------------------------------------
+# has_cards_by_strategy
+# ---------------------------------------------------------------------------
+
+
+class TestHasCardsByStrategy:
+    """Test the has_cards_by_strategy helper function."""
+
+    def test_returns_true_when_cards_exist(self):
+        from anki_short_story.card_strategies import has_cards_by_strategy
+
+        col = MagicMock()
+        col.sched.day_cutoff = 1000000000
+        col.db.all.return_value = [(1,)]  # Non-empty result
+
+        result = has_cards_by_strategy(col, days_back=0, suspended="exclude", deck_id=None)
+
+        assert result is True
+        col.db.all.assert_called_once()
+
+    def test_returns_false_when_no_cards(self):
+        from anki_short_story.card_strategies import has_cards_by_strategy
+
+        col = MagicMock()
+        col.sched.day_cutoff = 1000000000
+        col.db.all.return_value = []  # Empty result
+
+        result = has_cards_by_strategy(col, days_back=0, suspended="exclude", deck_id=None)
+
+        assert result is False
+
+    def test_with_deck_filter(self):
+        from anki_short_story.card_strategies import has_cards_by_strategy
+
+        col = MagicMock()
+        col.sched.day_cutoff = 1000000000
+        col.db.all.return_value = [(1,)]
+
+        result = has_cards_by_strategy(col, days_back=1, suspended="include", deck_id=123)
+
+        assert result is True
+        # Verify deck_id was passed to query
+        call_args = col.db.all.call_args
+        assert 123 in call_args[0]  # deck_id in params
+
+    def test_with_suspended_only(self):
+        from anki_short_story.card_strategies import has_cards_by_strategy
+
+        col = MagicMock()
+        col.sched.day_cutoff = 1000000000
+        col.db.all.return_value = []
+
+        result = has_cards_by_strategy(col, days_back=7, suspended="only", deck_id=None)
+
+        assert result is False
+
+
+# ---------------------------------------------------------------------------
+# FSRS scoring error paths
+# ---------------------------------------------------------------------------
+
+
+class TestFSRSScoringErrorPaths:
+    """Test error handling in FSRS scoring helpers."""
+
+    def test_score_hardest_returns_none_when_no_memory_state(self):
+        from anki_short_story.card_strategies import _score_hardest
+
+        card = MagicMock()
+        card.memory_state = None
+
+        result = _score_hardest(card)
+
+        assert result is None
+
+    def test_score_fragile_returns_none_when_no_memory_state(self):
+        from anki_short_story.card_strategies import _score_fragile
+
+        card = MagicMock()
+        card.memory_state = None
+
+        result = _score_fragile(card)
+
+        assert result is None
+
+    def test_score_forgotten_handles_retrievability_error(self):
+        from anki_short_story.card_strategies import _score_forgotten
+
+        col = MagicMock()
+        col.card_stats_data.side_effect = Exception("Database error")
+
+        result = _score_forgotten(col, cid=123)
+
+        assert result is None
+
+    def test_score_forgotten_returns_none_for_zero_retrievability(self):
+        from anki_short_story.card_strategies import _score_forgotten
+
+        col = MagicMock()
+        stats = MagicMock()
+        stats.fsrs_retrievability = 0.0001  # Below threshold
+        col.card_stats_data.return_value = stats
+
+        result = _score_forgotten(col, cid=123)
+
+        assert result is None

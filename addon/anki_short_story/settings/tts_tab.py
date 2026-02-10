@@ -110,36 +110,34 @@ class TTSWidgets:
         self._provider_state: dict[str, dict[str, str]] = {}
 
 
-def _populate_voices(
+def _populate_static_voices(
     voice_combo: QComboBox,
     status_label: QLabel,
     provider: str,
     provider_config: dict,
 ) -> None:
-    """Populate the voice dropdown for the current provider.
-
-    OpenAI/Gemini: immediate (hardcoded lists).
-    ElevenLabs: background thread (API call).
-    """
+    """Populate voices for OpenAI/Gemini (hardcoded lists, no API call)."""
     from ..tts import list_voices
 
-    voice_combo.clear()
-
-    if not provider:
+    voices, error = list_voices(provider, provider_config)
+    if error:
+        status_label.setStyleSheet("_COLOR_ERROR")
+        status_label.setText(error)
         return
+    for v in voices or []:
+        voice_combo.addItem(v.get("description", v["name"]), v["id"])
+    _select_voice(voice_combo, provider_config, provider)
 
-    if provider in ("openai", "gemini"):
-        voices, error = list_voices(provider, provider_config)
-        if error:
-            status_label.setStyleSheet("_COLOR_ERROR")
-            status_label.setText(error)
-            return
-        for v in voices or []:
-            voice_combo.addItem(v.get("description", v["name"]), v["id"])
-        _select_voice(voice_combo, provider_config, provider)
-        return
 
-    # ElevenLabs — fetch in background
+def _populate_elevenlabs_voices(
+    voice_combo: QComboBox,
+    status_label: QLabel,
+    provider: str,
+    provider_config: dict,
+) -> None:
+    """Populate voices for ElevenLabs (fetch in background thread)."""
+    from ..tts import list_voices
+
     api_key = provider_config.get("api_key", "")
     if not api_key:
         status_label.setStyleSheet("_COLOR_INACTIVE")
@@ -171,6 +169,28 @@ def _populate_voices(
     threading.Thread(target=_fetch, daemon=True).start()
 
 
+def _populate_voices(
+    voice_combo: QComboBox,
+    status_label: QLabel,
+    provider: str,
+    provider_config: dict,
+) -> None:
+    """Populate the voice dropdown for the current provider.
+
+    OpenAI/Gemini: immediate (hardcoded lists).
+    ElevenLabs: background thread (API call).
+    """
+    voice_combo.clear()
+
+    if not provider:
+        return
+
+    if provider in ("openai", "gemini"):
+        _populate_static_voices(voice_combo, status_label, provider, provider_config)
+    else:  # ElevenLabs
+        _populate_elevenlabs_voices(voice_combo, status_label, provider, provider_config)
+
+
 def _select_voice(
     voice_combo: QComboBox, provider_config: dict, provider: str,
 ) -> None:
@@ -185,6 +205,52 @@ def _select_voice(
             voice_combo.setCurrentIndex(idx)
 
 
+def _play_test_audio(
+    audio_bytes: bytes,
+    provider: str,
+    voice_combo: QComboBox,
+    status_label: QLabel,
+) -> None:
+    """Save and play test audio through Anki's audio player."""
+    from aqt import mw
+
+    from ..tts import get_audio_mime_type, save_tts_audio
+
+    is_wav = provider == "gemini"
+    mime = get_audio_mime_type(provider)
+    temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
+    voice_name = voice_combo.currentData() or "test"
+    path = save_tts_audio(audio_bytes, temp_dir, voice_name, is_wav=is_wav)
+    logger.debug("Test voice saved to %s (mime=%s)", path, mime)
+
+    try:
+        from aqt.sound import av_player
+        av_player.play_file(path)
+        status_label.setStyleSheet("color: green")
+        status_label.setText("Playing test audio...")
+    except Exception as e:
+        logger.debug("av_player failed: %s", e)
+        status_label.setStyleSheet("_COLOR_ERROR")
+        status_label.setText(f"Playback failed: {e}")
+
+
+def _build_tts_config(
+    provider: str,
+    api_key: str,
+    voice_combo: QComboBox,
+    model_combo: QComboBox,
+) -> dict:
+    """Build TTS config from UI widget values."""
+    provider_config: dict[str, str] = {"api_key": api_key}
+    if provider == "elevenlabs":
+        provider_config["voice_id"] = voice_combo.currentData() or ""
+    else:
+        provider_config["voice"] = voice_combo.currentData() or ""
+    if model_combo.currentText():
+        provider_config["model"] = model_combo.currentText()
+    return {"provider": provider, provider: provider_config}
+
+
 def _on_test_voice(
     provider_combo: QComboBox,
     api_key_input: QLineEdit,
@@ -196,7 +262,7 @@ def _on_test_voice(
     """Generate and play test audio in background thread."""
     from aqt import mw
 
-    from ..tts import generate_speech, get_audio_mime_type, save_tts_audio
+    from ..tts import generate_speech
 
     provider = provider_combo.currentData()
     if not provider:
@@ -210,16 +276,7 @@ def _on_test_voice(
         status_label.setText("Enter an API key first.")
         return
 
-    # Build provider-specific config
-    provider_config: dict[str, str] = {"api_key": api_key}
-    if provider == "elevenlabs":
-        provider_config["voice_id"] = voice_combo.currentData() or ""
-    else:
-        provider_config["voice"] = voice_combo.currentData() or ""
-    if model_combo.currentText():
-        provider_config["model"] = model_combo.currentText()
-
-    tts_config = {"provider": provider, provider: provider_config}
+    tts_config = _build_tts_config(provider, api_key, voice_combo, model_combo)
 
     test_btn.setEnabled(False)
     status_label.setStyleSheet("_COLOR_INACTIVE")
@@ -234,26 +291,7 @@ def _on_test_voice(
                 status_label.setStyleSheet("_COLOR_ERROR")
                 status_label.setText(error or "No audio data received")
                 return
-
-            # Save to temp file and play via Anki's audio player
-            is_wav = provider == "gemini"
-            mime = get_audio_mime_type(provider)
-            temp_dir = os.path.join(
-                mw.pm.profileFolder(), "temp", "anki_short_story",
-            )
-            voice_name = voice_combo.currentData() or "test"
-            path = save_tts_audio(audio_bytes, temp_dir, voice_name, is_wav=is_wav)
-            logger.debug("Test voice saved to %s (mime=%s)", path, mime)
-
-            try:
-                from aqt.sound import av_player
-                av_player.play_file(path)
-                status_label.setStyleSheet("color: green")
-                status_label.setText("Playing test audio...")
-            except Exception as e:
-                logger.debug("av_player failed: %s", e)
-                status_label.setStyleSheet("_COLOR_ERROR")
-                status_label.setText(f"Playback failed: {e}")
+            _play_test_audio(audio_bytes, provider, voice_combo, status_label)
 
         mw.taskman.run_on_main(_finish)
 

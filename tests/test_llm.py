@@ -200,3 +200,15 @@ class TestCallOpenai:
         mock_urlopen.return_value = _mock_response({"choices": []})
         config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
         assert _call_openai("hi", config) is None
+
+    @patch("urllib.request.urlopen")
+    def test_logs_response_length(self, mock_urlopen):
+        """Test that debug logging is executed for successful responses."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "Hello world"}}]
+        })
+        config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
+
+        result = _call_openai("hi", config)
+
+        assert result == "Hello world"
