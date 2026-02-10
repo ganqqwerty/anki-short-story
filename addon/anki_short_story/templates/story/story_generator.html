@@ -20,14 +20,8 @@
     </select>
   </label>
   <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
-    Period
-    <select id="period-select" onchange="onControlChanged();" style="padding:3px 6px; font-size:13px;">
-      <option value="0"{{ ' selected' if selected_days_back == 0 }}>Today</option>
-      <option value="1"{{ ' selected' if selected_days_back == 1 }}>Yesterday</option>
-      <option value="6"{{ ' selected' if selected_days_back == 6 }}>This week</option>
-      <option value="29"{{ ' selected' if selected_days_back == 29 }}>This month</option>
-      <option value="364"{{ ' selected' if selected_days_back == 364 }}>This year</option>
-    </select>
+    Days back
+    <input type="number" id="days-back-input" value="{{ selected_days_back }}" min="0" max="9999" onchange="onControlChanged();" style="width:60px; padding:3px 6px; font-size:13px;">
   </label>
   <label style="display:flex; align-items:center; gap:4px; font-size:13px;">
     Suspended
@@ -124,7 +118,7 @@ window.openBrowser = function(cardId) {
 
 window.onControlChanged = function() {
     var strategy = document.getElementById('strategy-select').value;
-    var daysBack = parseInt(document.getElementById('period-select').value, 10);
+    var daysBack = parseInt(document.getElementById('days-back-input').value, 10);
     var suspended = document.getElementById('suspended-select').value;
 
     console.log('[AnkiStory] onControlChanged:', strategy, daysBack, suspended);
