@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Field placeholder for empty values
+_EMPTY_FIELD = "(empty)"
+
 # Canonical card dict fields produced by extract_single_card.
 # Used by prompt_validator for template variable checking and by
 # settings_ai_tab for the help text.  Order matters for UI display.
@@ -65,9 +68,9 @@ def extract_single_card(
     name_to_idx = {fld["name"]: fld["ord"] for fld in note_type["flds"]}
 
     try:
-        word     = strip_html(note.fields[name_to_idx[tw_field]])  or "(empty)"
-        defn     = strip_html(note.fields[name_to_idx[df_field]])  or "(empty)"
-        sentence = strip_html(note.fields[name_to_idx[ts_field]])  or "(empty)"
+        word     = strip_html(note.fields[name_to_idx[tw_field]])  or _EMPTY_FIELD
+        defn     = strip_html(note.fields[name_to_idx[df_field]])  or _EMPTY_FIELD
+        sentence = strip_html(note.fields[name_to_idx[ts_field]])  or _EMPTY_FIELD
     except (KeyError, IndexError):
         return None  # field name no longer exists in the note type
 

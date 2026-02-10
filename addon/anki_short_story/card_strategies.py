@@ -35,6 +35,11 @@ SUSPENDED_EXCLUDE = "exclude"
 SUSPENDED_INCLUDE = "include"
 SUSPENDED_ONLY = "only"
 
+# ---------------------------------------------------------------------------
+# SQL clause constants
+# ---------------------------------------------------------------------------
+_DECK_FILTER_CLAUSE = "AND cards.did = ?"
+
 
 def is_fsrs_enabled(col: Collection, deck_id: int | None) -> bool:
     """Check whether FSRS is enabled for the given deck."""
@@ -85,7 +90,7 @@ def _score_by_sql(
     deck_clause = ""
     params: list[int] = [today_start_ms]
     if deck_id is not None:
-        deck_clause = "AND cards.did = ?"
+        deck_clause = _DECK_FILTER_CLAUSE
         params.append(deck_id)
 
     sql = f"""
@@ -125,7 +130,7 @@ def _get_candidates_sql(
     deck_clause = ""
     params: list[int] = [today_start_ms]
     if deck_id is not None:
-        deck_clause = "AND cards.did = ?"
+        deck_clause = _DECK_FILTER_CLAUSE
         params.append(deck_id)
 
     sql = f"""
@@ -181,8 +186,8 @@ def _score_by_fsrs(
             except Exception as e:
                 logger.debug("failed to get retrievability for card %s: %s", cid, e)
                 continue
-            if value == 0.0:
-                continue  # no retrievability data
+            if value < 0.001:
+                continue  # no retrievability data (effectively zero)
             metric = f"R: {value:.2f}"
             sort_key = value  # lower retrievability first
 
@@ -219,7 +224,7 @@ def has_cards_by_strategy(
     deck_clause = ""
     params: list[int] = [today_start_ms]
     if deck_id is not None:
-        deck_clause = "AND cards.did = ?"
+        deck_clause = _DECK_FILTER_CLAUSE
         params.append(deck_id)
 
     sql = f"""

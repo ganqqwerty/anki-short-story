@@ -62,7 +62,7 @@ def validate_template(
     from jinja2 import StrictUndefined
 
     strict_env = SandboxedEnvironment(undefined=StrictUndefined)
-    sample_card = {f: "sample" for f in known_fields}
+    sample_card = dict.fromkeys(known_fields, "sample")
     sample_data = [sample_card, sample_card]  # Two cards so loop.last works
 
     try:

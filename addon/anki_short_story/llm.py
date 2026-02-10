@@ -12,6 +12,9 @@ import urllib.request
 
 logger = logging.getLogger(__name__)
 
+# HTTP header constants
+_CONTENT_TYPE_JSON = "application/json"
+
 
 def strip_llm_fences(text: str) -> str:
     """Remove markdown code fences from LLM response if present.
@@ -82,7 +85,7 @@ def _call_openai(prompt: str | list[dict[str, str]], config: dict) -> str | None
     logger.debug("_call_openai: model=%s, url=%s", model, url)
     headers = {
         "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
+        "Content-Type": _CONTENT_TYPE_JSON,
     }
     body = {
         "model": model,
@@ -134,7 +137,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> str | None
         f":generateContent?key={api_key}"
     )
     logger.debug("_call_gemini: model=%s", model)
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": _CONTENT_TYPE_JSON}
     body = {
         "contents": contents,
         "generationConfig": {"maxOutputTokens": max_tokens},
@@ -177,7 +180,7 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | N
     headers = {
         "x-api-key": api_key,
         "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
+        "content-type": _CONTENT_TYPE_JSON,
     }
     body = {
         "model": model,

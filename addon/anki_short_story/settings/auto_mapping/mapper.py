@@ -99,10 +99,17 @@ def auto_map_note_type(
         messages, llm_config, field_names,
     )
 
+    if not_language:
+        result_status = "not_language"
+    elif error:
+        result_status = f"error: {error}"
+    else:
+        result_status = "success"
+
     logger.debug(
         "auto_map_note_type: model_id=%s result=%s",
         model_id,
-        "not_language" if not_language else ("error: " + str(error) if error else "success"),
+        result_status,
     )
     return AutoMappingResult(
         model_id=model_id, model_name=model_name,

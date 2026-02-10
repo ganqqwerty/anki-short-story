@@ -96,10 +96,7 @@ def migrate_config(
     #       ... restructure something ...
     #       changed = True
 
-    if version < CURRENT_CONFIG_VERSION:
-        merged["_config_version"] = CURRENT_CONFIG_VERSION
-        changed = True
-    elif "_config_version" not in user_config:
+    if version < CURRENT_CONFIG_VERSION or "_config_version" not in user_config:
         merged["_config_version"] = CURRENT_CONFIG_VERSION
         changed = True
 

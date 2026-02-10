@@ -19,6 +19,11 @@ import urllib.request
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
+# HTTP header constants
+# ---------------------------------------------------------------------------
+_CONTENT_TYPE_JSON = "application/json"
+
+# ---------------------------------------------------------------------------
 # Hardcoded voice lists (OpenAI and Gemini have no list endpoint)
 # ---------------------------------------------------------------------------
 
@@ -195,7 +200,7 @@ def _call_openai_tts(
     url = "https://api.openai.com/v1/audio/speech"
     headers = {
         "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
+        "Content-Type": _CONTENT_TYPE_JSON,
     }
     body = {
         "model": model,
@@ -244,7 +249,7 @@ def _call_elevenlabs_tts(
     )
     headers = {
         "xi-api-key": api_key,
-        "Content-Type": "application/json",
+        "Content-Type": _CONTENT_TYPE_JSON,
     }
     body = {"text": text}
 
@@ -289,7 +294,7 @@ def _call_gemini_tts(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
         f":generateContent?key={api_key}"
     )
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": _CONTENT_TYPE_JSON}
     body = {
         "contents": [
             {"role": "user", "parts": [{"text": text}]},

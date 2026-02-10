@@ -4,10 +4,13 @@
       style="display:inline-flex; align-items:center; padding:4px 10px;
              background:#e3f2fd; border:1px solid #90caf9; border-radius:16px;
              font-size:14px; cursor:pointer; user-select:none;">
-  <span onclick="openBrowser({{ card.card_id }})" style="margin-right:4px;">
+  <button onclick="openBrowser({{ card.card_id }})"
+          type="button"
+          style="background:none; border:none; cursor:pointer; font:inherit;
+                 margin-right:4px; padding:0; text-align:left;">
     {{ card.word }}
     <span style="color:#666; font-size:12px;">({{ card.again_count }})</span>
-  </span>
+  </button>
   <button onclick="removeCard({{ card.card_id }}); event.stopPropagation();"
           style="background:none; border:none; cursor:pointer; font-size:14px;
                  color:#999; padding:0 2px; line-height:1;"

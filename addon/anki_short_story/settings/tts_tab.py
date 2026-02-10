@@ -26,6 +26,10 @@ from aqt.qt import (
 
 logger = logging.getLogger(__name__)
 
+# UI color constants
+_COLOR_ERROR = "_COLOR_ERROR"
+_COLOR_INACTIVE = "_COLOR_INACTIVE"
+
 TTS_PROVIDERS: dict[str, dict[str, str]] = {
     "": {
         "label": "Disabled",
@@ -127,7 +131,7 @@ def _populate_voices(
     if provider in ("openai", "gemini"):
         voices, error = list_voices(provider, provider_config)
         if error:
-            status_label.setStyleSheet("color: red")
+            status_label.setStyleSheet("_COLOR_ERROR")
             status_label.setText(error)
             return
         for v in voices or []:
@@ -138,11 +142,11 @@ def _populate_voices(
     # ElevenLabs — fetch in background
     api_key = provider_config.get("api_key", "")
     if not api_key:
-        status_label.setStyleSheet("color: gray")
+        status_label.setStyleSheet("_COLOR_INACTIVE")
         status_label.setText("Enter API key, then voices will load.")
         return
 
-    status_label.setStyleSheet("color: gray")
+    status_label.setStyleSheet("_COLOR_INACTIVE")
     status_label.setText("Loading voices...")
 
     def _fetch() -> None:
@@ -152,7 +156,7 @@ def _populate_voices(
 
         def _update() -> None:
             if error:
-                status_label.setStyleSheet("color: red")
+                status_label.setStyleSheet("_COLOR_ERROR")
                 status_label.setText(error)
             else:
                 voice_combo.clear()
@@ -196,13 +200,13 @@ def _on_test_voice(
 
     provider = provider_combo.currentData()
     if not provider:
-        status_label.setStyleSheet("color: red")
+        status_label.setStyleSheet("_COLOR_ERROR")
         status_label.setText("Select a TTS provider first.")
         return
 
     api_key = api_key_input.text()
     if not api_key:
-        status_label.setStyleSheet("color: red")
+        status_label.setStyleSheet("_COLOR_ERROR")
         status_label.setText("Enter an API key first.")
         return
 
@@ -218,7 +222,7 @@ def _on_test_voice(
     tts_config = {"provider": provider, provider: provider_config}
 
     test_btn.setEnabled(False)
-    status_label.setStyleSheet("color: gray")
+    status_label.setStyleSheet("_COLOR_INACTIVE")
     status_label.setText("Generating test audio...")
 
     def _worker() -> None:
@@ -227,7 +231,7 @@ def _on_test_voice(
         def _finish() -> None:
             test_btn.setEnabled(True)
             if error or audio_bytes is None:
-                status_label.setStyleSheet("color: red")
+                status_label.setStyleSheet("_COLOR_ERROR")
                 status_label.setText(error or "No audio data received")
                 return
 
@@ -248,7 +252,7 @@ def _on_test_voice(
                 status_label.setText("Playing test audio...")
             except Exception as e:
                 logger.debug("av_player failed: %s", e)
-                status_label.setStyleSheet("color: red")
+                status_label.setStyleSheet("_COLOR_ERROR")
                 status_label.setText(f"Playback failed: {e}")
 
         mw.taskman.run_on_main(_finish)
