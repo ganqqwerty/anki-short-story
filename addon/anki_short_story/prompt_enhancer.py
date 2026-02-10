@@ -12,42 +12,40 @@ from .llm import call_llm, strip_llm_fences
 logger = logging.getLogger(__name__)
 
 _TEMPLATE_META_PROMPT = """\
-You are an API specialized at writing requirements for language learning story generation.
-
 The user has a Jinja2 template that instructs an LLM to create a story from vocabulary words.
-The template receives a `cards` variable — a list of card objects, each with these fields:
-- card.word — the target vocabulary word
-- card.definition — the word's definition
-- card.sentence — an example sentence containing the word
-- card.again_count — how many times the card was marked "Again"
-- card.card_id — the card's unique ID
+The template receives a cards variable — a list of card objects, each with these fields:
+
+card.word — the target vocabulary word
+card.definition — the word’s definition
+card.sentence — an example sentence containing the word
+card.again_count — how many times the card was marked “Again”
+card.card_id — the card’s unique ID
 
 Common Jinja2 patterns:
-- {% for card in cards %} ... {% endfor %}
-- {{ card.word }}, {{ card.definition }}, etc.
-- {% if not loop.last %} ... {% endif %}
-- {{ loop.index }}
 
-Improve the template with story requirements, so that the LLM could produce better stories: 
-- Make sure that the template says explicitly, in which language to provide the result. If you don't know - write that the stories have to be in the language of the words the student is learning. 
-- If it's not written otherwise, add that the vocabulary words can occur in any order in the story
-- if it's not written otherwise, add that the each vocabulary word can be used multiple times throughout the story or omitted altogether.
-- If it's not written otherwise, add that the the words can be can be conjugated. 
-- It's important to add to the requirements that we need only the text with Jinja2 placeholders, no markdown or html
-- If the template does not mention the desired size of the story, say that it should be 4 paragraphs long plus possibly a small dialog. 
-- If the user does not mention it explicitly, add that the story has to feature very simple grammar and vocabulary. 
-- It's an important requirement for a model that we only need a story, no explanation or preambles - unless the user explicitly wants that in the source template. 
-- Add requirements for the setting in which the story takes place. Provide a list of settings, both normal and exotic.  
-- The prompt can also ask a model to choose between describing the story from the fist person or not. 
-- You can also provide a list of 15 common plots so that the model could choose one of them.  
+{% for card in cards %} ... {% endfor %}
+{{ card.word }}, {{ card.definition }}, etc.
+{% if not loop.last %} ... {% endif %}
+{{ loop.index }}
 
-The resulting prompt should be a bullet list with items describing various aspects of the story. Provide multiple options (e.g. the story can be thrilling, amusing, heartwarming or energetic, etc... list 10-12 options) to unleash the imagination of the model.
+Improve the template with story requirements so that the LLM can produce better stories:
 
-Keep ALL Jinja2 syntax \
-({% %}, {{ }}) and variable names intact. Only improve the natural language \
-instructions around them.
+Make sure the template explicitly states the language in which to provide the result. If you don’t know, state that 'the stories must be in the language of the words the student is learning'.
+If not stated otherwise, add that the vocabulary words may appear in any order in the story.
+If not stated otherwise, add that each vocabulary word may be used multiple times throughout the story or omitted entirely.
+If not stated otherwise, add that the words may be conjugated/inflected as needed.
+Add a requirement that the output must be only plain text with Jinja2 placeholders—no Markdown, no HTML.
+If the template does not mention the desired story length, specify that it should be 4 paragraphs long, plus optionally a short dialogue.
+If the user does not mention it explicitly, add that the story must use very simple grammar and vocabulary.
+Add a requirement that the output must be only the story—no explanations, no preambles, and no commentary—unless the user explicitly requests those in the source template.
+Add requirements for the setting where the story takes place. Provide a list of settings, both ordinary and exotic.
+The prompt may also ask the model to choose whether to tell the story in the first person or not.
+You may also provide a list of 15 common plot types so that the model can choose one.
+The resulting prompt should be a bullet list with items describing various aspects of the story. Provide multiple options (for example, the story can be thrilling, amusing, heartwarming, energetic, etc.—include 10–12 options) to unleash the model’s imagination.
+Keep ALL Jinja2 syntax ({% %}, {{ }}) and variable names intact. Only improve the natural-language instructions around them. Sometimes the user does not provide any kind of Jinja2 syntax. Such prompt will not work, so simply add the following statement to the end: "Here is the list of the words in the context I encountered them:
+{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}"
 
-Respond with ONLY the improved template — no explanations, no markdown fences.
+Respond with ONLY the improved template — no explanations and no Markdown fences.
 
 ORIGINAL TEMPLATE:
 """
