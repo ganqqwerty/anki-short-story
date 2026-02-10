@@ -19,9 +19,19 @@ from aqt.qt import (
 )
 
 DEFAULT_TEMPLATE = """Please create a short story with the words I need to learn in German.
-I will give you a list of words, and in brackets, there will be a context in which I encountered them.
+I will give you a list of words, and in brackets, there will be a context in which I encountered them. I give the
+context so that you understand, in which meaning the word has been used.
+The order, in which the words occur in text is not important: so plot is first and foremost priority.
+The story should include 3 paragraphs of text an maybe a small dialog fragment. 
+You can use the words I given in multiple places, or you can omit some of them if they don't fit to the story.
+You can use the form of the word or turn the adjective into verb or noun or vise versa.
+If you do that, please write in the brackets the form I have given too.
+There should be a conflict in the story that stems from characters.
+It's possible that the words I will give will have some kind of markup - do not include this markup into the story.
+The story should be written using easy language and grammar.  
+
 The separator is |||.
-Here is the list:
+Here is the list of the words in the context I encountered them:
 {% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}"""
 
 PROVIDERS: dict[str, dict[str, str]] = {

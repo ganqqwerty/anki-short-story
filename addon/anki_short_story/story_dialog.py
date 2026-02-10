@@ -9,9 +9,10 @@ that renders the story generator UI.  Both ``congrats_page.py`` and
 import logging
 
 from aqt import mw
-from aqt.qt import QDialog, QHBoxLayout, QPushButton, QVBoxLayout, qconnect
+from aqt.qt import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, qconnect
 from aqt.webview import AnkiWebView
 
+from . import __version__
 from .templates import render_template, safe_json_for_html
 
 logger = logging.getLogger(__name__)
@@ -110,8 +111,11 @@ class StoryWebDialog(QDialog):
         self.webview.set_bridge_command(self._on_bridge_cmd, self)
         layout.addWidget(self.webview)
 
-        # Close button
+        # Footer: version label + Close button
         btn_layout = QHBoxLayout()
+        version_label = QLabel(f"v{__version__}")
+        version_label.setStyleSheet("color: gray; font-size: 11px;")
+        btn_layout.addWidget(version_label)
         btn_layout.addStretch()
         close_btn = QPushButton("Close")
         qconnect(close_btn.clicked, self.close)

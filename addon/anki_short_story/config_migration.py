@@ -1,0 +1,73 @@
+"""Config version migration — deep-merges defaults and runs versioned schema changes.
+
+Anki's ``getConfig()`` does a **shallow merge** of ``config.json`` (defaults)
+with ``meta.json`` (user overrides) — top-level keys only.  When a new version
+adds a nested key (e.g. ``tts.gemini``), users who already have a saved ``tts``
+block silently lose the new default.
+
+This module fixes that by deep-merging defaults into the user config at startup
+and running a versioned migration chain for any structural changes.
+
+Pure module — no ``aqt``/``anki`` imports.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+CURRENT_CONFIG_VERSION = 1
+
+
+def deep_merge(defaults: dict[str, Any], user: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge *user* config into *defaults*.
+
+    - User values win for keys present in both.
+    - Keys in *user* not in *defaults* are preserved (e.g. ``mappings``
+      contains user-specific note type IDs).
+    - Lists are replaced wholesale (not merged element-by-element).
+    - Neither *defaults* nor *user* is mutated.
+
+    Returns a new dict.
+    """
+    merged = copy.deepcopy(defaults)
+    for key, value in user.items():
+        if (
+            key in merged
+            and isinstance(merged[key], dict)
+            and isinstance(value, dict)
+        ):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def migrate_config(
+    user_config: dict[str, Any],
+    defaults: dict[str, Any],
+) -> tuple[dict[str, Any], bool]:
+    """Deep-merge *defaults* into *user_config* and run versioned migrations.
+
+    Returns ``(migrated_config, was_changed)`` so the caller only writes back
+    when something actually changed.
+    """
+    merged = deep_merge(defaults, user_config)
+    version = merged.get("_config_version", 0)
+    changed = merged != user_config
+
+    # --- versioned migration chain ---
+    # v0 → v1: deep-merge alone is sufficient (no restructuring needed).
+    # Future migrations go here:
+    #   if version < 2:
+    #       ... restructure something ...
+    #       changed = True
+
+    if version < CURRENT_CONFIG_VERSION:
+        merged["_config_version"] = CURRENT_CONFIG_VERSION
+        changed = True
+    elif "_config_version" not in user_config:
+        merged["_config_version"] = CURRENT_CONFIG_VERSION
+        changed = True
+
+    return merged, changed

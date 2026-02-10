@@ -15,11 +15,14 @@ from aqt import mw
 from aqt.qt import (
     QDialog,
     QDialogButtonBox,
+    QLabel,
     QMessageBox,
+    Qt,
     QTabWidget,
     QVBoxLayout,
 )
 
+from .. import __version__
 from .ai_tab import create_ai_services_tab, save_ai_config
 from .fields_tab import create_fields_tab, save_mappings
 from .params_tab import (
@@ -126,6 +129,11 @@ class SettingsDialog(QDialog):
 
         main_layout.addWidget(buttons)
 
+        version_label = QLabel(f"v{__version__}")
+        version_label.setStyleSheet("color: gray; font-size: 11px;")
+        version_label.setAlignment(Qt.AlignmentFlag.AlignRight)
+        main_layout.addWidget(version_label)
+
     def accept(self):
         """Save all settings and close the dialog."""
         import logging
@@ -133,6 +141,7 @@ class SettingsDialog(QDialog):
         # Build complete config from all tabs
         debug = get_debug_logging(self._params_widgets)
         new_config = {
+            "_config_version": self._config.get("_config_version", 0),
             "mappings": save_mappings(self._field_rows),
             "card_selection": save_params_config(self._params_widgets),
             "llm": save_ai_config(self._ai_widgets, self._config),

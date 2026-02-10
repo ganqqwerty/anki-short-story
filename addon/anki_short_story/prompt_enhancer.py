@@ -32,11 +32,16 @@ Improve the template with story requirements, so that the LLM could produce bett
 - Make sure that the template says explicitly, in which language to provide the result. If you don't know - write that the stories have to be in the language of the words the student is learning. 
 - If it's not written otherwise, add that the vocabulary words can occur in any order in the story
 - if it's not written otherwise, add that the each vocabulary word can be used multiple times throughout the story or omitted altogether.
-- If it's not written otherwise, add that the story can be conjugated. 
+- If it's not written otherwise, add that the the words can be can be conjugated. 
 - It's important to add to the requirements that we need only the text with Jinja2 placeholders, no markdown or html
 - If the template does not mention the desired size of the story, say that it should be 4 paragraphs long plus possibly a small dialog. 
 - If the user does not mention it explicitly, add that the story has to feature very simple grammar and vocabulary. 
 - It's an important requirement for a model that we only need a story, no explanation or preambles - unless the user explicitly wants that in the source template. 
+- Add requirements for the setting in which the story takes place. Provide a list of settings, both normal and exotic.  
+- The prompt can also ask a model to choose between describing the story from the fist person or not. 
+- You can also provide a list of 15 common plots so that the model could choose one of them.  
+
+The resulting prompt should be a bullet list with items describing various aspects of the story. Provide multiple options (e.g. the story can be thrilling, amusing, heartwarming or energetic, etc... list 10-12 options) to unleash the imagination of the model.
 
 Keep ALL Jinja2 syntax \
 ({% %}, {{ }}) and variable names intact. Only improve the natural language \
@@ -44,7 +49,7 @@ instructions around them.
 
 Respond with ONLY the improved template — no explanations, no markdown fences.
 
-TEMPLATE:
+ORIGINAL TEMPLATE:
 """
 
 _TWEAK_META_PROMPT = """\

@@ -219,6 +219,12 @@ templates/
 - Menu setup: Tools → Anki Short Story → Short Story Settings
 - Config action handler
 
+### Config Migration
+
+**`config_migration.py`** (config schema migration — deep merge + versioned changes)
+- `deep_merge(defaults, user)` — Recursively merges user config into defaults
+- `migrate_config(user_config, defaults)` — Deep-merges and runs versioned migration chain
+
 ### Core Logic
 
 **`card_strategies.py`** (card selection — multiple strategies, no UI)
@@ -460,6 +466,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 ```python
 {
+    "_config_version": 1,        # config schema version (see Config Migration below)
     "mappings": {
         "<model_id_str>": {  # str(note.mid)
             "target_word": "field_name",
@@ -498,7 +505,26 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 - Tweaks: `config.get("tweaks", [])`
 - Debug logging: `config.get("debug_logging", False)`
 
-**Default config**: `addon/anki_short_story/config.json` (not yet created, using runtime defaults)
+**Default config**: `addon/anki_short_story/config.json`
+
+### Config Migration
+
+Anki's `getConfig()` does a **shallow merge** of `config.json` (defaults) with `meta.json` (user overrides) — top-level keys only. When a new version adds a nested key (e.g. `tts.gemini`), users who already have a saved `tts` block silently lose the new default.
+
+`config_migration.py` fixes this with two mechanisms:
+
+1. **Deep merge**: Recursively merges defaults into the user config so new nested keys appear automatically. User values always win; keys not in defaults (e.g. user-specific `mappings` entries) are preserved.
+
+2. **Versioned migration chain**: A `_config_version` integer tracks the config schema version. When the schema needs structural changes (renaming keys, restructuring sections), a migration step handles the transformation.
+
+**Startup flow**: `main_window_did_init` → `_migrate_config()` → deep-merge defaults → run version chain → write back if changed.
+
+**Adding a new migration**:
+1. Increment `CURRENT_CONFIG_VERSION` in `config_migration.py`
+2. Add an `if version < N:` block in `migrate_config()` with the transformation
+3. Update `_config_version` in `config.json` to match
+
+**Note**: `_config_version` is a config *schema* version, completely separate from the release version in `pyproject.toml`.
 
 ## Testing Strategy
 
@@ -634,7 +660,7 @@ Module layering is enforced by `tests/test_architecture/`, which parses source f
 
 | Layer | Modules | May import aqt/anki at module level? |
 |-------|---------|--------------------------------------|
-| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `card_strategies`, `settings.auto_mapping`, `prompt_validator`, `prompt_enhancer`, `tts` | No |
+| Pure logic | `llm`, `prompt`, `templates`, `story_service`, `problematic_cards`, `card_strategies`, `config_migration`, `settings.auto_mapping`, `prompt_validator`, `prompt_enhancer`, `tts` | No |
 | Bridge | `bridge_handler` | No (lazy imports in functions OK) |
 | UI | `congrats_page`, `reviewer_menu`, `story_dialog` | Yes |
 | Settings | `settings` | Yes |

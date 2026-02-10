@@ -46,5 +46,8 @@ class TestPureModulesNoBridgeImports:
     def test_card_strategies(self) -> None:
         self._check("card_strategies")
 
+    def test_config_migration(self) -> None:
+        self._check("config_migration")
+
     def test_tts(self) -> None:
         self._check("tts")

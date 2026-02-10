@@ -5,6 +5,8 @@ See DEBUGGING.md at the project root for how to connect this to Anki
 and how to attach a debugger.
 """
 
+__version__ = "0.1.0"
+
 import logging
 import os
 import sys
@@ -68,6 +70,19 @@ setup_deck_browser_menu()
 # ---------------------------------------------------------------------------
 
 
+def _migrate_config():
+    """Deep-merge defaults into user config and run versioned migrations."""
+    from .config_migration import migrate_config
+
+    addon = mw.addonManager.addonFromModule(__name__)
+    user_config = mw.addonManager.getConfig(addon) or {}
+    defaults = mw.addonManager.addonConfigDefaults(addon) or {}
+    migrated, changed = migrate_config(user_config, defaults)
+    if changed:
+        mw.addonManager.writeConfig(addon, migrated)
+        logger.info("config migrated to version %s", migrated.get("_config_version"))
+
+
 def _apply_log_level():
     """Read debug_logging from config and set log level accordingly."""
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
@@ -124,6 +139,7 @@ def _cleanup_tts_temp():
 
 
 # Register startup callbacks
+gui_hooks.main_window_did_init.append(_migrate_config)
 gui_hooks.main_window_did_init.append(_apply_log_level)
 gui_hooks.main_window_did_init.append(_setup_menu)
 gui_hooks.main_window_did_init.append(_cleanup_tts_temp)

@@ -12,7 +12,7 @@ PURE_MODULES = {
     "llm", "prompt", "templates", "story_service",
     "problematic_cards", "settings.auto_mapping",
     "prompt_validator", "prompt_enhancer", "tts",
-    "card_strategies",
+    "card_strategies", "config_migration",
 }
 BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu"}

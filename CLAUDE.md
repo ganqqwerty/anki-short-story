@@ -23,6 +23,7 @@ addon/
     story_service.py             — pure story generation logic (no UI)
     story_dialog.py              — StoryWebDialog (self-contained modal dialog with open_if_cards)
     reviewer_menu.py             — reviewer More menu entry (delegates to story_dialog)
+    config_migration.py          — config deep-merge and versioned schema migration
     settings/                    — settings dialog package
       __init__.py                — SettingsDialog, tab composition
       ai_tab.py                  — API key, model, prompt template
@@ -58,6 +59,7 @@ tests/
   test_auto_mapping_parser.py    — tests for LLM response parsing
   test_auto_mapping_prompt.py    — tests for auto-mapping prompt construction
   test_auto_mapping_sampler.py   — tests for sample card fetching
+  test_config_migration.py       — tests for config migration
   test_architecture/             — architecture boundary enforcement (8 rules)
     conftest.py                  — layer defs, AST helpers, shared functions
     test_rule1_no_anki_at_module_level.py
@@ -68,6 +70,8 @@ tests/
     test_rule6_no_direct_core_logic.py
     test_rule7_settings_no_ui_imports.py
     test_rule8_pure_no_bridge_imports.py
+scripts/
+  release.py                     — build validated .ankiaddon packages
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
 README.md                        — user-facing documentation
 ARCHITECTURE.md                  — architectural decisions and module design
@@ -187,6 +191,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 ```python
 {
+    "_config_version": 1,         # config schema version (managed by config_migration.py)
     "mappings": {
         "<model_id>": {           # str(note_type_id)
             "target_word": "field_name",
@@ -215,6 +220,8 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 }
 ```
 
+**Config migration**: On startup, `config_migration.py` deep-merges `config.json` defaults into the user's saved config so new nested keys (e.g. `tts.gemini`) are picked up automatically. See `ARCHITECTURE.md` for details.
+
 **Accessing config**:
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
@@ -238,6 +245,15 @@ $UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexi
 ```
 
 See `TESTING.md` for details on what's covered and what isn't.
+
+## Building a release
+
+```bash
+python scripts/release.py                # build .ankiaddon (runs checks first)
+python scripts/release.py --skip-checks  # skip pytest/ruff/mypy
+```
+
+Output: `dist/anki-short-story-<version>.ankiaddon`. Version is read from `pyproject.toml` and must match `__init__.py.__version__`.
 
 ## Debugging
 

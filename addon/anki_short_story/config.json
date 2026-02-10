@@ -1,4 +1,5 @@
 {
+    "_config_version": 1,
     "mappings": {},
     "card_selection": {
         "limit": 10,
@@ -12,7 +13,7 @@
         "provider": "openai",
         "api_key": "",
         "model": "gpt-4o-mini",
-        "prompt_template": "Please create a short story with the words I need to learn in German.\nI will give you a list of words, and in brackets, there will be a context in which I encountered them.\nThe separator is |||.\nHere is the list:\n{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}",
+        "prompt_template": "Please create a short story with the words I need to learn in German.\nI will give you a list of words, and in brackets, there will be a context in which I encountered them. I give the\ncontext so that you understand, in which meaning the word has been used.\nThe order, in which the words occur in text is not important: so plot is first and foremost priority.\nThe story should include 3 paragraphs of text an maybe a small dialog fragment. \nYou can use the words I given in multiple places, or you can omit some of them if they don't fit to the story.\nYou can use the form of the word or turn the adjective into verb or noun or vise versa.\nIf you do that, please write in the brackets the form I have given too.\nThere should be a conflict in the story that stems from characters.\nIt's possible that the words I will give will have some kind of markup - do not include this markup into the story.\nThe story should be written using easy language and grammar.  \n\nThe separator is |||.\nHere is the list of the words in the context I encountered them:\n{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}",
         "max_tokens": 1000
     },
     "tts": {

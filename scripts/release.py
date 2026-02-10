@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Build a validated .ankiaddon package for distribution.
+
+Usage:
+    python scripts/release.py              # build (runs checks first)
+    python scripts/release.py --skip-checks  # skip pytest/ruff/mypy
+    python scripts/release.py --version 0.2.0  # override version
+
+The output is ``dist/anki-short-story-<version>.ankiaddon`` — a ZIP archive
+whose root contains the add-on files (no enclosing folder).
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ADDON_DIR = ROOT / "addon" / "anki_short_story"
+DIST_DIR = ROOT / "dist"
+
+# File extensions to include (outside vendor/)
+INCLUDE_EXTENSIONS = {".py", ".html", ".json", ".pyi", ".typed"}
+
+# Patterns to always exclude
+EXCLUDE_PATTERNS = {
+    "meta.json",
+    "__pycache__",
+    ".pyc",
+    ".so",
+    ".pyd",
+    ".c",
+}
+
+UV = os.environ.get("UV", "/Applications/Anki.app/Contents/MacOS/uv")
+
+
+def _read_pyproject_version() -> str:
+    """Read version from pyproject.toml."""
+    pyproject = ROOT / "pyproject.toml"
+    text = pyproject.read_text()
+    match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        print("ERROR: Could not find version in pyproject.toml")
+        sys.exit(1)
+    return match.group(1)
+
+
+def _read_init_version() -> str:
+    """Read __version__ from __init__.py."""
+    init = ADDON_DIR / "__init__.py"
+    text = init.read_text()
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        print("ERROR: Could not find __version__ in __init__.py")
+        sys.exit(1)
+    return match.group(1)
+
+
+def _verify_versions(version: str) -> None:
+    """Verify pyproject.toml and __init__.py versions match."""
+    pyproject_ver = _read_pyproject_version()
+    init_ver = _read_init_version()
+
+    errors = []
+    if pyproject_ver != version:
+        errors.append(f"pyproject.toml has {pyproject_ver!r}, expected {version!r}")
+    if init_ver != version:
+        errors.append(f"__init__.py has {init_ver!r}, expected {version!r}")
+    if pyproject_ver != init_ver:
+        errors.append(
+            f"Version mismatch: pyproject.toml={pyproject_ver!r} vs __init__.py={init_ver!r}"
+        )
+
+    if errors:
+        for e in errors:
+            print(f"ERROR: {e}")
+        sys.exit(1)
+    print(f"  Version: {version}")
+
+
+def _run_checks() -> None:
+    """Run pytest, ruff, and mypy."""
+    checks = [
+        ([UV, "run", "pytest"], "pytest"),
+        ([UV, "run", "ruff", "check"], "ruff"),
+        ([UV, "run", "mypy"], "mypy"),
+    ]
+    for cmd, name in checks:
+        print(f"  Running {name}...")
+        result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(f"FAILED: {name}")
+            print(result.stdout)
+            print(result.stderr)
+            sys.exit(1)
+    print("  All checks passed.")
+
+
+def _should_include(path: Path) -> bool:
+    """Decide whether a file should be included in the archive."""
+    name = path.name
+    # Exclude meta.json
+    if name == "meta.json":
+        return False
+    # Exclude __pycache__ dirs and .pyc files
+    if "__pycache__" in path.parts:
+        return False
+    if path.suffix in {".pyc", ".so", ".pyd", ".c"}:
+        return False
+
+    # In vendor/, include everything that passes the exclusion filters
+    rel = path.relative_to(ADDON_DIR)
+    if rel.parts and rel.parts[0] == "vendor":
+        return True
+
+    # Outside vendor/, include only specific extensions
+    return path.suffix in INCLUDE_EXTENSIONS
+
+
+def _build_archive(version: str) -> Path:
+    """Build the .ankiaddon ZIP archive."""
+    DIST_DIR.mkdir(exist_ok=True)
+    output = DIST_DIR / f"anki-short-story-{version}.ankiaddon"
+
+    files_added = 0
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(ADDON_DIR.rglob("*")):
+            if not path.is_file():
+                continue
+            if not _should_include(path):
+                continue
+            arcname = str(path.relative_to(ADDON_DIR))
+            zf.write(path, arcname)
+            files_added += 1
+
+    print(f"  Archive: {output}")
+    print(f"  Files:   {files_added}")
+    return output
+
+
+def _validate_archive(archive: Path) -> None:
+    """Validate the built archive."""
+    with zipfile.ZipFile(archive, "r") as zf:
+        names = zf.namelist()
+
+    errors = []
+
+    # meta.json must not be in the archive
+    if "meta.json" in names:
+        errors.append("meta.json found in archive (contains user secrets)")
+
+    # Required files must be present
+    required = ["__init__.py", "config.json"]
+    for req in required:
+        if req not in names:
+            errors.append(f"Required file missing: {req}")
+
+    # No cache/binary files
+    for name in names:
+        if "__pycache__" in name or name.endswith((".pyc", ".so", ".pyd")):
+            errors.append(f"Unexpected file in archive: {name}")
+
+    if errors:
+        for e in errors:
+            print(f"VALIDATION ERROR: {e}")
+        sys.exit(1)
+    print("  Validation passed.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Build .ankiaddon package")
+    parser.add_argument("--version", help="Override version (default: read from pyproject.toml)")
+    parser.add_argument("--skip-checks", action="store_true", help="Skip pytest/ruff/mypy")
+    args = parser.parse_args()
+
+    version = args.version or _read_pyproject_version()
+
+    print("Building .ankiaddon package...")
+    _verify_versions(version)
+
+    if not args.skip_checks:
+        _run_checks()
+    else:
+        print("  Skipping checks.")
+
+    archive = _build_archive(version)
+    _validate_archive(archive)
+    print(f"Done: {archive}")
+
+
+if __name__ == "__main__":
+    main()
