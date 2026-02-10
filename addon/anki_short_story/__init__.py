@@ -158,7 +158,7 @@ def _populate_deck_menu(menu):
         return
     for deck_id, deck_name in get_all_decks(mw.col):
         action = menu.addAction(deck_name)
-        qconnect(action.triggered, lambda checked=False, did=deck_id: _generate_for_deck(did))
+        qconnect(action.triggered, lambda _checked=False, did=deck_id: _generate_for_deck(did))
 
 
 def _generate_for_deck(deck_id: int) -> None:

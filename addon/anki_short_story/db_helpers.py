@@ -14,7 +14,7 @@ All functions in this module must:
 3. Handle errors gracefully
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from anki.collection import Collection
@@ -68,7 +68,7 @@ def get_current_deck_id(col: "Collection") -> int:
     Returns:
         Deck ID (int)
     """
-    return col.decks.get_current_id()
+    return cast(int, col.decks.get_current_id())
 
 
 def is_review_session_finished(col: "Collection") -> bool:
@@ -85,4 +85,4 @@ def is_review_session_finished(col: "Collection") -> bool:
         True if session is complete, False otherwise
     """
     # Wraps private API - only place in codebase that should use it
-    return col.sched._is_finished()  # type: ignore[attr-defined]
+    return cast(bool, col.sched._is_finished())

@@ -7,6 +7,8 @@ This tab allows users to configure:
 - Prompt template for story generation
 """
 
+from typing import cast
+
 from aqt.qt import (
     QComboBox,
     QHBoxLayout,
@@ -186,7 +188,7 @@ def _get_default_prompt_template() -> str:
     addon = mw.addonManager.addonFromModule(__name__)
     defaults = mw.addonManager.addonConfigDefaults(addon)
     if defaults is not None:
-        return defaults.get("llm", {}).get("prompt_template", DEFAULT_TEMPLATE)
+        return cast(str, defaults.get("llm", {}).get("prompt_template", DEFAULT_TEMPLATE))
     return DEFAULT_TEMPLATE
 
 

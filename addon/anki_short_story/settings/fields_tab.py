@@ -125,13 +125,13 @@ def create_fields_tab(config: dict) -> tuple[QWidget, list[NoteTypeRow]]:
         rows.append(row)
 
         # Connect single auto-detect button
-        auto_btn.clicked.connect(lambda checked, r=row, c=config: on_auto_detect_clicked(r, c))
+        auto_btn.clicked.connect(lambda _checked, r=row, c=config: on_auto_detect_clicked(r, c))
 
         # Add group box to scroll layout
         scroll_layout.addWidget(group_box)
 
     # Connect "Map all" button
-    map_all_btn.clicked.connect(lambda checked, r=rows, c=config: on_map_all_clicked(r, c))
+    map_all_btn.clicked.connect(lambda _checked, r=rows, c=config: on_map_all_clicked(r, c))
 
     # Add stretch to push all groups to the top
     scroll_layout.addStretch()

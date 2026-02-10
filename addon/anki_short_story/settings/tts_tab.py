@@ -226,9 +226,9 @@ def _on_test_voice(
 
         def _finish() -> None:
             test_btn.setEnabled(True)
-            if error:
+            if error or audio_bytes is None:
                 status_label.setStyleSheet("color: red")
-                status_label.setText(error)
+                status_label.setText(error or "No audio data received")
                 return
 
             # Save to temp file and play via Anki's audio player

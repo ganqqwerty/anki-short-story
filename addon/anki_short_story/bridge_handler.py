@@ -14,6 +14,7 @@ import logging
 import os
 import threading
 from collections.abc import Callable
+from typing import cast
 
 logger = logging.getLogger(__name__)
 
@@ -49,20 +50,21 @@ def dispatch_bridge_command(
         True if the command was handled, False otherwise.
     """
     if cmd.startswith("generate_story:"):
-        _, card_ids = _parse_json_command(cmd, "generate_story:")
+        _, card_ids_obj = _parse_json_command(cmd, "generate_story:")
+        card_ids = cast(list[int] | None, card_ids_obj) if card_ids_obj is None or isinstance(card_ids_obj, list) else None
         logger.debug("Bridge received generate_story, card_ids: %s", card_ids)
         _handle_generate(card_ids, eval_fn, deck_id)
         return True
 
     if cmd.startswith("tweak_story:"):
         _, payload = _parse_json_command(cmd, "tweak_story:")
-        if payload:
+        if payload and isinstance(payload, dict):
             _handle_tweak(payload, eval_fn)
         return True
 
     if cmd.startswith("refresh_cards:"):
         _, payload = _parse_json_command(cmd, "refresh_cards:")
-        if payload:
+        if payload and isinstance(payload, dict):
             _handle_refresh_cards(payload, eval_fn, deck_id)
         return True
 
@@ -81,7 +83,7 @@ def _dispatch_tts_command(cmd: str, eval_fn: Callable[[str], None]) -> bool:
     """Handle TTS-related bridge commands."""
     if cmd.startswith("tts_play:"):
         _, text = _parse_json_command(cmd, "tts_play:")
-        if text:
+        if text and isinstance(text, str):
             _handle_tts_play(text, eval_fn)
         return True
 
@@ -290,8 +292,8 @@ def _handle_tts_play(
         audio_bytes, error = generate_speech(text, tts_config)
 
         def _update_tts_ui():
-            if error:
-                safe_error = error.replace("'", "\\'").replace("\n", " ")
+            if error or audio_bytes is None:
+                safe_error = (error or "No audio data received").replace("'", "\\'").replace("\n", " ")
                 eval_fn(f"onTTSError('{safe_error}');")
                 return
 
