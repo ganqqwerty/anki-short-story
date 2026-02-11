@@ -12,6 +12,16 @@ import urllib.error
 import urllib.request
 import uuid
 
+from .errors import (
+    ErrorCategory,
+    ErrorInfo,
+    LLMResult,
+    auth_error,
+    network_error,
+    parse_error,
+    provider_error,
+)
+
 logger = logging.getLogger(__name__)
 
 # HTTP header constants
@@ -35,6 +45,49 @@ def strip_llm_fences(text: str) -> str:
     return text
 
 
+def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInfo:
+    """Categorize HTTP errors by status code.
+
+    Args:
+        provider: Provider name (e.g., "openai", "gemini")
+        e: The HTTPError exception
+
+    Returns:
+        Structured ErrorInfo with appropriate category and messages.
+    """
+    body = ""
+    try:
+        body = e.read().decode("utf-8", errors="replace")
+    except Exception:
+        pass
+
+    if e.code == 401:
+        return auth_error(provider, e.code, body)
+    elif e.code == 429:
+        # Try to parse Retry-After header
+        retry_after = None
+        if "Retry-After" in e.headers:
+            try:
+                retry_after = int(e.headers["Retry-After"])
+            except ValueError:
+                pass
+        from .errors import rate_limit_error
+        return rate_limit_error(provider, e.code, retry_after)
+    elif 400 <= e.code < 500:
+        return provider_error(provider, f"HTTP {e.code}: {body[:100]}", e.code)
+    elif 500 <= e.code < 600:
+        return provider_error(provider, f"Server error (HTTP {e.code})", e.code)
+    else:
+        return ErrorInfo(
+            category=ErrorCategory.UNKNOWN,
+            user_message=f"Unexpected error from {provider}. Try again.",
+            debug_message=f"{provider} HTTP {e.code}: {body[:200]}",
+            retryable=True,
+            http_status=e.code,
+            provider=provider,
+        )
+
+
 def call_llm(
     prompt: str | list[dict[str, str]],
     config: dict,
@@ -46,7 +99,11 @@ def call_llm(
         config: LLM config dict with keys: provider, api_key, model, max_tokens
 
     Returns:
-        Assistant's message content, or None on error.
+        Assistant's message content, or None on error (backward compatible).
+
+    Note:
+        This function is backward compatible and returns str | None. For structured
+        error information, use call_llm_v2() instead.
     """
     provider = config.get("provider", "openai")
     model = config.get("model", "")
@@ -54,31 +111,75 @@ def call_llm(
     logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
 
     if provider == "openai":
-        result = _call_openai(prompt, config)
+        content, error = _call_openai(prompt, config)
     elif provider == "gemini":
-        result = _call_gemini(prompt, config)
+        content, error = _call_gemini(prompt, config)
     elif provider == "anthropic":
-        result = _call_anthropic(prompt, config)
+        content, error = _call_anthropic(prompt, config)
     elif provider == "grok":
-        result = _call_grok(prompt, config)
+        content, error = _call_grok(prompt, config)
     elif provider == "deepseek":
-        result = _call_deepseek(prompt, config)
+        content, error = _call_deepseek(prompt, config)
     elif provider == "qwen":
-        result = _call_qwen(prompt, config)
+        content, error = _call_qwen(prompt, config)
     elif provider == "gigachat":
-        result = _call_gigachat(prompt, config)
+        content, error = _call_gigachat(prompt, config)
     else:
-        result = None
+        content, error = None, None
 
-    logger.debug("call_llm: response length=%s", len(result) if result else None)
-    return result
+    if error:
+        logger.debug("call_llm: %s", error.debug_message)
+    if content:
+        logger.debug("call_llm: response length=%d", len(content))
+    return content
+
+
+def call_llm_v2(
+    prompt: str | list[dict[str, str]],
+    config: dict,
+) -> LLMResult:
+    """Call LLM API with structured error handling.
+
+    Args:
+        prompt: Either a string (converted to single user message) or a messages list
+        config: LLM config dict with keys: provider, api_key, model, max_tokens
+
+    Returns:
+        LLMResult with content (on success) or error (on failure).
+    """
+    provider = config.get("provider", "openai")
+    model = config.get("model", "")
+    prompt_length = len(prompt) if isinstance(prompt, str) else sum(len(m.get("content", "")) for m in prompt)
+    logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
+
+    if provider == "openai":
+        content, error = _call_openai(prompt, config)
+    elif provider == "gemini":
+        content, error = _call_gemini(prompt, config)
+    elif provider == "anthropic":
+        content, error = _call_anthropic(prompt, config)
+    elif provider == "grok":
+        content, error = _call_grok(prompt, config)
+    elif provider == "deepseek":
+        content, error = _call_deepseek(prompt, config)
+    elif provider == "qwen":
+        content, error = _call_qwen(prompt, config)
+    elif provider == "gigachat":
+        content, error = _call_gigachat(prompt, config)
+    else:
+        from .errors import config_error
+        content, error = None, config_error(f"Unsupported LLM provider: {provider}")
+
+    if content:
+        logger.debug("call_llm_v2: response length=%d", len(content))
+    return LLMResult(content=content, error=error)
 
 
 def _call_openai(
     prompt: str | list[dict[str, str]],
     config: dict,
     base_url: str = "https://api.openai.com/v1"
-) -> str | None:
+) -> tuple[str | None, ErrorInfo | None]:
     """Call OpenAI Chat Completions API (or compatible endpoints).
 
     Args:
@@ -87,7 +188,7 @@ def _call_openai(
         base_url: Base URL for the API (default: OpenAI, override for compatible providers)
 
     Returns:
-        Assistant's message content, or None on any error (network, API, invalid response).
+        (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
     model = config.get("model", "gpt-4o-mini")
@@ -118,13 +219,27 @@ def _call_openai(
             data = json.loads(resp.read().decode("utf-8"))
             content = str(data["choices"][0]["message"]["content"])
             logger.debug("_call_openai: response length=%d", len(content))
-            return content
-    except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.warning("_call_openai: error %s: %s", type(e).__name__, e)
-        return None
+            return content, None
+    except urllib.error.HTTPError as e:
+        error = _categorize_http_error("openai", e)
+        logger.warning("_call_openai: %s", error.debug_message)
+        return None, error
+    except urllib.error.URLError as e:
+        error = network_error("openai", e)
+        logger.warning("_call_openai: %s", error.debug_message)
+        return None, error
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        # Try to get response for context (may not be available)
+        error = parse_error("openai", e)
+        logger.warning("_call_openai: %s", error.debug_message)
+        return None, error
+    except TimeoutError as e:
+        error = network_error("openai", e, "Request timed out. Try again.")
+        logger.warning("_call_openai: %s", error.debug_message)
+        return None, error
 
 
-def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> str | None:
+def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Google Gemini generateContent API.
 
     Args:
@@ -132,7 +247,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> str | None
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
-        Generated text, or None on any error.
+        (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
     model = config.get("model", "gemini-2.0-flash")
@@ -168,13 +283,26 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> str | None
             data = json.loads(resp.read().decode("utf-8"))
             content = str(data["candidates"][0]["content"]["parts"][0]["text"])
             logger.debug("_call_gemini: response length=%d", len(content))
-            return content
-    except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.warning("_call_gemini: error %s: %s", type(e).__name__, e)
-        return None
+            return content, None
+    except urllib.error.HTTPError as e:
+        error = _categorize_http_error("gemini", e)
+        logger.warning("_call_gemini: %s", error.debug_message)
+        return None, error
+    except urllib.error.URLError as e:
+        error = network_error("gemini", e)
+        logger.warning("_call_gemini: %s", error.debug_message)
+        return None, error
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        error = parse_error("gemini", e)
+        logger.warning("_call_gemini: %s", error.debug_message)
+        return None, error
+    except TimeoutError as e:
+        error = network_error("gemini", e, "Request timed out. Try again.")
+        logger.warning("_call_gemini: %s", error.debug_message)
+        return None, error
 
 
-def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | None:
+def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Anthropic Messages API.
 
     Args:
@@ -182,7 +310,7 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | N
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
-        Assistant's message content, or None on error.
+        (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
     model = config.get("model", "claude-sonnet-4-5-20250929")
@@ -213,13 +341,26 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> str | N
             data = json.loads(resp.read().decode("utf-8"))
             content = str(data["content"][0]["text"])
             logger.debug("_call_anthropic: response length=%d", len(content))
-            return content
-    except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.warning("_call_anthropic: error %s: %s", type(e).__name__, e)
-        return None
+            return content, None
+    except urllib.error.HTTPError as e:
+        error = _categorize_http_error("anthropic", e)
+        logger.warning("_call_anthropic: %s", error.debug_message)
+        return None, error
+    except urllib.error.URLError as e:
+        error = network_error("anthropic", e)
+        logger.warning("_call_anthropic: %s", error.debug_message)
+        return None, error
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        error = parse_error("anthropic", e)
+        logger.warning("_call_anthropic: %s", error.debug_message)
+        return None, error
+    except TimeoutError as e:
+        error = network_error("anthropic", e, "Request timed out. Try again.")
+        logger.warning("_call_anthropic: %s", error.debug_message)
+        return None, error
 
 
-def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> str | None:
+def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Grok API (xAI) — OpenAI-compatible endpoint.
 
     Args:
@@ -227,12 +368,12 @@ def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> str | None:
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
-        Assistant's message content, or None on error.
+        (content, error): content on success, error on failure (one is always None).
     """
     return _call_openai(prompt, config, base_url="https://api.x.ai/v1")
 
 
-def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> str | None:
+def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call DeepSeek API — OpenAI-compatible endpoint.
 
     Args:
@@ -240,12 +381,12 @@ def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> str | No
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
-        Assistant's message content, or None on error.
+        (content, error): content on success, error on failure (one is always None).
     """
     return _call_openai(prompt, config, base_url="https://api.deepseek.com/v1")
 
 
-def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> str | None:
+def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Qwen API (Alibaba Cloud DashScope) — OpenAI-compatible endpoint.
 
     Args:
@@ -253,19 +394,19 @@ def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> str | None:
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
-        Assistant's message content, or None on error.
+        (content, error): content on success, error on failure (one is always None).
     """
     return _call_openai(prompt, config, base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
 
 
-def _get_gigachat_token(api_key: str) -> str | None:
+def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
     """Exchange client credentials for GigaChat OAuth access token.
 
     Args:
         api_key: Client Secret from GigaChat console
 
     Returns:
-        Access token string, or None on error.
+        (token, error): token on success, error on failure (one is always None).
     """
     url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     headers = {
@@ -284,13 +425,31 @@ def _get_gigachat_token(api_key: str) -> str | None:
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode())
             token = data.get("access_token")
-            return str(token) if token else None
-    except (urllib.error.URLError, KeyError, json.JSONDecodeError) as e:
-        logger.warning("_get_gigachat_token: error %s: %s", type(e).__name__, e)
-        return None
+            if token:
+                return str(token), None
+            else:
+                from .errors import config_error
+                error = config_error(
+                    "GigaChat token response missing access_token",
+                    f"OAuth response: {data}"
+                )
+                logger.warning("_get_gigachat_token: %s", error.debug_message)
+                return None, error
+    except urllib.error.HTTPError as e:
+        error = _categorize_http_error("gigachat", e)
+        logger.warning("_get_gigachat_token: %s", error.debug_message)
+        return None, error
+    except urllib.error.URLError as e:
+        error = network_error("gigachat", e)
+        logger.warning("_get_gigachat_token: %s", error.debug_message)
+        return None, error
+    except (KeyError, json.JSONDecodeError) as e:
+        error = parse_error("gigachat", e)
+        logger.warning("_get_gigachat_token: %s", error.debug_message)
+        return None, error
 
 
-def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> str | None:
+def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call GigaChat Chat Completions API with OAuth authentication.
 
     Args:
@@ -298,16 +457,16 @@ def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> str | No
         config: Config dict with keys: api_key, model, max_tokens
 
     Returns:
-        Assistant's message content, or None on error.
+        (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
     model = config.get("model", "GigaChat")
     max_tokens = config.get("max_tokens", 1000)
 
     # Get OAuth token (fetches a new token for each request)
-    token = _get_gigachat_token(api_key)
-    if not token:
-        return None
+    token, error = _get_gigachat_token(api_key)
+    if error:
+        return None, error
 
     messages = prompt if isinstance(prompt, list) else [{"role": "user", "content": prompt}]
 
@@ -333,7 +492,20 @@ def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> str | No
             data = json.loads(resp.read().decode("utf-8"))
             content = str(data["choices"][0]["message"]["content"])
             logger.debug("_call_gigachat: response length=%d", len(content))
-            return content
-    except (urllib.error.URLError, KeyError, IndexError, json.JSONDecodeError, TimeoutError) as e:
-        logger.warning("_call_gigachat: error %s: %s", type(e).__name__, e)
-        return None
+            return content, None
+    except urllib.error.HTTPError as e:
+        error = _categorize_http_error("gigachat", e)
+        logger.warning("_call_gigachat: %s", error.debug_message)
+        return None, error
+    except urllib.error.URLError as e:
+        error = network_error("gigachat", e)
+        logger.warning("_call_gigachat: %s", error.debug_message)
+        return None, error
+    except (KeyError, IndexError, json.JSONDecodeError) as e:
+        error = parse_error("gigachat", e)
+        logger.warning("_call_gigachat: %s", error.debug_message)
+        return None, error
+    except TimeoutError as e:
+        error = network_error("gigachat", e, "Request timed out. Try again.")
+        logger.warning("_call_gigachat: %s", error.debug_message)
+        return None, error

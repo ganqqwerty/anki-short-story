@@ -64,7 +64,7 @@ class TestSettingsDefaults:
         """When llm.provider is missing, should default to 'openai'."""
         from anki_short_story.llm import call_llm
 
-        mock_openai.return_value = "story"
+        mock_openai.return_value = ("story", None)
 
         # Config with no provider specified
         config = {"api_key": "sk-test", "model": "gpt-4o", "max_tokens": 1000}

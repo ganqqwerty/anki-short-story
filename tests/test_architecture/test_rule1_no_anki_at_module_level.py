@@ -62,6 +62,9 @@ class TestPureModulesNoAnkiImports:
     def test_hobo_mode(self) -> None:
         self._check("hobo_mode")
 
+    def test_errors(self) -> None:
+        self._check("errors")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 

@@ -35,49 +35,49 @@ class TestCallLlmDispatch:
 
     @patch("anki_short_story.llm._call_openai")
     def test_dispatches_to_openai(self, mock_fn):
-        mock_fn.return_value = "openai response"
+        mock_fn.return_value = ("openai response", None)
         result = call_llm("hello", {"provider": "openai"})
         mock_fn.assert_called_once()
         assert result == "openai response"
 
     @patch("anki_short_story.llm._call_gemini")
     def test_dispatches_to_gemini(self, mock_fn):
-        mock_fn.return_value = "gemini response"
+        mock_fn.return_value = ("gemini response", None)
         result = call_llm("hello", {"provider": "gemini"})
         mock_fn.assert_called_once()
         assert result == "gemini response"
 
     @patch("anki_short_story.llm._call_anthropic")
     def test_dispatches_to_anthropic(self, mock_fn):
-        mock_fn.return_value = "anthropic response"
+        mock_fn.return_value = ("anthropic response", None)
         result = call_llm("hello", {"provider": "anthropic"})
         mock_fn.assert_called_once()
         assert result == "anthropic response"
 
     @patch("anki_short_story.llm._call_grok")
     def test_dispatches_to_grok(self, mock_fn):
-        mock_fn.return_value = "grok response"
+        mock_fn.return_value = ("grok response", None)
         result = call_llm("hello", {"provider": "grok"})
         mock_fn.assert_called_once()
         assert result == "grok response"
 
     @patch("anki_short_story.llm._call_deepseek")
     def test_dispatches_to_deepseek(self, mock_fn):
-        mock_fn.return_value = "deepseek response"
+        mock_fn.return_value = ("deepseek response", None)
         result = call_llm("hello", {"provider": "deepseek"})
         mock_fn.assert_called_once()
         assert result == "deepseek response"
 
     @patch("anki_short_story.llm._call_qwen")
     def test_dispatches_to_qwen(self, mock_fn):
-        mock_fn.return_value = "qwen response"
+        mock_fn.return_value = ("qwen response", None)
         result = call_llm("hello", {"provider": "qwen"})
         mock_fn.assert_called_once()
         assert result == "qwen response"
 
     @patch("anki_short_story.llm._call_gigachat")
     def test_dispatches_to_gigachat(self, mock_fn):
-        mock_fn.return_value = "gigachat response"
+        mock_fn.return_value = ("gigachat response", None)
         result = call_llm("hello", {"provider": "gigachat"})
         mock_fn.assert_called_once()
         assert result == "gigachat response"
@@ -88,7 +88,7 @@ class TestCallLlmDispatch:
 
     @patch("anki_short_story.llm._call_openai")
     def test_defaults_to_openai(self, mock_fn):
-        mock_fn.return_value = "default"
+        mock_fn.return_value = ("default", None)
         result = call_llm("hello", {})
         mock_fn.assert_called_once()
         assert result == "default"
@@ -106,8 +106,9 @@ class TestCallGemini:
             "candidates": [{"content": {"parts": [{"text": "a short story"}]}}]
         })
         config = {"api_key": "test-key", "model": "gemini-2.0-flash", "max_tokens": 500}
-        result = _call_gemini("Write a story", config)
-        assert result == "a short story"
+        content, error = _call_gemini("Write a story", config)
+        assert content == "a short story"
+        assert error is None
 
     @patch("urllib.request.urlopen")
     def test_string_prompt_format(self, mock_urlopen):
@@ -161,13 +162,17 @@ class TestCallGemini:
         import urllib.error
         mock_urlopen.side_effect = urllib.error.URLError("connection refused")
         config = {"api_key": "k", "model": "gemini-2.0-flash", "max_tokens": 100}
-        assert _call_gemini("hi", config) is None
+        content, error = _call_gemini("hi", config)
+        assert content is None
+        assert error is not None
 
     @patch("urllib.request.urlopen")
     def test_returns_none_on_empty_candidates(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({"candidates": []})
         config = {"api_key": "k", "model": "gemini-2.0-flash", "max_tokens": 100}
-        assert _call_gemini("hi", config) is None
+        content, error = _call_gemini("hi", config)
+        assert content is None
+        assert error is not None
 
 
 # ---------------------------------------------------------------------------
@@ -182,8 +187,9 @@ class TestCallAnthropic:
             "content": [{"type": "text", "text": "anthropic story"}]
         })
         config = {"api_key": "sk-ant-test", "model": "claude-sonnet-4-5-20250929", "max_tokens": 500}
-        result = _call_anthropic("Write a story", config)
-        assert result == "anthropic story"
+        content, error = _call_anthropic("Write a story", config)
+        assert content == "anthropic story"
+        assert error is None
 
     @patch("urllib.request.urlopen")
     def test_request_headers(self, mock_urlopen):
@@ -217,13 +223,17 @@ class TestCallAnthropic:
         import urllib.error
         mock_urlopen.side_effect = urllib.error.URLError("connection refused")
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        assert _call_anthropic("hi", config) is None
+        content, error = _call_anthropic("hi", config)
+        assert content is None
+        assert error is not None
 
     @patch("urllib.request.urlopen")
     def test_returns_none_on_empty_content(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({"content": []})
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        assert _call_anthropic("hi", config) is None
+        content, error = _call_anthropic("hi", config)
+        assert content is None
+        assert error is not None
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +246,9 @@ class TestCallOpenai:
     def test_returns_none_on_empty_choices(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({"choices": []})
         config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
-        assert _call_openai("hi", config) is None
+        content, error = _call_openai("hi", config)
+        assert content is None
+        assert error is not None
 
     @patch("urllib.request.urlopen")
     def test_logs_response_length(self, mock_urlopen):
@@ -246,9 +258,10 @@ class TestCallOpenai:
         })
         config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
 
-        result = _call_openai("hi", config)
+        content, error = _call_openai("hi", config)
 
-        assert result == "Hello world"
+        assert content == "Hello world"
+        assert error is None
 
     @patch("urllib.request.urlopen")
     def test_custom_base_url(self, mock_urlopen):
@@ -276,11 +289,12 @@ class TestCallGrok:
             "choices": [{"message": {"content": "grok response"}}]
         })
         config = {"api_key": "xai-key", "model": "grok-4-1-fast", "max_tokens": 500}
-        result = _call_grok("hello", config)
+        content, error = _call_grok("hello", config)
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://api.x.ai/v1/chat/completions"
-        assert result == "grok response"
+        assert content == "grok response"
+        assert error is None
 
     @patch("urllib.request.urlopen")
     def test_request_format(self, mock_urlopen):
@@ -312,11 +326,12 @@ class TestCallDeepseek:
             "choices": [{"message": {"content": "deepseek response"}}]
         })
         config = {"api_key": "ds-key", "model": "deepseek-chat", "max_tokens": 500}
-        result = _call_deepseek("hello", config)
+        content, error = _call_deepseek("hello", config)
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://api.deepseek.com/v1/chat/completions"
-        assert result == "deepseek response"
+        assert content == "deepseek response"
+        assert error is None
 
     @patch("urllib.request.urlopen")
     def test_request_format(self, mock_urlopen):
@@ -347,11 +362,12 @@ class TestCallQwen:
             "choices": [{"message": {"content": "qwen response"}}]
         })
         config = {"api_key": "qwen-key", "model": "qwen-max", "max_tokens": 500}
-        result = _call_qwen("hello", config)
+        content, error = _call_qwen("hello", config)
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
-        assert result == "qwen response"
+        assert content == "qwen response"
+        assert error is None
 
     @patch("urllib.request.urlopen")
     def test_request_format(self, mock_urlopen):
@@ -388,9 +404,10 @@ class TestCallGigachat:
         mock_urlopen.side_effect = [oauth_response, chat_response]
 
         config = {"api_key": "client-secret", "model": "GigaChat", "max_tokens": 500}
-        result = _call_gigachat("hello", config)
+        content, error = _call_gigachat("hello", config)
 
-        assert result == "gigachat response"
+        assert content == "gigachat response"
+        assert error is None
         assert mock_urlopen.call_count == 2
 
         # Verify OAuth request
@@ -411,9 +428,10 @@ class TestCallGigachat:
         mock_urlopen.side_effect = urllib.error.URLError("OAuth failed")
 
         config = {"api_key": "bad-secret", "model": "GigaChat", "max_tokens": 500}
-        result = _call_gigachat("hello", config)
+        content, error = _call_gigachat("hello", config)
 
-        assert result is None
+        assert content is None
+        assert error is not None
 
     @patch("urllib.request.urlopen")
     def test_chat_failure_returns_none(self, mock_urlopen):
@@ -424,9 +442,10 @@ class TestCallGigachat:
         mock_urlopen.side_effect = [oauth_response, urllib.error.URLError("Chat API failed")]
 
         config = {"api_key": "secret", "model": "GigaChat", "max_tokens": 500}
-        result = _call_gigachat("hello", config)
+        content, error = _call_gigachat("hello", config)
 
-        assert result is None
+        assert content is None
+        assert error is not None
 
     @patch("urllib.request.urlopen")
     def test_request_body_format(self, mock_urlopen):
