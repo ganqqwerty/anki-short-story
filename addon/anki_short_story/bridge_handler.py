@@ -68,6 +68,13 @@ def dispatch_bridge_command(
             _handle_refresh_cards(payload, eval_fn, deck_id)
         return True
 
+    if cmd.startswith("regenerate_hobo_prompt:"):
+        _, card_ids_obj = _parse_json_command(cmd, "regenerate_hobo_prompt:")
+        card_ids = cast(list[int] | None, card_ids_obj) if card_ids_obj is None or isinstance(card_ids_obj, list) else None
+        if card_ids:
+            _handle_regenerate_hobo_prompt(card_ids, eval_fn)
+        return True
+
     if cmd.startswith("open_browser:"):
         try:
             card_id = int(cmd[len("open_browser:"):])
@@ -250,6 +257,51 @@ def _handle_refresh_cards(
         mw.taskman.run_on_main(_update_ui)
 
     threading.Thread(target=_do_refresh, daemon=True).start()
+
+
+def _handle_regenerate_hobo_prompt(
+    card_ids: list[int],
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Regenerate Hobo Mode prompt for the given card IDs.
+
+    Args:
+        card_ids: List of card IDs to include in the prompt.
+        eval_fn: JS eval callback for UI updates.
+    """
+    from aqt import mw
+
+    from .story_service import DEFAULT_PROMPT, get_card_data_by_ids, render_story_prompt
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+
+    def _do_regenerate():
+        # Get card data for the given IDs
+        cards = get_card_data_by_ids(mw.col, config, card_ids)
+
+        # Get prompt template
+        template_str = config.get("llm", {}).get("prompt_template", "")
+        if not template_str:
+            template_str = DEFAULT_PROMPT
+
+        # Render prompt
+        rendered_prompt = render_story_prompt(cards, template_str)
+
+        if not rendered_prompt:
+            rendered_prompt = (
+                "Error: Invalid prompt template. Please check your settings.\n\n"
+                "Your template has syntax errors or uses undefined variables."
+            )
+
+        # Escape for JavaScript
+        prompt_escaped = json.dumps(rendered_prompt)
+
+        def _update_ui():
+            eval_fn(f"window.onHoboPromptRegenerated({prompt_escaped});")
+
+        mw.taskman.run_on_main(_update_ui)
+
+    threading.Thread(target=_do_regenerate, daemon=True).start()
 
 
 # ---------------------------------------------------------------------------

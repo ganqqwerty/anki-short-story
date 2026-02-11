@@ -235,3 +235,54 @@ class TestHandleTTSPlay:
             MockThread.return_value.start.assert_called_once()
 
 
+class TestRegenerateHoboPrompt:
+    """Test Hobo Mode prompt regeneration."""
+
+    def test_regenerate_hobo_prompt_dispatched(self):
+        """Test that regenerate_hobo_prompt command is dispatched correctly."""
+        eval_fn = MagicMock()
+        cmd = "regenerate_hobo_prompt:[123, 456]"
+
+        with patch("anki_short_story.bridge_handler._handle_regenerate_hobo_prompt") as mock_regen:
+            result = dispatch_bridge_command(cmd, eval_fn)
+
+            assert result is True
+            mock_regen.assert_called_once_with([123, 456], eval_fn)
+
+    def test_regenerate_hobo_prompt_invalid_payload(self):
+        """Test that invalid payload doesn't call handler."""
+        eval_fn = MagicMock()
+        cmd = 'regenerate_hobo_prompt:"not a list"'
+
+        with patch("anki_short_story.bridge_handler._handle_regenerate_hobo_prompt") as mock_regen:
+            result = dispatch_bridge_command(cmd, eval_fn)
+
+            assert result is True
+            mock_regen.assert_not_called()
+
+    def test_regenerate_hobo_prompt_empty_list(self):
+        """Test that empty card list doesn't call handler."""
+        eval_fn = MagicMock()
+        cmd = "regenerate_hobo_prompt:[]"
+
+        with patch("anki_short_story.bridge_handler._handle_regenerate_hobo_prompt") as mock_regen:
+            result = dispatch_bridge_command(cmd, eval_fn)
+
+            assert result is True
+            mock_regen.assert_not_called()
+
+    def test_handle_regenerate_hobo_prompt(self):
+        """Test that handler spawns background thread."""
+        from anki_short_story.bridge_handler import _handle_regenerate_hobo_prompt
+
+        eval_fn = MagicMock()
+        card_ids = [1, 2, 3]
+
+        with patch("anki_short_story.bridge_handler.threading.Thread") as MockThread:
+            _handle_regenerate_hobo_prompt(card_ids, eval_fn)
+
+            MockThread.assert_called_once()
+            assert MockThread.call_args[1]["daemon"] is True
+            MockThread.return_value.start.assert_called_once()
+
+

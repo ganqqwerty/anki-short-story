@@ -27,6 +27,13 @@ def _render_story_generator(
     selected_days_back: int = 0,
     selected_suspended: str = "exclude",
     clickable_words: str = "true",
+    hobo_mode: bool = False,
+    hobo_reason: str = "",
+    hobo_prompt: str = "",
+    hobo_provider_urls: list | None = None,
+    hobo_prompt_too_long: bool = False,
+    hobo_prompt_length: int = 0,
+    hobo_video_url: str = "",
 ) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
@@ -58,6 +65,14 @@ def _render_story_generator(
         selected_days_back=selected_days_back,
         selected_suspended=selected_suspended,
         clickable_words=clickable_words,
+        # Hobo Mode variables
+        hobo_mode=hobo_mode,
+        hobo_reason=hobo_reason,
+        hobo_prompt=hobo_prompt,
+        hobo_provider_urls=hobo_provider_urls or [],
+        hobo_prompt_too_long=hobo_prompt_too_long,
+        hobo_prompt_length=hobo_prompt_length,
+        hobo_video_url=hobo_video_url,
     )
 
     logger.debug("_render_story_generator: html_length=%d", len(content))
@@ -81,6 +96,83 @@ def _render_story_generator(
             background: #e3f2fd;
             border-bottom-color: #1565c0;
         }}
+        /* Hobo Mode styles */
+        .hobo-banner {{
+            background: #f0f8ff;
+            border: 2px solid #4a90e2;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }}
+        .hobo-banner h3 {{
+            margin-top: 0;
+            color: #2c5aa0;
+        }}
+        .video-container {{
+            position: relative;
+            padding-bottom: 56.25%; /* 16:9 aspect ratio */
+            height: 0;
+            overflow: hidden;
+            margin-top: 15px;
+        }}
+        .video-container iframe {{
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }}
+        .prompt-section h4 {{
+            margin-bottom: 8px;
+        }}
+        .prompt-display {{
+            width: 100%;
+            min-height: 200px;
+            font-family: monospace;
+            font-size: 13px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            resize: vertical;
+            background: #fafafa;
+        }}
+        .primary-button {{
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }}
+        .primary-button:hover {{
+            background: #218838;
+        }}
+        .warning-message {{
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            color: #856404;
+            padding: 10px;
+            border-radius: 4px;
+        }}
+        .provider-button {{
+            display: block;
+            padding: 12px 20px;
+            background: #4a90e2;
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            transition: background 0.2s;
+        }}
+        .provider-button:hover {{
+            background: #357abd;
+        }}
+        .provider-note {{
+            display: block;
+            font-size: 11px;
+            color: #666;
+            margin-top: 5px;
+        }}
     </style>
 </head>
 <body>
@@ -101,7 +193,7 @@ class StoryWebDialog(QDialog):
         self.cards = cards
         self.deck_id = deck_id
         self.setWindowTitle("Short Story")
-        self.setMinimumSize(650, 550)
+        self.setMinimumSize(900, 700)
         self.setModal(True)
 
         layout = QVBoxLayout(self)
@@ -127,34 +219,101 @@ class StoryWebDialog(QDialog):
 
     def _load_ui(self):
         """Render and load the story generator template."""
+        from . import hobo_mode
         from .card_strategies import is_fsrs_enabled
+        from .story_service import DEFAULT_PROMPT, render_story_prompt
 
         config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
-        tweaks = (config or {}).get("tweaks", [])
 
-        # Check if TTS is configured
-        tts_config = config.get("tts", {})
-        tts_provider = tts_config.get("provider", "")
-        tts_has_key = bool(tts_config.get(tts_provider, {}).get("api_key", "")) if tts_provider else False
-        tts_configured = "true" if (tts_provider and tts_has_key) else "false"
+        # Detect Hobo Mode
+        hobo_state = hobo_mode.is_hobo_mode_active(config)
 
-        # Card selection defaults
+        # Common variables
         fsrs_enabled = is_fsrs_enabled(mw.col, self.deck_id)
         card_sel = config.get("card_selection", {})
-        clickable_words = "true" if config.get("clickable_words_in_story", True) else "false"
 
-        html = _render_story_generator(
-            self.cards,
-            tweaks=tweaks,
-            tts_configured=tts_configured,
-            fsrs_enabled=fsrs_enabled,
-            selected_strategy=card_sel.get("strategy", "most_fails"),
-            selected_days_back=card_sel.get("days_back", 0),
-            selected_suspended=card_sel.get("suspended", "exclude"),
-            clickable_words=clickable_words,
-        )
+        if hobo_state.active:
+            # HOBO MODE RENDERING
+
+            # Get prompt template and render it
+            template_str = config.get("llm", {}).get("prompt_template", "")
+            if not template_str:
+                # Fallback to default prompt if empty
+                template_str = DEFAULT_PROMPT
+
+            rendered_prompt = render_story_prompt(self.cards, template_str)
+
+            if not rendered_prompt:
+                # Template rendering failed
+                rendered_prompt = (
+                    "Error: Invalid prompt template. Please check your settings.\n\n"
+                    "Your template has syntax errors or uses undefined variables. "
+                    "Go to Settings > AI tab to fix your prompt template."
+                )
+                provider_urls: list = []
+                prompt_too_long = False
+                prompt_length = 0
+            elif not self.cards:
+                # No cards available
+                rendered_prompt = (
+                    "No cards available matching your filters.\n\n"
+                    "Try adjusting the card selection settings:\n"
+                    "- Increase 'Days back' to include more cards\n"
+                    "- Change strategy to 'most_fails'\n"
+                    "- Enable 'Include' for suspended cards"
+                )
+                provider_urls = []
+                prompt_too_long = False
+                prompt_length = 0
+            else:
+                # Normal hobo mode flow
+                provider_urls = hobo_mode.generate_provider_urls(rendered_prompt)
+                prompt_too_long, prompt_length = hobo_mode.is_prompt_too_long(rendered_prompt)
+
+            # Render Hobo Mode UI
+            html = _render_story_generator(
+                self.cards,
+                tweaks=[],  # No tweaks in Hobo Mode
+                tts_configured="false",  # No TTS in Hobo Mode
+                fsrs_enabled=fsrs_enabled,
+                selected_strategy=card_sel.get("strategy", "most_fails"),
+                selected_days_back=card_sel.get("days_back", 0),
+                selected_suspended=card_sel.get("suspended", "exclude"),
+                clickable_words="false",  # No clickable words in Hobo Mode
+                hobo_mode=True,
+                hobo_reason=hobo_state.reason,
+                hobo_prompt=rendered_prompt,
+                hobo_provider_urls=provider_urls,
+                hobo_prompt_too_long=prompt_too_long,
+                hobo_prompt_length=prompt_length,
+                hobo_video_url="https://www.youtube.com/embed/dQw4w9WgXcQ",  # Placeholder
+            )
+        else:
+            # NORMAL MODE RENDERING (existing logic)
+            tweaks = config.get("tweaks", [])
+
+            # Check if TTS is configured
+            tts_config = config.get("tts", {})
+            tts_provider = tts_config.get("provider", "")
+            tts_has_key = bool(tts_config.get(tts_provider, {}).get("api_key", "")) if tts_provider else False
+            tts_configured = "true" if (tts_provider and tts_has_key) else "false"
+
+            clickable_words = "true" if config.get("clickable_words_in_story", True) else "false"
+
+            html = _render_story_generator(
+                self.cards,
+                tweaks=tweaks,
+                tts_configured=tts_configured,
+                fsrs_enabled=fsrs_enabled,
+                selected_strategy=card_sel.get("strategy", "most_fails"),
+                selected_days_back=card_sel.get("days_back", 0),
+                selected_suspended=card_sel.get("suspended", "exclude"),
+                clickable_words=clickable_words,
+                hobo_mode=False,
+            )
+
         self.webview.setHtml(html)
-        logger.debug("StoryWebDialog loaded with %d cards", len(self.cards))
+        logger.debug("StoryWebDialog loaded with %d cards (hobo_mode=%s)", len(self.cards), hobo_state.active)
 
     def _on_bridge_cmd(self, cmd: str):
         """Handle pycmd() calls from JavaScript."""

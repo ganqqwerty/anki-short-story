@@ -10,6 +10,17 @@ import random
 
 logger = logging.getLogger(__name__)
 
+# Default prompt template used when user hasn't configured a custom one
+DEFAULT_PROMPT = """Please create a short story with the words I need to learn.
+I will give you a list of words, and in brackets, there will be a context in which I encountered them.
+The order in which the words occur in text is not important: plot is first and foremost priority.
+The story should include 3 paragraphs of text and maybe a small dialog fragment.
+You can use the words in multiple places, or you can omit some of them if they don't fit the story.
+
+The separator is |||.
+Here is the list of the words in the context I encountered them:
+{% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}"""
+
 
 def get_cards_for_story_with_strategy(
     col,
@@ -240,3 +251,22 @@ def refine_story(
     messages.append({"role": "assistant", "content": story})
 
     return story, messages, None
+
+
+def render_story_prompt(cards: list[dict], template: str) -> str | None:
+    """Render a prompt template with card data.
+
+    This is a wrapper around prompt.render_prompt() that provides a
+    service-layer API for UI modules to use without directly importing
+    core logic modules.
+
+    Args:
+        cards: List of card data dicts with word/definition/sentence/again_count
+        template: Jinja2 template string
+
+    Returns:
+        Rendered prompt string, or None if template is invalid
+    """
+    from .prompt import render_prompt
+
+    return render_prompt(cards, template)

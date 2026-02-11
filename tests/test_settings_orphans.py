@@ -56,6 +56,7 @@ EXPECTED_USAGES = {
     "tts.gemini.model": ["tts.py"],
     "tweaks": ["story_dialog.py", "settings/tweaks_tab.py"],
     "show_story_on_congrats": ["congrats_page.py", "settings/params_tab.py"],
+    "always_show_hobo_mode": ["hobo_mode.py", "settings/params_tab.py"],
     "clickable_words_in_story": ["story_dialog.py", "settings/params_tab.py"],
     "debug_logging": ["__init__.py", "settings/params_tab.py"],
 }

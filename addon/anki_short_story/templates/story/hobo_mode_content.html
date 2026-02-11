@@ -1,0 +1,174 @@
+<!-- Hobo Mode UI Content -->
+<!-- This template is included when hobo_mode=true -->
+
+<!-- Hobo Mode banner -->
+<div id="hobo-banner" class="hobo-banner">
+    <h3>Hobo Mode 🎒</h3>
+    {% if hobo_reason == "no_api_key" %}
+        <p>No API key configured. To enable automatic story generation, add an API key in <strong>Tools → Add-ons → Anki Short Story → Config</strong>.</p>
+    {% else %}
+        <p>Hobo Mode is active (forced by settings).</p>
+    {% endif %}
+
+    <!-- YouTube embed -->
+    <div class="video-container">
+        <iframe
+            src="{{ hobo_video_url }}"
+            frameborder="0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen>
+        </iframe>
+    </div>
+</div>
+
+<!-- Hobo Mode: Prompt display section -->
+<div id="hobo-prompt-section" class="prompt-section" style="margin-top:20px;">
+    <h4>Your Prompt</h4>
+    <textarea id="hobo-prompt" readonly class="prompt-display">{{ hobo_prompt }}</textarea>
+
+    <div class="prompt-actions" style="margin-top:10px;">
+        <button id="copy-prompt-btn" class="primary-button">Copy Prompt to Clipboard</button>
+        {% if hobo_prompt_too_long %}
+            <div class="warning-message" style="margin-top:10px;">
+                ⚠️ Prompt is {{ hobo_prompt_length }} characters (too long for URL prefilling).
+                Please copy manually and paste into your chosen LLM.
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Hobo Mode: Provider links -->
+<div id="hobo-provider-links" class="provider-links" style="margin-top:30px;">
+    <h4>Paste Your Prompt Into:</h4>
+    <div class="provider-buttons" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:15px; margin-top:15px;">
+        {% for provider in hobo_provider_urls %}
+            <div class="provider-item" style="text-align:center;">
+                <a href="{{ provider.prefilled_url or provider.url }}"
+                   target="_blank"
+                   class="provider-button">
+                    {{ provider.name }}
+                </a>
+                {% if provider.supports_prefill and not provider.prefilled_url %}
+                    <span class="provider-note">(prompt too long, copy manually)</span>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Hobo Mode JavaScript -->
+<script>
+// Track current card IDs for prompt regeneration
+window.currentCardIds = {{ cards_json|safe }}.map(function(c) { return c.card_id; });
+
+// Copy to clipboard functionality
+document.getElementById('copy-prompt-btn').addEventListener('click', function() {
+    var textarea = document.getElementById('hobo-prompt');
+    textarea.select();
+    document.execCommand('copy');
+
+    // Visual feedback
+    var btn = this;
+    var originalText = btn.textContent;
+    btn.textContent = 'Copied!';
+    setTimeout(function() { btn.textContent = originalText; }, 2000);
+});
+
+// Card tag removal - regenerate prompt
+window.removeCard = function(cardId) {
+    var el = document.querySelector('[data-card-id="' + cardId + '"]');
+    if (el) el.remove();
+
+    // Remove from tracking array
+    var index = window.currentCardIds.indexOf(cardId);
+    if (index > -1) {
+        window.currentCardIds.splice(index, 1);
+    }
+
+    // Regenerate prompt with remaining cards
+    regenerateHoboPrompt();
+};
+
+// Browser opening
+window.openBrowser = function(cardId) {
+    pycmd('open_browser:' + cardId);
+};
+
+// Card filtering refresh
+window.onControlChanged = function() {
+    var strategy = document.getElementById('strategy-select').value;
+    var daysBack = parseInt(document.getElementById('days-back-input').value, 10);
+    var suspended = document.getElementById('suspended-select').value;
+
+    pycmd('refresh_cards:' + JSON.stringify({
+        strategy: strategy,
+        days_back: daysBack,
+        suspended: suspended
+    }));
+};
+
+// Rebuild tags after refresh AND regenerate prompt
+window.onCardsRefreshed = function(newCards) {
+    document.getElementById('card-data').textContent = JSON.stringify(newCards);
+
+    // Update tracking array
+    window.currentCardIds = newCards.map(function(c) { return c.card_id; });
+
+    var container = document.getElementById('word-tags');
+    container.innerHTML = '';
+    newCards.forEach(function(card) {
+        var span = document.createElement('span');
+        span.className = 'word-tag';
+        span.setAttribute('data-card-id', card.card_id);
+        span.title = card.definition || '';
+        span.style.cssText = 'display:inline-flex; align-items:center; padding:4px 10px; background:#e3f2fd; border:1px solid #90caf9; border-radius:16px; font-size:14px; cursor:pointer; user-select:none;';
+
+        var textSpan = document.createElement('span');
+        textSpan.style.marginRight = '4px';
+        textSpan.onclick = function() { openBrowser(card.card_id); };
+
+        var wordText = document.createTextNode(card.word + ' ');
+        var metricSpan = document.createElement('span');
+        metricSpan.style.cssText = 'color:#666; font-size:12px;';
+        metricSpan.textContent = '(' + card.again_count + ')';
+
+        textSpan.appendChild(wordText);
+        textSpan.appendChild(metricSpan);
+
+        var removeBtn = document.createElement('button');
+        removeBtn.style.cssText = 'background:none; border:none; cursor:pointer; font-size:14px; color:#999; padding:0 2px; line-height:1;';
+        removeBtn.title = 'Remove from list';
+        removeBtn.innerHTML = '&times;';
+        removeBtn.onclick = function(e) {
+            e.stopPropagation();
+            removeCard(card.card_id);
+        };
+
+        span.appendChild(textSpan);
+        span.appendChild(removeBtn);
+        container.appendChild(span);
+    });
+
+    // Regenerate prompt with new cards
+    regenerateHoboPrompt();
+};
+
+// Regenerate prompt based on current card IDs
+function regenerateHoboPrompt() {
+    if (window.currentCardIds.length === 0) {
+        document.getElementById('hobo-prompt').value = 'No cards selected. Add cards by adjusting the filters above.';
+        return;
+    }
+
+    // Show loading state
+    document.getElementById('hobo-prompt').value = 'Regenerating prompt...';
+
+    // Request new prompt from backend
+    pycmd('regenerate_hobo_prompt:' + JSON.stringify(window.currentCardIds));
+}
+
+// Callback from backend with regenerated prompt
+window.onHoboPromptRegenerated = function(newPrompt) {
+    document.getElementById('hobo-prompt').value = newPrompt;
+};
+</script>

@@ -13,6 +13,7 @@ PURE_MODULES = {
     "problematic_cards", "settings.auto_mapping",
     "prompt_validator", "prompt_enhancer", "tts",
     "card_strategies", "config_migration", "db_helpers",
+    "hobo_mode",
 }
 BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu"}

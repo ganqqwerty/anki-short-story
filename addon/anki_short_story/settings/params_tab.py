@@ -34,6 +34,7 @@ class ParamsWidgets:
         debug_logging_cb: QCheckBox,
         randomize_order_cb: QCheckBox,
         clickable_words_cb: QCheckBox,
+        always_hobo_mode_cb: QCheckBox,
     ):
         self.limit_combo = limit_combo
         self.days_back_input = days_back_input
@@ -41,6 +42,7 @@ class ParamsWidgets:
         self.debug_logging_cb = debug_logging_cb
         self.randomize_order_cb = randomize_order_cb
         self.clickable_words_cb = clickable_words_cb
+        self.always_hobo_mode_cb = always_hobo_mode_cb
 
 
 def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
@@ -84,6 +86,15 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     clickable_words_cb.setChecked(config.get("clickable_words_in_story", True))
     layout.addWidget(clickable_words_cb)
 
+    # Always show Hobo Mode
+    always_hobo_mode_cb = QCheckBox("Always show Hobo Mode (use external LLM)")
+    always_hobo_mode_cb.setChecked(config.get("always_show_hobo_mode", False))
+    always_hobo_mode_cb.setToolTip(
+        "Enable to always use Hobo Mode even when API key is configured. "
+        "Useful if you prefer copying prompts to external LLM interfaces."
+    )
+    layout.addWidget(always_hobo_mode_cb)
+
     # Debug logging section
     debug_logging_cb = QCheckBox("Enable debug logging (requires restart)")
     debug_logging_cb.setChecked(config.get("debug_logging", False))
@@ -119,7 +130,15 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     button_layout.addStretch()
     layout.addLayout(button_layout)
 
-    widgets = ParamsWidgets(limit_combo, days_back_input, show_story_cb, debug_logging_cb, randomize_order_cb, clickable_words_cb)
+    widgets = ParamsWidgets(
+        limit_combo,
+        days_back_input,
+        show_story_cb,
+        debug_logging_cb,
+        randomize_order_cb,
+        clickable_words_cb,
+        always_hobo_mode_cb,
+    )
     return tab, widgets
 
 
@@ -152,6 +171,11 @@ def get_debug_logging(widgets: ParamsWidgets) -> bool:
 def get_clickable_words_in_story(widgets: ParamsWidgets) -> bool:
     """Extract clickable_words_in_story toggle from UI widgets."""
     return bool(widgets.clickable_words_cb.isChecked())
+
+
+def get_always_show_hobo_mode(widgets: ParamsWidgets) -> bool:
+    """Extract always_show_hobo_mode toggle from UI widgets."""
+    return bool(widgets.always_hobo_mode_cb.isChecked())
 
 
 def _copy_log_path(log_file: str) -> None:

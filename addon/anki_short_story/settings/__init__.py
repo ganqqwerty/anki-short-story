@@ -27,6 +27,7 @@ from .ai_tab import create_ai_services_tab, save_ai_config
 from .fields_tab import create_fields_tab, save_mappings
 from .params_tab import (
     create_params_tab,
+    get_always_show_hobo_mode,
     get_clickable_words_in_story,
     get_debug_logging,
     get_show_story_on_congrats,
@@ -148,6 +149,7 @@ class SettingsDialog(QDialog):
             "tts": save_tts_config(self._tts_widgets),
             "tweaks": save_tweaks_config(self._tweaks_widgets),
             "show_story_on_congrats": get_show_story_on_congrats(self._params_widgets),
+            "always_show_hobo_mode": get_always_show_hobo_mode(self._params_widgets),
             "clickable_words_in_story": get_clickable_words_in_story(self._params_widgets),
             "debug_logging": debug,
         }
