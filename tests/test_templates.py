@@ -2,8 +2,6 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 
 class TestRenderTemplate:
     """Test HTML template rendering with Jinja2."""
@@ -30,8 +28,9 @@ class TestRenderTemplate:
 
     def test_handles_template_error_gracefully(self):
         """Test that TemplateError is caught and returns error message."""
-        from anki_short_story.templates import render_template
         from jinja2 import TemplateError
+
+        from anki_short_story.templates import render_template
 
         # Patch the module-level _env to raise a TemplateError
         with patch("anki_short_story.templates._env") as mock_env:

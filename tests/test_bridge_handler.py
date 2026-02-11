@@ -1,14 +1,11 @@
 """Tests for bridge_handler.py - JavaScript-Python bridge command handling."""
 
 import json
-from unittest.mock import MagicMock, call, patch
-
-import pytest
+from unittest.mock import MagicMock, patch
 
 from anki_short_story.bridge_handler import (
     _parse_json_command,
     dispatch_bridge_command,
-    open_browser,
 )
 
 

@@ -6,7 +6,16 @@ Tests use mocked urllib.request.urlopen — no real API calls are made.
 import json
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.llm import _call_anthropic, _call_gemini, _call_openai, call_llm
+from anki_short_story.llm import (
+    _call_anthropic,
+    _call_deepseek,
+    _call_gemini,
+    _call_gigachat,
+    _call_grok,
+    _call_openai,
+    _call_qwen,
+    call_llm,
+)
 
 
 def _mock_response(data: dict):
@@ -44,6 +53,34 @@ class TestCallLlmDispatch:
         result = call_llm("hello", {"provider": "anthropic"})
         mock_fn.assert_called_once()
         assert result == "anthropic response"
+
+    @patch("anki_short_story.llm._call_grok")
+    def test_dispatches_to_grok(self, mock_fn):
+        mock_fn.return_value = "grok response"
+        result = call_llm("hello", {"provider": "grok"})
+        mock_fn.assert_called_once()
+        assert result == "grok response"
+
+    @patch("anki_short_story.llm._call_deepseek")
+    def test_dispatches_to_deepseek(self, mock_fn):
+        mock_fn.return_value = "deepseek response"
+        result = call_llm("hello", {"provider": "deepseek"})
+        mock_fn.assert_called_once()
+        assert result == "deepseek response"
+
+    @patch("anki_short_story.llm._call_qwen")
+    def test_dispatches_to_qwen(self, mock_fn):
+        mock_fn.return_value = "qwen response"
+        result = call_llm("hello", {"provider": "qwen"})
+        mock_fn.assert_called_once()
+        assert result == "qwen response"
+
+    @patch("anki_short_story.llm._call_gigachat")
+    def test_dispatches_to_gigachat(self, mock_fn):
+        mock_fn.return_value = "gigachat response"
+        result = call_llm("hello", {"provider": "gigachat"})
+        mock_fn.assert_called_once()
+        assert result == "gigachat response"
 
     def test_unknown_provider_returns_none(self):
         result = call_llm("hello", {"provider": "unknown"})
@@ -212,3 +249,199 @@ class TestCallOpenai:
         result = _call_openai("hi", config)
 
         assert result == "Hello world"
+
+    @patch("urllib.request.urlopen")
+    def test_custom_base_url(self, mock_urlopen):
+        """Test that custom base_url is used in the request."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
+        _call_openai("hi", config, base_url="https://custom.api.com/v1")
+
+        req = mock_urlopen.call_args[0][0]
+        assert req.full_url == "https://custom.api.com/v1/chat/completions"
+
+
+# ---------------------------------------------------------------------------
+# Grok tests (OpenAI-compatible)
+# ---------------------------------------------------------------------------
+
+class TestCallGrok:
+
+    @patch("urllib.request.urlopen")
+    def test_uses_correct_endpoint(self, mock_urlopen):
+        """Verify Grok uses xAI endpoint."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "grok response"}}]
+        })
+        config = {"api_key": "xai-key", "model": "grok-4-1-fast", "max_tokens": 500}
+        result = _call_grok("hello", config)
+
+        req = mock_urlopen.call_args[0][0]
+        assert req.full_url == "https://api.x.ai/v1/chat/completions"
+        assert result == "grok response"
+
+    @patch("urllib.request.urlopen")
+    def test_request_format(self, mock_urlopen):
+        """Verify Grok sends OpenAI-compatible request format."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        config = {"api_key": "xai-key", "model": "grok-4-1-fast", "max_tokens": 200}
+        _call_grok("test prompt", config)
+
+        req = mock_urlopen.call_args[0][0]
+        body = json.loads(req.data.decode("utf-8"))
+        assert body["model"] == "grok-4-1-fast"
+        assert body["max_tokens"] == 200
+        assert body["messages"] == [{"role": "user", "content": "test prompt"}]
+        assert req.get_header("Authorization") == "Bearer xai-key"
+
+
+# ---------------------------------------------------------------------------
+# DeepSeek tests (OpenAI-compatible)
+# ---------------------------------------------------------------------------
+
+class TestCallDeepseek:
+
+    @patch("urllib.request.urlopen")
+    def test_uses_correct_endpoint(self, mock_urlopen):
+        """Verify DeepSeek uses correct endpoint."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "deepseek response"}}]
+        })
+        config = {"api_key": "ds-key", "model": "deepseek-chat", "max_tokens": 500}
+        result = _call_deepseek("hello", config)
+
+        req = mock_urlopen.call_args[0][0]
+        assert req.full_url == "https://api.deepseek.com/v1/chat/completions"
+        assert result == "deepseek response"
+
+    @patch("urllib.request.urlopen")
+    def test_request_format(self, mock_urlopen):
+        """Verify DeepSeek sends OpenAI-compatible request format."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        config = {"api_key": "ds-key", "model": "deepseek-chat", "max_tokens": 300}
+        _call_deepseek("test", config)
+
+        req = mock_urlopen.call_args[0][0]
+        body = json.loads(req.data.decode("utf-8"))
+        assert body["model"] == "deepseek-chat"
+        assert body["max_tokens"] == 300
+        assert req.get_header("Authorization") == "Bearer ds-key"
+
+
+# ---------------------------------------------------------------------------
+# Qwen tests (OpenAI-compatible)
+# ---------------------------------------------------------------------------
+
+class TestCallQwen:
+
+    @patch("urllib.request.urlopen")
+    def test_uses_correct_endpoint(self, mock_urlopen):
+        """Verify Qwen uses DashScope international endpoint."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "qwen response"}}]
+        })
+        config = {"api_key": "qwen-key", "model": "qwen-max", "max_tokens": 500}
+        result = _call_qwen("hello", config)
+
+        req = mock_urlopen.call_args[0][0]
+        assert req.full_url == "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
+        assert result == "qwen response"
+
+    @patch("urllib.request.urlopen")
+    def test_request_format(self, mock_urlopen):
+        """Verify Qwen sends OpenAI-compatible request format."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        config = {"api_key": "qwen-key", "model": "qwen-max", "max_tokens": 400}
+        _call_qwen("test", config)
+
+        req = mock_urlopen.call_args[0][0]
+        body = json.loads(req.data.decode("utf-8"))
+        assert body["model"] == "qwen-max"
+        assert body["max_tokens"] == 400
+        assert req.get_header("Authorization") == "Bearer qwen-key"
+
+
+# ---------------------------------------------------------------------------
+# GigaChat tests (OAuth flow)
+# ---------------------------------------------------------------------------
+
+class TestCallGigachat:
+
+    @patch("urllib.request.urlopen")
+    def test_successful_oauth_and_chat(self, mock_urlopen):
+        """Verify GigaChat OAuth token exchange and chat completion."""
+        # Mock OAuth token response
+        oauth_response = _mock_response({"access_token": "test-token-123"})
+        # Mock chat completion response
+        chat_response = _mock_response({
+            "choices": [{"message": {"content": "gigachat response"}}]
+        })
+        # Return OAuth token first, then chat response
+        mock_urlopen.side_effect = [oauth_response, chat_response]
+
+        config = {"api_key": "client-secret", "model": "GigaChat", "max_tokens": 500}
+        result = _call_gigachat("hello", config)
+
+        assert result == "gigachat response"
+        assert mock_urlopen.call_count == 2
+
+        # Verify OAuth request
+        oauth_req = mock_urlopen.call_args_list[0][0][0]
+        assert "ngw.devices.sberbank.ru:9443/api/v2/oauth" in oauth_req.full_url
+        assert "Basic" in oauth_req.get_header("Authorization")
+        assert oauth_req.get_header("Content-type") == "application/x-www-form-urlencoded"
+
+        # Verify chat request
+        chat_req = mock_urlopen.call_args_list[1][0][0]
+        assert chat_req.full_url == "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+        assert chat_req.get_header("Authorization") == "Bearer test-token-123"
+
+    @patch("urllib.request.urlopen")
+    def test_oauth_failure_returns_none(self, mock_urlopen):
+        """Verify that OAuth failure returns None."""
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.URLError("OAuth failed")
+
+        config = {"api_key": "bad-secret", "model": "GigaChat", "max_tokens": 500}
+        result = _call_gigachat("hello", config)
+
+        assert result is None
+
+    @patch("urllib.request.urlopen")
+    def test_chat_failure_returns_none(self, mock_urlopen):
+        """Verify that chat API failure returns None."""
+        import urllib.error
+        # OAuth succeeds, chat fails
+        oauth_response = _mock_response({"access_token": "test-token"})
+        mock_urlopen.side_effect = [oauth_response, urllib.error.URLError("Chat API failed")]
+
+        config = {"api_key": "secret", "model": "GigaChat", "max_tokens": 500}
+        result = _call_gigachat("hello", config)
+
+        assert result is None
+
+    @patch("urllib.request.urlopen")
+    def test_request_body_format(self, mock_urlopen):
+        """Verify GigaChat request body format."""
+        oauth_response = _mock_response({"access_token": "token"})
+        chat_response = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        mock_urlopen.side_effect = [oauth_response, chat_response]
+
+        config = {"api_key": "secret", "model": "GigaChat", "max_tokens": 600}
+        _call_gigachat("test prompt", config)
+
+        chat_req = mock_urlopen.call_args_list[1][0][0]
+        body = json.loads(chat_req.data.decode("utf-8"))
+        assert body["model"] == "GigaChat"
+        assert body["max_tokens"] == 600
+        assert body["messages"] == [{"role": "user", "content": "test prompt"}]

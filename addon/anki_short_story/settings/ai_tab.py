@@ -58,6 +58,34 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "api_key_url": "https://console.anthropic.com/settings/keys",
         "pricing_url": "https://www.anthropic.com/pricing",
     },
+    "grok": {
+        "label": "Grok (xAI)",
+        "api_key_label": "Grok API Key:",
+        "default_model": "grok-4-1-fast",
+        "api_key_url": "https://console.x.ai/",
+        "pricing_url": "https://x.ai/api",
+    },
+    "deepseek": {
+        "label": "DeepSeek",
+        "api_key_label": "DeepSeek API Key:",
+        "default_model": "deepseek-chat",
+        "api_key_url": "https://platform.deepseek.com/",
+        "pricing_url": "https://api-docs.deepseek.com/quick_start/pricing",
+    },
+    "qwen": {
+        "label": "Qwen (Alibaba Cloud)",
+        "api_key_label": "Qwen API Key:",
+        "default_model": "qwen-max",
+        "api_key_url": "https://bailian.console.aliyun.com/?apiKey=1",
+        "pricing_url": "https://www.alibabacloud.com/help/en/model-studio/developer-reference/qwen-vl-plus-api-pricing-details",
+    },
+    "gigachat": {
+        "label": "GigaChat (Sber)",
+        "api_key_label": "GigaChat Client Secret:",
+        "default_model": "GigaChat",
+        "api_key_url": "https://developers.sber.ru/studio/workspaces",
+        "pricing_url": "https://developers.sber.ru/portal/products/gigachat-api",
+    },
 }
 PROVIDER_KEYS = list(PROVIDERS.keys())
 

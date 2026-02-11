@@ -516,8 +516,9 @@ class TestElevenLabsTTSErrors:
     @patch("urllib.request.urlopen")
     def test_handles_http_error(self, mock_urlopen):
         """Should handle HTTPError and return error message."""
-        from anki_short_story.tts import _call_elevenlabs_tts
         from urllib.error import HTTPError
+
+        from anki_short_story.tts import _call_elevenlabs_tts
 
         error = HTTPError(None, 401, "Unauthorized", {}, None)
         error.read = lambda: b'{"error": "Invalid API key"}'
@@ -532,8 +533,9 @@ class TestElevenLabsTTSErrors:
     @patch("urllib.request.urlopen")
     def test_handles_http_error_with_unreadable_body(self, mock_urlopen):
         """Should handle HTTPError when body can't be read."""
-        from anki_short_story.tts import _call_elevenlabs_tts
         from urllib.error import HTTPError
+
+        from anki_short_story.tts import _call_elevenlabs_tts
 
         error = HTTPError(None, 500, "Server Error", {}, None)
         error.read = MagicMock(side_effect=Exception("Can't read"))
@@ -548,8 +550,9 @@ class TestElevenLabsTTSErrors:
     @patch("urllib.request.urlopen")
     def test_handles_url_error(self, mock_urlopen):
         """Should handle URLError (network errors)."""
-        from anki_short_story.tts import _call_elevenlabs_tts
         from urllib.error import URLError
+
+        from anki_short_story.tts import _call_elevenlabs_tts
 
         mock_urlopen.side_effect = URLError("Network unreachable")
 
@@ -579,8 +582,9 @@ class TestGeminiTTSErrors:
     @patch("urllib.request.urlopen")
     def test_handles_http_error(self, mock_urlopen):
         """Should handle HTTPError and return error message."""
-        from anki_short_story.tts import _call_gemini_tts
         from urllib.error import HTTPError
+
+        from anki_short_story.tts import _call_gemini_tts
 
         error = HTTPError(None, 403, "Forbidden", {}, None)
         error.read = lambda: b'{"error": "API key invalid"}'
@@ -595,8 +599,9 @@ class TestGeminiTTSErrors:
     @patch("urllib.request.urlopen")
     def test_handles_http_error_with_unreadable_body(self, mock_urlopen):
         """Should handle HTTPError when body can't be read."""
-        from anki_short_story.tts import _call_gemini_tts
         from urllib.error import HTTPError
+
+        from anki_short_story.tts import _call_gemini_tts
 
         error = HTTPError(None, 500, "Server Error", {}, None)
         error.read = MagicMock(side_effect=Exception("Can't read"))
@@ -611,8 +616,9 @@ class TestGeminiTTSErrors:
     @patch("urllib.request.urlopen")
     def test_handles_url_error(self, mock_urlopen):
         """Should handle URLError (network errors)."""
-        from anki_short_story.tts import _call_gemini_tts
         from urllib.error import URLError
+
+        from anki_short_story.tts import _call_gemini_tts
 
         mock_urlopen.side_effect = URLError("DNS lookup failed")
 
