@@ -11,8 +11,8 @@ from anki_short_story.settings.auto_mapping.sampler import cap, fetch_sample_car
 
 def _col(
     *,
-    models: dict[int, tuple[str, list[str]]] | None = None,
-    notes: dict[int, tuple[int, list[str]]] | None = None,
+    models: Union[dict[int, tuple[str, list[str]]], None] = None,
+    notes: Union[dict[int, tuple[int, list[str]]], None] = None,
 ):
     """Build a mock collection for sampler tests.
 

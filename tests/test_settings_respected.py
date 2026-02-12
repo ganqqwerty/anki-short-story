@@ -7,6 +7,7 @@ hardcoded values.
 
 from unittest.mock import MagicMock, patch
 
+from anki_short_story.errors import LLMResult
 from anki_short_story.story_service import generate_story, refine_story
 
 # ---------------------------------------------------------------------------
@@ -21,12 +22,12 @@ class TestLLMSettingsRespected:
         {"card_id": 1, "word": "apple", "definition": "a fruit", "sentence": "eat an apple", "again_count": "3"}
     ]
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_generate_story_uses_llm_config(self, mock_render, mock_llm):
         """Config dict should be passed to call_llm (not hardcoded values)."""
         mock_render.return_value = "rendered prompt"
-        mock_llm.return_value = "story text"
+        mock_llm.return_value = LLMResult(content="story text")
 
         config = {
             "llm": {
@@ -45,12 +46,12 @@ class TestLLMSettingsRespected:
         call_args = mock_llm.call_args
         assert call_args[0][1] == config["llm"]  # Second positional arg is llm_config
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_generate_story_uses_prompt_template(self, mock_render, mock_llm):
         """Custom prompt template from config should be rendered."""
         mock_render.return_value = "rendered"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
 
         custom_template = "Custom template: {% for card in cards %}{{ card.word }}{% endfor %}"
         config = {
@@ -66,10 +67,10 @@ class TestLLMSettingsRespected:
         # render_prompt(card_data, template)
         assert call_args[0][1] == custom_template
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     def test_refine_story_uses_llm_config(self, mock_llm):
         """Tweaks should use config for LLM calls."""
-        mock_llm.return_value = "refined story"
+        mock_llm.return_value = LLMResult(content="refined story")
 
         config = {
             "llm": {
@@ -100,14 +101,14 @@ class TestLLMSettingsRespected:
 class TestCardSelectionSettingsRespected:
     """Test that card selection settings affect data extraction."""
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_card_limit_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.limit should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
 
         config = {
             "llm": {"api_key": "sk-test"},
@@ -120,14 +121,14 @@ class TestCardSelectionSettingsRespected:
         mock_extract.assert_called_once()
         assert mock_extract.call_args[1]["limit"] == 25
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_days_back_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.days_back should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
 
         config = {
             "llm": {"api_key": "sk-test"},
@@ -140,14 +141,14 @@ class TestCardSelectionSettingsRespected:
         mock_extract.assert_called_once()
         assert mock_extract.call_args[1]["days_back"] == 7
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_strategy_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.strategy should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
 
         config = {
             "llm": {"api_key": "sk-test"},
@@ -160,14 +161,14 @@ class TestCardSelectionSettingsRespected:
         mock_extract.assert_called_once()
         assert mock_extract.call_args[1]["strategy"] == "most_fails_hards"
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_suspended_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.suspended should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
 
         config = {
             "llm": {"api_key": "sk-test"},
@@ -180,12 +181,12 @@ class TestCardSelectionSettingsRespected:
         mock_extract.assert_called_once()
         assert mock_extract.call_args[1]["suspended"] == "include"
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_randomize_order_is_respected(self, mock_render, mock_llm):
         """randomize_order=true should shuffle cards."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
 
         card_data = [{"card_id": i, "word": f"w{i}", "definition": "", "sentence": "", "again_count": "1"}
                      for i in range(20)]

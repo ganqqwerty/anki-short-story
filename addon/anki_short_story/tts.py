@@ -6,7 +6,6 @@ Providers: OpenAI TTS, ElevenLabs, Google Gemini TTS.
 
 from __future__ import annotations
 
-from typing import Union
 import base64
 import glob
 import json
@@ -16,6 +15,7 @@ import struct
 import time
 import urllib.error
 import urllib.request
+from typing import Union
 
 logger = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ GEMINI_VOICES: list[dict[str, str]] = [
 # ---------------------------------------------------------------------------
 
 
-def generate_speech(text: str, tts_config: dict) -> tuple[ Union[bytes, None], str | None]:
+def generate_speech(text: str, tts_config: dict) -> tuple[Union[bytes, None], Union[str, None]]:
     """Generate speech audio from text using the configured TTS provider.
 
     Args:
@@ -116,7 +116,7 @@ def generate_speech(text: str, tts_config: dict) -> tuple[ Union[bytes, None], s
 
 def list_voices(
     provider: str, provider_config: dict,
-) -> tuple[list[dict[str, str]] | None, str | None]:
+) -> tuple[Union[list[dict[str, str]], None], Union[str, None]]:
     """List available voices for a TTS provider.
 
     Args:
@@ -192,7 +192,7 @@ def get_audio_mime_type(provider: str) -> str:
 
 def _call_openai_tts(
     text: str, provider_config: dict,
-) -> tuple[ Union[bytes, None], str | None]:
+) -> tuple[Union[bytes, None], Union[str, None]]:
     """Call OpenAI TTS API. Returns (mp3_bytes, None) or (None, error)."""
     api_key = provider_config.get("api_key", "")
     model = provider_config.get("model", "gpt-4o-mini-tts")
@@ -237,7 +237,7 @@ def _call_openai_tts(
 
 def _call_elevenlabs_tts(
     text: str, provider_config: dict,
-) -> tuple[ Union[bytes, None], str | None]:
+) -> tuple[Union[bytes, None], Union[str, None]]:
     """Call ElevenLabs TTS API. Returns (mp3_bytes, None) or (None, error)."""
     api_key = provider_config.get("api_key", "")
     voice_id = provider_config.get("voice_id", "")
@@ -281,7 +281,7 @@ def _call_elevenlabs_tts(
 
 def _call_gemini_tts(
     text: str, provider_config: dict,
-) -> tuple[ Union[bytes, None], str | None]:
+) -> tuple[Union[bytes, None], Union[str, None]]:
     """Call Google Gemini TTS API. Returns (wav_bytes, None) or (None, error).
 
     Gemini returns base64-encoded raw PCM (24kHz, 16-bit, mono).
@@ -352,7 +352,7 @@ def _call_gemini_tts(
 
 def _list_elevenlabs_voices(
     provider_config: dict,
-) -> tuple[list[dict[str, str]] | None, str | None]:
+) -> tuple[Union[list[dict[str, str]], None], Union[str, None]]:
     """Fetch available voices from ElevenLabs API.
 
     Returns list of dicts with keys: id, name, description.

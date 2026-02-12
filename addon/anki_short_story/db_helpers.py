@@ -83,7 +83,7 @@ def get_deck_name(col: "Collection", deck_id: Union[int, None]) -> str:
     """
     if deck_id is None:
         return "All Decks"
-    return col.decks.name(deck_id)
+    return cast(str, col.decks.name(deck_id))
 
 
 def is_review_session_finished(col: "Collection") -> bool:

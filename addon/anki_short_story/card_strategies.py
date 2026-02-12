@@ -330,7 +330,7 @@ def extract_card_data_by_strategy(
     if not results:
         return [], []
 
-    card_data: list[dict[str, str | int]] = []
+    card_data: list[dict[str, Union[str, int]]] = []
     unmapped_note_types: set[str] = set()
 
     for cid, metric in results:

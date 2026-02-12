@@ -1,6 +1,5 @@
 """Tests for error handling types and factory functions."""
 
-import pytest
 
 from anki_short_story.errors import (
     ErrorCategory,

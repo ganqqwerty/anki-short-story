@@ -1,5 +1,7 @@
 """Rule 4 — No circular dependencies (relative imports only)."""
 
+from typing import Union
+
 import pytest
 
 from .conftest import ALL_LAYERS, _get_module_relative_deps
@@ -13,13 +15,13 @@ def _build_dep_graph() -> dict[str, set[str]]:
     return graph
 
 
-def _find_cycle(graph: dict[str, set[str]]) -> list[str] | None:
+def _find_cycle(graph: dict[str, set[str]]) -> Union[list[str], None]:
     """DFS cycle detection. Returns cycle path or None."""
     WHITE, GRAY, BLACK = 0, 1, 2
     color: dict[str, int] = {n: WHITE for n in graph}
     path: list[str] = []
 
-    def dfs(node: str) -> list[str] | None:
+    def dfs(node: str) -> Union[list[str], None]:
         color[node] = GRAY
         path.append(node)
         for neighbor in graph.get(node, set()):

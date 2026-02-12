@@ -6,8 +6,8 @@ that renders the story generator UI.  Both ``congrats_page.py`` and
 ``StoryWebDialog.open_if_cards(parent, deck_id)``.
 """
 
-from typing import Union
 import logging
+from typing import Union
 
 from aqt import mw
 from aqt.qt import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, qconnect
@@ -29,7 +29,7 @@ def _is_dark_theme() -> bool:
         # Anki 25.09+ has theme_manager with night_mode attribute
         from aqt.theme import theme_manager
         if hasattr(theme_manager, 'night_mode'):
-            return theme_manager.night_mode
+            return bool(theme_manager.night_mode)
     except Exception:
         pass
 
@@ -38,7 +38,7 @@ def _is_dark_theme() -> bool:
         palette = mw.app.palette()
         bg_color = palette.color(palette.ColorRole.Window)
         # If background is dark (low lightness), it's a dark theme
-        return bg_color.lightness() < 128
+        return bool(bg_color.lightness() < 128)
     except Exception:
         pass
 
@@ -48,7 +48,7 @@ def _is_dark_theme() -> bool:
 
 def _render_story_generator(
     cards: list[dict],
-    tweaks: list[dict[str, str]] | None = None,
+    tweaks: Union[list[dict[str, str]], None] = None,
     tts_configured: str = "false",
     fsrs_enabled: bool = False,
     selected_strategy: str = "most_fails",

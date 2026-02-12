@@ -1,9 +1,10 @@
 """Tests for auto_mapping public API — auto_map_note_type, auto_map_all_note_types."""
 
-from typing import Union
 import json
+from typing import Union
 from unittest.mock import MagicMock, patch
 
+from anki_short_story.errors import LLMResult, auth_error
 from anki_short_story.settings.auto_mapping import (
     AutoMappingResult,
     FieldMapping,
@@ -17,8 +18,8 @@ from anki_short_story.settings.auto_mapping import (
 
 def _col(
     *,
-    models: dict[int, tuple[str, list[str]]] | None = None,
-    notes: dict[int, tuple[int, list[str]]] | None = None,
+    models: Union[dict[int, tuple[str, list[str]]], None] = None,
+    notes: Union[dict[int, tuple[int, list[str]]], None] = None,
 ):
     """Build a mock collection for mapper tests.
 
@@ -83,13 +84,13 @@ def _col(
 # ---------------------------------------------------------------------------
 
 class TestAutoMapNoteType:
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_success(self, mock_llm):
-        mock_llm.return_value = json.dumps({
+        mock_llm.return_value = LLMResult(content=json.dumps({
             "target_word": "Word",
             "definition": "Definition",
             "target_sentence": "Sentence",
-        })
+        }))
         col = _col(
             models={100: ("German Basic", ["Word", "Definition", "Sentence"])},
             notes={1: (100, ["hallo", "hello", "Hallo Welt"])},
@@ -101,9 +102,9 @@ class TestAutoMapNoteType:
         assert result.model_id == 100
         assert result.model_name == "German Basic"
 
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_not_language(self, mock_llm):
-        mock_llm.return_value = json.dumps({"not_language": True})
+        mock_llm.return_value = LLMResult(content=json.dumps({"not_language": True}))
         col = _col(
             models={100: ("Math Formulas", ["Front", "Back", "Extra"])},
             notes={1: (100, ["2+2", "4", "arithmetic"])},
@@ -113,18 +114,18 @@ class TestAutoMapNoteType:
         assert result.not_language is True
         assert result.mapping is None
 
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_llm_returns_none(self, mock_llm):
-        mock_llm.return_value = None
+        mock_llm.return_value = LLMResult(content=None, error=auth_error("openai", 401))
         col = _col(
             models={100: ("German", ["Word", "Definition", "Sentence"])},
             notes={1: (100, ["hallo", "hello", "Hallo Welt"])},
         )
         result = auto_map_note_type(col, 100, {"api_key": "test"})
         assert result.error is not None
-        assert "LLM call failed" in result.error
+        assert "Authentication failed" in result.error or "API key" in result.error
 
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_retry_on_malformed_json(self, mock_llm):
         """First call returns bad JSON, second call succeeds."""
         good = json.dumps({
@@ -132,7 +133,10 @@ class TestAutoMapNoteType:
             "definition": "Definition",
             "target_sentence": "Sentence",
         })
-        mock_llm.side_effect = ["this is not json", good]
+        mock_llm.side_effect = [
+            LLMResult(content="this is not json"),
+            LLMResult(content=good)
+        ]
         col = _col(
             models={100: ("German", ["Word", "Definition", "Sentence"])},
             notes={1: (100, ["hallo", "hello", "Hallo Welt"])},
@@ -142,7 +146,7 @@ class TestAutoMapNoteType:
         assert result.mapping is not None
         assert mock_llm.call_count == 2
 
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_retry_sends_correction_message(self, mock_llm):
         """On bad JSON, retry should include the bad response and a correction request."""
         good = json.dumps({
@@ -150,7 +154,10 @@ class TestAutoMapNoteType:
             "definition": "Definition",
             "target_sentence": "Sentence",
         })
-        mock_llm.side_effect = ["bad json", good]
+        mock_llm.side_effect = [
+            LLMResult(content="bad json"),
+            LLMResult(content=good)
+        ]
         col = _col(
             models={100: ("German", ["Word", "Definition", "Sentence"])},
             notes={1: (100, ["hallo", "hello", "test"])},
@@ -165,10 +172,10 @@ class TestAutoMapNoteType:
         assert second_call_messages[2]["role"] == "user"
         assert "not valid" in second_call_messages[2]["content"].lower()
 
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_retries_exhausted(self, mock_llm):
         """All 3 attempts return bad JSON -> error."""
-        mock_llm.return_value = "still not json"
+        mock_llm.return_value = LLMResult(content="still not json")
         col = _col(
             models={100: ("German", ["Word", "Definition", "Sentence"])},
             notes={1: (100, ["hallo", "hello", "Hallo Welt"])},
@@ -190,14 +197,14 @@ class TestAutoMapNoteType:
         assert result.error is not None
         assert "2 fields" in result.error
 
-    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm")
+    @patch("anki_short_story.settings.auto_mapping.mapper.call_llm_v2")
     def test_no_sample_cards_uses_field_names_only(self, mock_llm):
         """Note type with 0 cards should still attempt mapping with names only."""
-        mock_llm.return_value = json.dumps({
+        mock_llm.return_value = LLMResult(content=json.dumps({
             "target_word": "Word",
             "definition": "Definition",
             "target_sentence": "Sentence",
-        })
+        }))
         col = _col(
             models={100: ("German", ["Word", "Definition", "Sentence"])},
             notes={},  # no notes

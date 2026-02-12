@@ -6,8 +6,8 @@ This tab allows users to map note type fields to the three roles used by the add
 - Sentence
 """
 
-from typing import Union
 from dataclasses import dataclass, field
+from typing import Union
 
 from aqt import mw
 from aqt.qt import (

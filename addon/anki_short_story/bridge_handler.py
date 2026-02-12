@@ -14,12 +14,12 @@ import logging
 import os
 import threading
 from collections.abc import Callable
-from typing import cast, Union
+from typing import Union, cast
 
 logger = logging.getLogger(__name__)
 
 
-def _parse_json_command(cmd: str, prefix: str) -> tuple[str, object | None]:
+def _parse_json_command(cmd: str, prefix: str) -> tuple[str, Union[object, None]]:
     """Extract and parse JSON payload from a prefixed bridge command.
 
     Returns:
@@ -31,6 +31,65 @@ def _parse_json_command(cmd: str, prefix: str) -> tuple[str, object | None]:
     except json.JSONDecodeError as e:
         logger.debug("JSON decode error for %s: %s", prefix.rstrip(":"), e)
         return raw, None
+
+
+def _dispatch_generate_story(
+    cmd: str,
+    eval_fn: Callable[[str], None],
+    deck_id: Union[int, None],
+) -> None:
+    """Dispatch generate_story command."""
+    _, card_ids_obj = _parse_json_command(cmd, "generate_story:")
+    card_ids = _validate_card_ids(card_ids_obj)
+    logger.debug("Bridge received generate_story, card_ids: %s", card_ids)
+    _handle_generate(card_ids, eval_fn, deck_id)
+
+
+def _dispatch_tweak_story(cmd: str, eval_fn: Callable[[str], None]) -> None:
+    """Dispatch tweak_story command."""
+    _, payload = _parse_json_command(cmd, "tweak_story:")
+    if payload and isinstance(payload, dict):
+        _handle_tweak(payload, eval_fn)
+
+
+def _dispatch_refresh_cards(
+    cmd: str,
+    eval_fn: Callable[[str], None],
+    deck_id: Union[int, None],
+) -> None:
+    """Dispatch refresh_cards command."""
+    _, payload = _parse_json_command(cmd, "refresh_cards:")
+    if payload and isinstance(payload, dict):
+        _handle_refresh_cards(payload, eval_fn, deck_id)
+
+
+def _dispatch_regenerate_hobo_prompt(
+    cmd: str,
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Dispatch regenerate_hobo_prompt command."""
+    _, card_ids_obj = _parse_json_command(cmd, "regenerate_hobo_prompt:")
+    card_ids = _validate_card_ids(card_ids_obj)
+    if card_ids:
+        _handle_regenerate_hobo_prompt(card_ids, eval_fn)
+
+
+def _dispatch_open_browser(cmd: str) -> None:
+    """Dispatch open_browser command."""
+    try:
+        card_id = int(cmd[len("open_browser:"):])
+        open_browser(card_id)
+    except ValueError:
+        pass
+
+
+def _validate_card_ids(card_ids_obj: Union[object, None]) -> Union[list[int], None]:
+    """Validate and cast card_ids object to list[int] or None."""
+    if card_ids_obj is None:
+        return None
+    if isinstance(card_ids_obj, list):
+        return cast(list[int], card_ids_obj)
+    return None
 
 
 def dispatch_bridge_command(
@@ -50,37 +109,23 @@ def dispatch_bridge_command(
         True if the command was handled, False otherwise.
     """
     if cmd.startswith("generate_story:"):
-        _, card_ids_obj = _parse_json_command(cmd, "generate_story:")
-        card_ids = cast(list[int] | None, card_ids_obj) if card_ids_obj is None or isinstance(card_ids_obj, list) else None
-        logger.debug("Bridge received generate_story, card_ids: %s", card_ids)
-        _handle_generate(card_ids, eval_fn, deck_id)
+        _dispatch_generate_story(cmd, eval_fn, deck_id)
         return True
 
     if cmd.startswith("tweak_story:"):
-        _, payload = _parse_json_command(cmd, "tweak_story:")
-        if payload and isinstance(payload, dict):
-            _handle_tweak(payload, eval_fn)
+        _dispatch_tweak_story(cmd, eval_fn)
         return True
 
     if cmd.startswith("refresh_cards:"):
-        _, payload = _parse_json_command(cmd, "refresh_cards:")
-        if payload and isinstance(payload, dict):
-            _handle_refresh_cards(payload, eval_fn, deck_id)
+        _dispatch_refresh_cards(cmd, eval_fn, deck_id)
         return True
 
     if cmd.startswith("regenerate_hobo_prompt:"):
-        _, card_ids_obj = _parse_json_command(cmd, "regenerate_hobo_prompt:")
-        card_ids = cast(list[int] | None, card_ids_obj) if card_ids_obj is None or isinstance(card_ids_obj, list) else None
-        if card_ids:
-            _handle_regenerate_hobo_prompt(card_ids, eval_fn)
+        _dispatch_regenerate_hobo_prompt(cmd, eval_fn)
         return True
 
     if cmd.startswith("open_browser:"):
-        try:
-            card_id = int(cmd[len("open_browser:"):])
-            open_browser(card_id)
-        except ValueError:
-            pass
+        _dispatch_open_browser(cmd)
         return True
 
     if cmd == "open_settings":
@@ -129,7 +174,7 @@ def _handle_open_settings() -> None:
 
 
 def _handle_generate(
-    card_ids: list[int] | None,
+    card_ids: Union[list[int], None],
     eval_fn: Callable[[str], None],
     deck_id: Union[int, None],
 ) -> None:

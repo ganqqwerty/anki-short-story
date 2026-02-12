@@ -4,8 +4,8 @@ This tab allows users to manage the tweak buttons that appear after story
 generation. Each tweak has a label (button text) and a prompt (sent to LLM).
 """
 
-from typing import Union
 from dataclasses import dataclass, field
+from typing import Union
 
 from aqt.qt import (
     QGroupBox,

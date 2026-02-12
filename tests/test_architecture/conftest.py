@@ -1,8 +1,8 @@
 """Shared fixtures, layer definitions, and AST helpers for architecture tests."""
 
-from typing import Union
 import ast
 from pathlib import Path
+from typing import Union
 
 ADDON_DIR = Path(__file__).parent.parent.parent / "addon" / "anki_short_story"
 
@@ -196,7 +196,7 @@ def _imports_anki(imports: list[str]) -> list[str]:
     return [m for m in imports if any(m == p or m.startswith(p + ".") for p in ANKI_PREFIXES)]
 
 
-def _classify_import(resolved: str) -> str | None:
+def _classify_import(resolved: str) -> Union[str, None]:
     """Return the layer module name that *resolved* belongs to, or None."""
     # Try most specific first (longest match)
     best: Union[str, None] = None

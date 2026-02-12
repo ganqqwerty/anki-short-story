@@ -150,7 +150,7 @@ def generate_story(
         - On success: (story, prompt, None)
         - On failure: (None, None, error_message)
     """
-    from .llm import call_llm
+    from .llm import call_llm_v2
     from .prompt import render_prompt
 
     logger.info("Generating story: deck_id=%s, card_ids=%s, card_data=%s",
@@ -204,14 +204,19 @@ def generate_story(
 
     # Call LLM (this is blocking - caller should run in background thread)
     logger.debug("Calling LLM...")
-    story = call_llm(prompt, llm_config)
-    logger.debug("LLM call completed, story length: %d", len(story) if story else 0)
+    result = call_llm_v2(prompt, llm_config)
+    logger.debug("LLM call completed, story length: %d", len(result.content) if result.content else 0)
 
-    if story is None:
-        return None, prompt, "Failed to generate story. Check your API key and internet connection."
+    if result.error:
+        logger.debug("generate_story: LLM call failed: %s", result.error)
+        return None, prompt, str(result.error)
 
-    logger.info("Story generation completed: %d cards, %d chars", len(card_data), len(story))
-    return story, prompt, None
+    if result.content is None:
+        logger.debug("generate_story: Empty response from LLM")
+        return None, prompt, "Empty response from LLM"
+
+    logger.info("Story generation completed: %d cards, %d chars", len(card_data), len(result.content))
+    return result.content, prompt, None
 
 
 def refine_story(
@@ -231,7 +236,7 @@ def refine_story(
         - On success: (story, conversation_with_response, None)
         - On failure: (None, None, error_message)
     """
-    from .llm import call_llm
+    from .llm import call_llm_v2
 
     llm_config = config.get("llm", {})
     api_key = llm_config.get("api_key", "")
@@ -245,15 +250,21 @@ def refine_story(
     messages = list(conversation) + [{"role": "user", "content": tweak_prompt}]
 
     # Call LLM with full conversation history
-    story = call_llm(messages, llm_config)
+    result = call_llm_v2(messages, llm_config)
 
-    if story is None:
-        return None, None, "Failed to refine story. Check your API key and internet connection."
+    if result.error:
+        logger.debug("refine_story: LLM call failed: %s", result.error)
+        return None, None, str(result.error)
+
+    if result.content is None:
+        logger.debug("refine_story: Empty response from LLM")
+        return None, None, "Empty response from LLM"
 
     # Append assistant response to conversation
-    messages.append({"role": "assistant", "content": story})
+    messages.append({"role": "assistant", "content": result.content})
 
-    return story, messages, None
+    logger.info("Story refinement completed: %d chars", len(result.content))
+    return result.content, messages, None
 
 
 def render_story_prompt(cards: list[dict], template: str) -> Union[str, None]:
@@ -287,6 +298,7 @@ def test_api_connection(config: dict) -> Union[str, None]:
     Returns:
         Response string from LLM, or None if the call failed
     """
-    from .llm import call_llm
+    from .llm import call_llm_v2
 
-    return call_llm("Say hello in one word", config)
+    result = call_llm_v2("Say hello in one word", config)
+    return result.content if result.content else None

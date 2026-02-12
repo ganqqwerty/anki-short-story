@@ -3,8 +3,8 @@
 Tests run outside Anki via mocks in conftest.py.
 """
 
-from typing import Union
 import json
+from typing import Union
 from unittest.mock import MagicMock
 
 from anki_short_story.card_strategies import (
@@ -42,8 +42,8 @@ def _col(
     *,
     day_cutoff: int = 1_000_000,
     db_rows: Union[list, None] = None,
-    cards: dict[int, tuple[int, list[str]]] | None = None,
-    models: dict[int, list[str]] | None = None,
+    cards: Union[dict[int, tuple[int, list[str]]], None] = None,
+    models: Union[dict[int, list[str]], None] = None,
     fsrs_enabled: bool = False,
 ):
     """Build a mock collection with optional FSRS support."""

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from typing import Union
 
-from .llm import call_llm, strip_llm_fences
+from .llm import call_llm_v2, strip_llm_fences
 
 logger = logging.getLogger(__name__)
 
@@ -86,12 +86,14 @@ def enhance_template(template_str: str, llm_config: dict) -> tuple[Union[str, No
     """
     logger.debug("enhance_template: template_length=%d", len(template_str))
     prompt = _TEMPLATE_META_PROMPT + template_str
-    result = call_llm(prompt, llm_config)
-    if result is None:
-        logger.debug("enhance_template: LLM call failed")
-        return None, "LLM call failed — check your API key and network connection."
+    result = call_llm_v2(prompt, llm_config)
+    if result.error:
+        logger.debug("enhance_template: LLM call failed: %s", result.error)
+        return None, str(result.error)
+    if result.content is None:
+        return None, "Empty response from LLM"
     logger.debug("enhance_template: success")
-    return strip_llm_fences(result), None
+    return strip_llm_fences(result.content), None
 
 
 def suggest_tweak(
@@ -109,13 +111,15 @@ def suggest_tweak(
     logger.debug("suggest_tweak: existing=%d", len(existing_tweaks))
     existing = "\n".join(f"- {t}" for t in existing_tweaks) if existing_tweaks else "(none)"
     prompt = _TWEAK_IDEA_PROMPT.format(existing=existing)
-    result = call_llm(prompt, llm_config)
-    if result is None:
-        logger.debug("suggest_tweak: LLM call failed")
-        return None, None, "LLM call failed — check your API key and network connection."
-    label, tweak_prompt = _parse_tweak_response(strip_llm_fences(result))
+    result = call_llm_v2(prompt, llm_config)
+    if result.error:
+        logger.debug("suggest_tweak: LLM call failed: %s", result.error)
+        return None, None, str(result.error)
+    if result.content is None:
+        return None, None, "Empty response from LLM"
+    label, tweak_prompt = _parse_tweak_response(strip_llm_fences(result.content))
     if label is None:
-        logger.debug("suggest_tweak: failed to parse response: %s", result)
+        logger.debug("suggest_tweak: failed to parse response: %s", result.content)
         return None, None, "Could not parse LLM response."
     logger.debug("suggest_tweak: label=%s", label)
     return label, tweak_prompt, None

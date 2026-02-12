@@ -5,6 +5,7 @@ These tests run outside Anki via mocks in conftest.py.
 
 from unittest.mock import MagicMock, patch
 
+from anki_short_story.errors import LLMResult, auth_error
 from anki_short_story.story_service import (
     generate_story,
     get_card_data_by_ids,
@@ -135,12 +136,12 @@ class TestGenerateStory:
         assert prompt is None
         assert "Invalid prompt template" in error
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_returns_error_on_llm_failure(self, mock_render, mock_llm):
         """Should return error when LLM call fails."""
         mock_render.return_value = "rendered prompt"
-        mock_llm.return_value = None  # LLM failed
+        mock_llm.return_value = LLMResult(content=None, error=auth_error("openai", 401))  # LLM failed
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
@@ -148,14 +149,14 @@ class TestGenerateStory:
 
         assert story is None
         assert prompt == "rendered prompt"
-        assert "Failed to generate story" in error
+        assert "Authentication failed" in error or "API key" in error
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_returns_story_on_success(self, mock_render, mock_llm):
         """Should return story text and prompt on successful generation."""
         mock_render.return_value = "rendered prompt"
-        mock_llm.return_value = "Once upon a time there was an apple."
+        mock_llm.return_value = LLMResult(content="Once upon a time there was an apple.")
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
@@ -165,14 +166,14 @@ class TestGenerateStory:
         assert prompt == "rendered prompt"
         assert error is None
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_fallback_queries_with_config_defaults(self, mock_extract, mock_render, mock_llm):
         """When card_data is None, should query using config defaults."""
         mock_extract.return_value = ([{"card_id": 1, "word": "apple"}], [])
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
         config = {
             "llm": {"api_key": "sk-test"},
             "card_selection": {"strategy": "most_fails_hards", "days_back": 6, "suspended": "include"},
@@ -203,12 +204,12 @@ class TestGenerateStoryRandomizeOrder:
         for i in range(10)
     ]
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_shuffles_when_enabled(self, mock_render, mock_llm):
         """When randomize_order is true, card_data order should be shuffled."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
         config = {
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": True},
@@ -224,12 +225,12 @@ class TestGenerateStoryRandomizeOrder:
 
         assert len(orders) > 1, "Expected different card orders across runs"
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_preserves_order_when_disabled(self, mock_render, mock_llm):
         """When randomize_order is false (default), order is preserved."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
         config = {
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": False},
@@ -242,12 +243,12 @@ class TestGenerateStoryRandomizeOrder:
         ids = [c["card_id"] for c in rendered_cards]
         assert ids == list(range(10))
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_preserves_order_by_default(self, mock_render, mock_llm):
         """When randomize_order is not in config, order is preserved."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
@@ -257,12 +258,12 @@ class TestGenerateStoryRandomizeOrder:
         ids = [c["card_id"] for c in rendered_cards]
         assert ids == list(range(10))
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_does_not_mutate_original_card_data(self, mock_render, mock_llm):
         """Shuffle should not modify the original card_data list."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = "story"
+        mock_llm.return_value = LLMResult(content="story")
         config = {
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": True},
@@ -298,10 +299,10 @@ class TestRefineStory:
         assert conv is None
         assert "API key not configured" in error
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     def test_returns_error_on_llm_failure(self, mock_llm):
         """Should return error when LLM call fails."""
-        mock_llm.return_value = None
+        mock_llm.return_value = LLMResult(content=None, error=auth_error("openai", 401))
         config = {"llm": {"api_key": "sk-test"}}
         conversation = [
             {"role": "user", "content": "prompt"},
@@ -312,12 +313,12 @@ class TestRefineStory:
 
         assert story is None
         assert conv is None
-        assert "Failed to refine story" in error
+        assert "Authentication failed" in error or "API key" in error
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     def test_returns_refined_story_on_success(self, mock_llm):
         """Should return refined story text on success."""
-        mock_llm.return_value = "A shorter story."
+        mock_llm.return_value = LLMResult(content="A shorter story.")
         config = {"llm": {"api_key": "sk-test"}}
         conversation = [
             {"role": "user", "content": "prompt"},
@@ -329,7 +330,7 @@ class TestRefineStory:
         assert story == "A shorter story."
         assert error is None
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     def test_appends_tweak_to_conversation(self, mock_llm):
         """Should send conversation + tweak prompt to LLM."""
         captured_messages = []
@@ -337,7 +338,7 @@ class TestRefineStory:
         def capture_call(messages, config):
             # Capture a snapshot of messages at call time (before mutation)
             captured_messages.extend(list(messages))
-            return "refined"
+            return LLMResult(content="refined")
 
         mock_llm.side_effect = capture_call
         config = {"llm": {"api_key": "sk-test"}}
@@ -351,10 +352,10 @@ class TestRefineStory:
         assert len(captured_messages) == 3
         assert captured_messages[2] == {"role": "user", "content": "Make it shorter"}
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     def test_returns_updated_conversation_with_response(self, mock_llm):
         """Should return conversation with tweak + assistant response appended."""
-        mock_llm.return_value = "refined story"
+        mock_llm.return_value = LLMResult(content="refined story")
         config = {"llm": {"api_key": "sk-test"}}
         conversation = [
             {"role": "user", "content": "original prompt"},
@@ -369,10 +370,10 @@ class TestRefineStory:
         assert conv[2] == {"role": "user", "content": "Make it shorter"}
         assert conv[3] == {"role": "assistant", "content": "refined story"}
 
-    @patch("anki_short_story.llm.call_llm")
+    @patch("anki_short_story.llm.call_llm_v2")
     def test_does_not_mutate_original_conversation(self, mock_llm):
         """Should not modify the original conversation list."""
-        mock_llm.return_value = "refined"
+        mock_llm.return_value = LLMResult(content="refined")
         config = {"llm": {"api_key": "sk-test"}}
         conversation = [
             {"role": "user", "content": "prompt"},

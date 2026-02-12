@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Union
 
-from ...llm import call_llm
+from ...llm import call_llm_v2
 from .parser import parse_llm_response
 from .prompt import build_prompt
 from .sampler import fetch_sample_cards
@@ -32,12 +32,16 @@ def call_llm_with_retry(
 
     logger.debug("call_llm_with_retry: max_retries=%d", max_retries)
     for attempt in range(1 + max_retries):
-        response = call_llm(conversation, llm_config)
+        result = call_llm_v2(conversation, llm_config)
 
-        if response is None:
-            return None, False, "LLM call failed (network error or empty response)"
+        if result.error:
+            logger.debug("call_llm_with_retry: LLM call failed: %s", result.error)
+            return None, False, str(result.error)
 
-        mapping, not_language, error = parse_llm_response(response, valid_field_names)
+        if result.content is None:
+            return None, False, "Empty response from LLM"
+
+        mapping, not_language, error = parse_llm_response(result.content, valid_field_names)
 
         if error is None:
             return mapping, not_language, None
@@ -49,7 +53,7 @@ def call_llm_with_retry(
 
         if attempt < max_retries:
             # Append failed response and correction request for retry
-            conversation.append({"role": "assistant", "content": response})
+            conversation.append({"role": "assistant", "content": result.content})
             conversation.append({"role": "user", "content": (
                 f"Your response was not valid. Error: {error}. "
                 f"Valid field names are: {valid_field_names}. "
@@ -121,7 +125,7 @@ def auto_map_note_type(
 def auto_map_all_note_types(
     col: Collection,
     llm_config: dict,
-    skip_model_ids: set[int] | None = None,
+    skip_model_ids: Union[set[int], None] = None,
 ) -> list[AutoMappingResult]:
     """Auto-detect field mappings for all note types.
 

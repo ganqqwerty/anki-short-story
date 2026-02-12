@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Union
 import json
 import logging
+from typing import Union
 
 from ...llm import strip_llm_fences
 from .types import FieldMapping
