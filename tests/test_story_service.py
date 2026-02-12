@@ -170,7 +170,7 @@ class TestGenerateStory:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_fallback_queries_with_config_defaults(self, mock_extract, mock_render, mock_llm):
         """When card_data is None, should query using config defaults."""
-        mock_extract.return_value = [{"card_id": 1, "word": "apple"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "apple"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
         config = {

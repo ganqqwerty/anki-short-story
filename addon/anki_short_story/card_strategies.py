@@ -8,7 +8,7 @@ Supports both SQL-based strategies (fail counts) and FSRS-based strategies
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
     from anki.collection import Collection
@@ -41,7 +41,7 @@ SUSPENDED_ONLY = "only"
 _DECK_FILTER_CLAUSE = "AND cards.did = ?"
 
 
-def is_fsrs_enabled(col: Collection, deck_id: int | None) -> bool:
+def is_fsrs_enabled(col: Collection, deck_id: Union[int, None]) -> bool:
     """Check whether FSRS is enabled for the given deck."""
     if deck_id is None:
         return False
@@ -72,7 +72,7 @@ def _score_by_sql(
     limit: int,
     days_back: int,
     suspended: str,
-    deck_id: int | None,
+    deck_id: Union[int, None],
 ) -> list[tuple[int, str]]:
     """Run SQL-based strategy, returning [(card_id, metric_display), ...]."""
     cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
@@ -120,7 +120,7 @@ def _get_candidates_sql(
     col: Collection,
     days_back: int,
     suspended: str,
-    deck_id: int | None,
+    deck_id: Union[int, None],
 ) -> list[int]:
     """Return DISTINCT card IDs matching period + suspended + deck filters."""
     cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
@@ -149,7 +149,7 @@ def _get_candidates_sql(
     return cids
 
 
-def _score_hardest(card) -> tuple[str, float] | None:
+def _score_hardest(card) -> Union[tuple[str, float], None]:
     """Score card by FSRS difficulty (higher = harder)."""
     if not card.memory_state:
         return None
@@ -159,7 +159,7 @@ def _score_hardest(card) -> tuple[str, float] | None:
     return (metric, sort_key)
 
 
-def _score_fragile(card) -> tuple[str, float] | None:
+def _score_fragile(card) -> Union[tuple[str, float], None]:
     """Score card by FSRS stability (lower = more fragile)."""
     if not card.memory_state:
         return None
@@ -169,7 +169,7 @@ def _score_fragile(card) -> tuple[str, float] | None:
     return (metric, sort_key)
 
 
-def _score_forgotten(col: Collection, cid: int) -> tuple[str, float] | None:
+def _score_forgotten(col: Collection, cid: int) -> Union[tuple[str, float], None]:
     """Score card by FSRS retrievability (lower = more forgotten)."""
     try:
         stats = col.card_stats_data(cid)
@@ -226,7 +226,7 @@ def has_cards_by_strategy(
     col: Collection,
     days_back: int,
     suspended: str,
-    deck_id: int | None,
+    deck_id: Union[int, None],
 ) -> bool:
     """Check whether any reviewed cards exist for the given filters.
 
@@ -264,7 +264,7 @@ def get_cards_by_strategy(
     limit: int,
     days_back: int,
     suspended: str,
-    deck_id: int | None,
+    deck_id: Union[int, None],
 ) -> list[tuple[int, str]]:
     """Select cards using the specified strategy.
 
@@ -298,13 +298,13 @@ def get_cards_by_strategy(
 
 def extract_card_data_by_strategy(
     col: Collection,
-    config: dict | None,
+    config: Union[dict, None],
     strategy: str,
     limit: int,
     days_back: int,
     suspended: str,
-    deck_id: int | None,
-) -> list[dict[str, str | int]]:
+    deck_id: Union[int, None],
+) -> tuple[list[dict[str, Union[str, int]]], list[str]]:
     """Combine strategy-based card selection with field extraction.
 
     Args:
@@ -317,8 +317,10 @@ def extract_card_data_by_strategy(
         deck_id: Filter to specific deck
 
     Returns:
-        List of card dicts with keys: card_id, word, definition, sentence, again_count.
-        The again_count field contains the strategy-specific metric string.
+        Tuple of (card_data, unmapped_note_types) where:
+        - card_data: List of card dicts with keys: card_id, word, definition, sentence, again_count.
+          The again_count field contains the strategy-specific metric string.
+        - unmapped_note_types: List of note type names that were skipped due to missing mappings.
     """
     from .problematic_cards import extract_single_card
 
@@ -326,13 +328,39 @@ def extract_card_data_by_strategy(
     results = get_cards_by_strategy(col, strategy, limit, days_back, suspended, deck_id)
 
     if not results:
-        return []
+        return [], []
 
     card_data: list[dict[str, str | int]] = []
+    unmapped_note_types: set[str] = set()
+
     for cid, metric in results:
+        # Try to extract the card first
         entry = extract_single_card(col, cid, metric, mappings)
         if entry is not None:
             card_data.append(entry)
+        else:
+            # If extraction failed, check if it's due to missing mapping
+            try:
+                card = col.get_card(cid)
+                note = card.note()
+                mid_str = str(note.mid)
+                note_type = col.models.get(note.mid)
+                note_type_name = note_type["name"] if note_type else "Unknown"
 
-    logger.debug("extract_card_data_by_strategy: %d cards extracted", len(card_data))
-    return card_data
+                # Check if note type has no mapping or incomplete mapping
+                mapping = mappings.get(mid_str)
+                if not mapping or not all([
+                    mapping.get("target_word"),
+                    mapping.get("definition"),
+                    mapping.get("target_sentence")
+                ]):
+                    unmapped_note_types.add(note_type_name)
+            except Exception:
+                # Card/note may have been deleted, ignore
+                pass
+
+    logger.debug(
+        "extract_card_data_by_strategy: %d cards extracted, %d unmapped note types",
+        len(card_data), len(unmapped_note_types)
+    )
+    return card_data, sorted(unmapped_note_types)

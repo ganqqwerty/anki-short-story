@@ -1,5 +1,6 @@
 """Tests for auto_mapping public API — auto_map_note_type, auto_map_all_note_types."""
 
+from typing import Union
 import json
 from unittest.mock import MagicMock, patch
 

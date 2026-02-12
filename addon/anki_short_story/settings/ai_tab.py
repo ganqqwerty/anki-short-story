@@ -143,6 +143,66 @@ def _build_help_html() -> str:
     )
 
 
+def _on_test_api(
+    provider_combo: QComboBox,
+    api_key_input: QLineEdit,
+    model_input: QLineEdit,
+    status_label: QLabel,
+    test_btn: QPushButton,
+) -> None:
+    """Test API connectivity in background thread."""
+    import threading
+    import time
+
+    from aqt import mw
+
+    from ..story_service import test_api_connection
+
+    provider = provider_combo.currentData()
+    api_key = api_key_input.text().strip()
+    model = model_input.text().strip()
+
+    if not api_key:
+        status_label.setStyleSheet("color: #dc3545;")
+        status_label.setText("Error: API key is required")
+        return
+
+    # Disable button during test
+    test_btn.setEnabled(False)
+    status_label.setStyleSheet("color: #666;")
+    status_label.setText("Testing API connection...")
+
+    def _worker() -> None:
+        start = time.time()
+
+        config = {
+            "llm": {
+                "provider": provider,
+                "api_key": api_key,
+                "model": model,
+                "max_tokens": 10
+            }
+        }
+
+        response = test_api_connection(config)
+        elapsed = time.time() - start
+
+        def _finish() -> None:
+            test_btn.setEnabled(True)
+            if response is None:
+                status_label.setStyleSheet("color: #dc3545;")
+                status_label.setText("Error: Failed to get response from API")
+            else:
+                status_label.setStyleSheet("color: #28a745;")
+                # Truncate response to first 50 chars to avoid UI overflow
+                truncated = response[:50] + "..." if len(response) > 50 else response
+                status_label.setText(f"Success! Response in {elapsed:.1f}s: {truncated}")
+
+        mw.taskman.run_on_main(_finish)
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
 def _on_validate(template_input: QPlainTextEdit, status_label: QLabel) -> None:
     """Validate the template and update the status label."""
     from ..prompt_validator import validate_template
@@ -257,6 +317,15 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     api_key_help_label.setWordWrap(True)
     layout.addWidget(api_key_help_label)
 
+    # Test API button and status
+    test_row = QHBoxLayout()
+    test_api_btn = QPushButton("Test API")
+    test_status_label = QLabel("")
+    test_row.addWidget(test_api_btn)
+    test_row.addWidget(test_status_label)
+    test_row.addStretch()
+    layout.addLayout(test_row)
+
     # Model
     layout.addWidget(QLabel("Model:"))
     model_input = QLineEdit()
@@ -307,6 +376,9 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
             provider_combo, api_key_input, model_input, config))
     reset_prompt_btn.clicked.connect(
         lambda: template_input.setPlainText(_get_default_prompt_template()))
+    test_api_btn.clicked.connect(
+        lambda: _on_test_api(
+            provider_combo, api_key_input, model_input, test_status_label, test_api_btn))
 
     # Update label and default model when provider changes
     def on_provider_changed(index: int) -> None:

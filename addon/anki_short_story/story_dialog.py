@@ -6,6 +6,7 @@ that renders the story generator UI.  Both ``congrats_page.py`` and
 ``StoryWebDialog.open_if_cards(parent, deck_id)``.
 """
 
+from typing import Union
 import logging
 
 from aqt import mw
@@ -16,6 +17,33 @@ from . import __version__
 from .templates import render_template, safe_json_for_html
 
 logger = logging.getLogger(__name__)
+
+
+def _is_dark_theme() -> bool:
+    """Detect if Anki is using dark theme.
+
+    Returns:
+        True if dark theme is active, False otherwise.
+    """
+    try:
+        # Anki 25.09+ has theme_manager with night_mode attribute
+        from aqt.theme import theme_manager
+        if hasattr(theme_manager, 'night_mode'):
+            return theme_manager.night_mode
+    except Exception:
+        pass
+
+    # Fallback: check palette brightness
+    try:
+        palette = mw.app.palette()
+        bg_color = palette.color(palette.ColorRole.Window)
+        # If background is dark (low lightness), it's a dark theme
+        return bg_color.lightness() < 128
+    except Exception:
+        pass
+
+    # Default to light theme if detection fails
+    return False
 
 
 def _render_story_generator(
@@ -30,10 +58,11 @@ def _render_story_generator(
     hobo_mode: bool = False,
     hobo_reason: str = "",
     hobo_prompt: str = "",
-    hobo_provider_urls: list | None = None,
+    hobo_provider_urls: Union[list, None] = None,
     hobo_prompt_too_long: bool = False,
     hobo_prompt_length: int = 0,
     hobo_video_url: str = "",
+    unmapped_note_types: Union[list[str], None] = None,
 ) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
@@ -43,6 +72,9 @@ def _render_story_generator(
     logger.debug("_render_story_generator: card_count=%d", len(cards))
     if tweaks is None:
         tweaks = []
+
+    # Detect dark mode
+    is_dark = _is_dark_theme()
 
     cards_json = safe_json_for_html([{
         "card_id": c["card_id"],
@@ -73,6 +105,10 @@ def _render_story_generator(
         hobo_prompt_too_long=hobo_prompt_too_long,
         hobo_prompt_length=hobo_prompt_length,
         hobo_video_url=hobo_video_url,
+        # Error messaging
+        unmapped_note_types=unmapped_note_types or [],
+        # Theme
+        is_dark_mode=is_dark,
     )
 
     logger.debug("_render_story_generator: html_length=%d", len(content))
@@ -81,32 +117,100 @@ def _render_story_generator(
 <head>
     <meta charset="utf-8">
     <style>
+        /* CSS Variables for Light/Dark Mode */
+        :root {{
+            --bg-primary: #ffffff;
+            --bg-secondary: #f8f9fa;
+            --bg-tertiary: #fafafa;
+            --text-primary: #1a1a1a;
+            --text-secondary: #666;
+            --border-color: #e0e0e0;
+            --border-light: #ccc;
+            --link-color: #1565c0;
+            --link-hover-bg: #e3f2fd;
+            --link-border: #90caf9;
+            --button-primary: #28a745;
+            --button-primary-hover: #218838;
+            --button-secondary: #007bff;
+            --button-secondary-hover: #0056b3;
+            --hobo-bg: #f0f8ff;
+            --hobo-border: #4a90e2;
+            --hobo-text: #2c5aa0;
+            --warning-bg: #fff3cd;
+            --warning-border: #ffc107;
+            --warning-text: #856404;
+        }}
+
+        {"" if not is_dark else """
+        /* Dark Mode Variables */
+        :root {{
+            --bg-primary: #1e1e1e;
+            --bg-secondary: #2d2d2d;
+            --bg-tertiary: #252525;
+            --text-primary: #e0e0e0;
+            --text-secondary: #b0b0b0;
+            --border-color: #404040;
+            --border-light: #555;
+            --link-color: #64b5f6;
+            --link-hover-bg: #1e3a5f;
+            --link-border: #4a90e2;
+            --button-primary: #4caf50;
+            --button-primary-hover: #66bb6a;
+            --button-secondary: #2196f3;
+            --button-secondary-hover: #42a5f5;
+            --hobo-bg: #1e2a3a;
+            --hobo-border: #3a5a7a;
+            --hobo-text: #64b5f6;
+            --warning-bg: #4a3c1a;
+            --warning-border: #8b6f1a;
+            --warning-text: #ffd54f;
+        }}
+        """}
+
         body {{
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             padding: 16px;
             margin: 0;
             line-height: 1.5;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+        }}
+        .story-header {{
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid var(--border-color);
+        }}
+        .story-header h2 {{
+            margin: 0 0 12px 0;
+            font-size: 24px;
+            color: var(--text-primary);
+        }}
+        .story-header .preamble {{
+            margin: 0;
+            font-size: 14px;
+            color: var(--text-secondary);
+            line-height: 1.6;
         }}
         .story-word {{
-            color: #1565c0;
+            color: var(--link-color);
             cursor: pointer;
-            border-bottom: 1px dotted #90caf9;
+            border-bottom: 1px dotted var(--link-border);
         }}
         .story-word:hover {{
-            background: #e3f2fd;
-            border-bottom-color: #1565c0;
+            background: var(--link-hover-bg);
+            border-bottom-color: var(--link-color);
         }}
         /* Hobo Mode styles */
         .hobo-banner {{
-            background: #f0f8ff;
-            border: 2px solid #4a90e2;
+            background: var(--hobo-bg);
+            border: 2px solid var(--hobo-border);
             border-radius: 8px;
             padding: 20px;
-            margin-bottom: 20px;
+            margin-bottom: 32px;
         }}
         .hobo-banner h3 {{
             margin-top: 0;
-            color: #2c5aa0;
+            color: var(--hobo-text);
         }}
         .video-container {{
             position: relative;
@@ -124,6 +228,7 @@ def _render_story_generator(
         }}
         .prompt-section h4 {{
             margin-bottom: 8px;
+            color: var(--text-primary);
         }}
         .prompt-display {{
             width: 100%;
@@ -131,13 +236,14 @@ def _render_story_generator(
             font-family: monospace;
             font-size: 13px;
             padding: 10px;
-            border: 1px solid #ccc;
+            border: 1px solid var(--border-light);
             border-radius: 4px;
             resize: vertical;
-            background: #fafafa;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
         }}
         .primary-button {{
-            background: #28a745;
+            background: var(--button-primary);
             color: white;
             border: none;
             padding: 10px 20px;
@@ -146,32 +252,45 @@ def _render_story_generator(
             font-size: 14px;
         }}
         .primary-button:hover {{
-            background: #218838;
+            background: var(--button-primary-hover);
         }}
         .warning-message {{
-            background: #fff3cd;
-            border: 1px solid #ffc107;
-            color: #856404;
+            background: var(--warning-bg);
+            border: 1px solid var(--warning-border);
+            color: var(--warning-text);
             padding: 10px;
             border-radius: 4px;
         }}
         .provider-button {{
             display: block;
             padding: 12px 20px;
-            background: #4a90e2;
+            background: var(--hobo-border);
             color: white;
             text-decoration: none;
             border-radius: 6px;
             transition: background 0.2s;
         }}
         .provider-button:hover {{
-            background: #357abd;
+            background: var(--link-color);
         }}
         .provider-note {{
             display: block;
             font-size: 11px;
-            color: #666;
+            color: var(--text-secondary);
             margin-top: 5px;
+        }}
+        .settings-button {{
+            background: var(--button-secondary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+            margin-top: 12px;
+        }}
+        .settings-button:hover {{
+            background: var(--button-secondary-hover);
         }}
     </style>
 </head>
@@ -182,19 +301,29 @@ def _render_story_generator(
 
 
 class StoryWebDialog(QDialog):
-    """Modal dialog with webview to display story generator UI.
+    """Non-modal dialog with webview to display story generator UI.
 
     Uses the same story_generator.html template as the congrats page,
     providing identical interactive functionality (word tags, generate button, etc.).
+
+    Singleton tracking ensures only one instance is open at a time.
     """
 
-    def __init__(self, parent, deck_id: int, cards: list[dict]):
+    _instance: Union["StoryWebDialog", None] = None
+
+    def __init__(self, parent, deck_id: int, cards: list[dict], unmapped_note_types: Union[list[str], None] = None):
         super().__init__(parent)
         self.cards = cards
         self.deck_id = deck_id
-        self.setWindowTitle("Short Story")
+        self.unmapped_note_types = unmapped_note_types or []
+
+        # Get deck name for dynamic title
+        from .db_helpers import get_deck_name
+        deck_name = get_deck_name(mw.col, deck_id)
+        self.setWindowTitle(f"Generating Short Story for the Deck {deck_name}")
+
         self.setMinimumSize(900, 700)
-        self.setModal(True)
+        self.setModal(False)  # Non-modal allows switching to Anki while dialog is open
 
         layout = QVBoxLayout(self)
 
@@ -287,6 +416,7 @@ class StoryWebDialog(QDialog):
                 hobo_prompt_too_long=prompt_too_long,
                 hobo_prompt_length=prompt_length,
                 hobo_video_url="https://www.youtube.com/embed/dQw4w9WgXcQ",  # Placeholder
+                unmapped_note_types=self.unmapped_note_types,
             )
         else:
             # NORMAL MODE RENDERING (existing logic)
@@ -310,6 +440,7 @@ class StoryWebDialog(QDialog):
                 selected_suspended=card_sel.get("suspended", "exclude"),
                 clickable_words=clickable_words,
                 hobo_mode=False,
+                unmapped_note_types=self.unmapped_note_types,
             )
 
         self.webview.setHtml(html)
@@ -323,13 +454,18 @@ class StoryWebDialog(QDialog):
         dispatch_bridge_command(cmd, self.webview.eval, deck_id=self.deck_id)
 
     def closeEvent(self, event):
-        """Clean up TTS temp files when dialog closes."""
+        """Clean up TTS temp files and clear singleton instance when dialog closes."""
         import os
 
         from .tts import cleanup_tts_files
 
         temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
         cleanup_tts_files(temp_dir)
+
+        # Clear singleton instance
+        if StoryWebDialog._instance is self:
+            StoryWebDialog._instance = None
+
         super().closeEvent(event)
 
     @classmethod
@@ -346,7 +482,7 @@ class StoryWebDialog(QDialog):
         from .story_service import get_cards_for_story_with_strategy
 
         card_sel = config.get("card_selection", {})
-        cards = get_cards_for_story_with_strategy(
+        cards, unmapped_note_types = get_cards_for_story_with_strategy(
             mw.col,
             config,
             strategy=card_sel.get("strategy", "most_fails"),
@@ -355,9 +491,19 @@ class StoryWebDialog(QDialog):
             deck_id=deck_id,
         )
 
-        if not cards:
+        # Show dialog if there are cards OR unmapped note types to report
+        if not cards and not unmapped_note_types:
             return False
 
-        dialog = cls(parent, deck_id, cards)
-        dialog.exec()
+        # Close existing instance if open (singleton pattern)
+        if cls._instance is not None:
+            cls._instance.close()
+            cls._instance = None
+
+        dialog = cls(parent, deck_id, cards, unmapped_note_types)
+        cls._instance = dialog  # Track singleton instance
+
+        dialog.showMaximized()  # Start maximized instead of normal size
+        dialog.raise_()  # Bring to front
+        dialog.activateWindow()  # Give focus
         return True

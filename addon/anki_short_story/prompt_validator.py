@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Union
 
 from jinja2 import TemplateSyntaxError, UndefinedError
 from jinja2.sandbox import SandboxedEnvironment
@@ -21,8 +22,8 @@ logger = logging.getLogger(__name__)
 class ValidationResult:
     """Result of template validation."""
     valid: bool
-    error_message: str | None = None
-    error_line: int | None = None
+    error_message: Union[str, None] = None
+    error_line: Union[int, None] = None
     warnings: list[str] = field(default_factory=list)
 
 

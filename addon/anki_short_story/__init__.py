@@ -92,31 +92,38 @@ def _setup_file_logging():
     Log file location: {profile}/addons21/{addon_id}/anki_short_story.log
     Always logs at DEBUG level to file, console respects debug_logging toggle.
     """
-    addon = mw.addonManager.addonFromModule(__name__)
-    addon_dir = mw.addonManager.addonsFolder(addon)
-    log_file = os.path.join(addon_dir, "anki_short_story.log")
+    try:
+        addon = mw.addonManager.addonFromModule(__name__)
+        addon_dir = mw.addonManager.addonsFolder(addon)
+        log_file = os.path.join(addon_dir, "anki_short_story.log")
 
-    # Create addon directory if it doesn't exist
-    os.makedirs(addon_dir, exist_ok=True)
+        # Create addon directory if it doesn't exist
+        os.makedirs(addon_dir, exist_ok=True)
 
-    # Add rotating file handler (max 1MB, keep 3 backups)
-    file_handler = logging.handlers.RotatingFileHandler(
-        log_file,
-        maxBytes=1024 * 1024,  # 1MB
-        backupCount=3,
-        encoding="utf-8"
-    )
-    file_handler.setLevel(logging.DEBUG)  # Always DEBUG for file
-    file_formatter = logging.Formatter(
-        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-    )
-    file_handler.setFormatter(file_formatter)
+        # Add rotating file handler (max 1MB, keep 3 backups)
+        file_handler = logging.handlers.RotatingFileHandler(
+            log_file,
+            maxBytes=1024 * 1024,  # 1MB
+            backupCount=3,
+            encoding="utf-8"
+        )
+        file_handler.setLevel(logging.DEBUG)  # Always DEBUG for file
+        file_formatter = logging.Formatter(
+            "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        )
+        file_handler.setFormatter(file_formatter)
 
-    # Add to root logger (catches all addon modules)
-    root_logger = logging.getLogger("anki_short_story")
-    root_logger.addHandler(file_handler)
+        # Add to root logger (catches all addon modules)
+        root_logger = logging.getLogger("anki_short_story")
+        root_logger.addHandler(file_handler)
 
-    logger.debug("file logging enabled: %s", log_file)
+        # Verify logging works
+        logger.debug(f"File logging initialized: {log_file}")
+        logger.info("Anki Short Story add-on loaded")
+    except Exception as e:
+        # Fallback to console if file logging fails
+        print(f"Failed to set up file logging: {e}")
+        logger.warning(f"File logging unavailable: {e}")
 
 
 def _apply_log_level():

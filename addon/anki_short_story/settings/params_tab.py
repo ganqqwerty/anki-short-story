@@ -20,7 +20,7 @@ from aqt.qt import (
     QVBoxLayout,
     QWidget,
 )
-from aqt.utils import showInfo
+from aqt.utils import showInfo, showWarning
 
 
 class ParamsWidgets:
@@ -101,7 +101,7 @@ def create_params_tab(config: dict) -> tuple[QWidget, ParamsWidgets]:
     layout.addWidget(debug_logging_cb)
 
     # Help text explaining where logs go
-    addon = mw.addonManager.addonFromModule("anki_short_story")
+    addon = mw.addonManager.addonFromModule(__name__)
     addon_dir = mw.addonManager.addonsFolder(addon)
     log_file = os.path.join(addon_dir, "anki_short_story.log")
 
@@ -188,9 +188,13 @@ def _copy_log_path(log_file: str) -> None:
 
 def _open_log_folder(addon_dir: str) -> None:
     """Open the addon directory in Finder/Explorer."""
-    if sys.platform == "darwin":
-        subprocess.run(["open", addon_dir])
-    elif sys.platform == "win32":
-        os.startfile(addon_dir)
-    else:  # Linux
-        subprocess.run(["xdg-open", addon_dir])
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", addon_dir], check=True)
+        elif sys.platform == "win32":
+            # Use explorer.exe to open folders on Windows
+            subprocess.run(["explorer", addon_dir], check=True)
+        else:  # Linux
+            subprocess.run(["xdg-open", addon_dir], check=True)
+    except Exception as e:
+        showWarning(f"Failed to open folder: {e}")

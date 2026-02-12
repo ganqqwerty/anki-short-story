@@ -7,6 +7,7 @@ reused by different UI contexts (congrats page, reviewer menu, etc.).
 
 import logging
 import random
+from typing import Union
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +29,8 @@ def get_cards_for_story_with_strategy(
     strategy: str,
     days_back: int,
     suspended: str,
-    deck_id: int | None = None,
-) -> list[dict]:
+    deck_id: Union[int, None] = None,
+) -> tuple[list[dict], list[str]]:
     """Get cards using a specific strategy, days_back, and suspended filter.
 
     This is called by the refresh_cards bridge command when the user changes
@@ -44,14 +45,16 @@ def get_cards_for_story_with_strategy(
         deck_id: Filter to specific deck (None = all decks)
 
     Returns:
-        List of card data dicts with word, definition, sentence, again_count, card_id.
+        Tuple of (card_data, unmapped_note_types) where:
+        - card_data: List of card data dicts with word, definition, sentence, again_count, card_id.
+        - unmapped_note_types: List of note type names that were skipped due to missing mappings.
     """
     from .card_strategies import extract_card_data_by_strategy
 
     card_sel = config.get("card_selection", {})
     limit = card_sel.get("limit", 10)
 
-    cards = extract_card_data_by_strategy(
+    cards, unmapped_note_types = extract_card_data_by_strategy(
         col, config,
         strategy=strategy,
         limit=limit,
@@ -86,7 +89,7 @@ def get_cards_for_story_with_strategy(
         if strategy in FSRS_STRATEGIES and not fsrs_enabled:
             logger.info("FSRS strategy selected but FSRS is not enabled for this deck")
 
-    return cards
+    return cards, unmapped_note_types
 
 
 def get_card_data_by_ids(
@@ -124,10 +127,10 @@ def get_card_data_by_ids(
 def generate_story(
     col,
     config: dict,
-    deck_id: int | None = None,
-    card_ids: list[int] | None = None,
-    card_data: list[dict] | None = None,
-) -> tuple[str | None, str | None, str | None]:
+    deck_id: Union[int, None] = None,
+    card_ids: Union[list[int], None] = None,
+    card_data: Union[list[dict], None] = None,
+) -> tuple[Union[str, None], Union[str, None], Union[str, None]]:
     """Generate a story from problematic cards.
 
     This is the core story generation function with no UI dependencies.
@@ -164,7 +167,7 @@ def generate_story(
     if card_data is None:
         # No pre-fetched data — use strategy-aware query with config defaults
         card_sel = config.get("card_selection", {})
-        card_data = get_cards_for_story_with_strategy(
+        card_data, _unmapped = get_cards_for_story_with_strategy(
             col, config,
             strategy=card_sel.get("strategy", "most_fails"),
             days_back=card_sel.get("days_back", 0),
@@ -215,7 +218,7 @@ def refine_story(
     config: dict,
     conversation: list[dict[str, str]],
     tweak_prompt: str,
-) -> tuple[str | None, list[dict[str, str]] | None, str | None]:
+) -> tuple[Union[str, None], Union[list[dict[str, str]], None], Union[str, None]]:
     """Refine an existing story by appending a tweak prompt to the conversation.
 
     Args:
@@ -253,7 +256,7 @@ def refine_story(
     return story, messages, None
 
 
-def render_story_prompt(cards: list[dict], template: str) -> str | None:
+def render_story_prompt(cards: list[dict], template: str) -> Union[str, None]:
     """Render a prompt template with card data.
 
     This is a wrapper around prompt.render_prompt() that provides a
@@ -270,3 +273,20 @@ def render_story_prompt(cards: list[dict], template: str) -> str | None:
     from .prompt import render_prompt
 
     return render_prompt(cards, template)
+
+
+def test_api_connection(config: dict) -> Union[str, None]:
+    """Test API connection with a minimal prompt.
+
+    This is a wrapper around llm.call_llm() that provides a service-layer
+    API for testing LLM connectivity from settings UI.
+
+    Args:
+        config: Add-on config dict with llm settings (provider, api_key, model)
+
+    Returns:
+        Response string from LLM, or None if the call failed
+    """
+    from .llm import call_llm
+
+    return call_llm("Say hello in one word", config)

@@ -1,5 +1,6 @@
 """Tests for auto_mapping.sampler — sample card fetching."""
 
+from typing import Union
 from unittest.mock import MagicMock
 
 from anki_short_story.settings.auto_mapping.sampler import cap, fetch_sample_cards

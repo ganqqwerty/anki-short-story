@@ -9,7 +9,7 @@ mid-flight.
 from __future__ import annotations
 
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Union
 
 from aqt import mw
 from aqt.qt import (
@@ -53,7 +53,7 @@ class AutoDetectProgressDialog(QDialog):
         self._rows = rows
         self._llm_config = llm_config
         self._stop_event = threading.Event()
-        self._thread: threading.Thread | None = None
+        self._thread: Union[threading.Thread, None] = None
 
         # Counters
         self._total = len(rows)

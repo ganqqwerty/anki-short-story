@@ -5,7 +5,22 @@
 <div id="hobo-banner" class="hobo-banner">
     <h3>Hobo Mode 🎒</h3>
     {% if hobo_reason == "no_api_key" %}
-        <p>No API key configured. To enable automatic story generation, add an API key in <strong>Tools → Add-ons → Anki Short Story → Config</strong>.</p>
+        <p>
+            <strong>No API key configured.</strong> To enable automatic AI-powered story generation,
+            you need to configure an API key for OpenAI, Anthropic, or Google Gemini.
+        </p>
+        <p>
+            The API key allows the add-on to connect to AI services that generate contextual stories
+            from your problematic cards. You'll need to:
+        </p>
+        <ol style="margin: 10px 0; padding-left: 20px;">
+            <li>Sign up for an API account with your preferred provider</li>
+            <li>Generate an API key from their dashboard</li>
+            <li>Add the key in the settings below</li>
+        </ol>
+        <button class="settings-button" onclick="pycmd('open_settings')">
+            Open Settings
+        </button>
     {% else %}
         <p>Hobo Mode is active (forced by settings).</p>
     {% endif %}

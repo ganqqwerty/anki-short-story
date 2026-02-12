@@ -14,7 +14,7 @@ import logging
 import os
 import threading
 from collections.abc import Callable
-from typing import cast
+from typing import cast, Union
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ def _parse_json_command(cmd: str, prefix: str) -> tuple[str, object | None]:
 def dispatch_bridge_command(
     cmd: str,
     eval_fn: Callable[[str], None],
-    deck_id: int | None = None,
+    deck_id: Union[int, None] = None,
 ) -> bool:
     """Parse a bridge command and dispatch to the appropriate handler.
 
@@ -83,6 +83,10 @@ def dispatch_bridge_command(
             pass
         return True
 
+    if cmd == "open_settings":
+        _handle_open_settings()
+        return True
+
     return _dispatch_tts_command(cmd, eval_fn)
 
 
@@ -113,10 +117,21 @@ def open_browser(card_id: int) -> None:
     browser.show()
 
 
+def _handle_open_settings() -> None:
+    """Open the add-on settings dialog."""
+    logger.debug("Opening settings dialog")
+    from aqt import mw
+
+    from .settings import SettingsDialog
+
+    dialog = SettingsDialog(mw)
+    dialog.exec()
+
+
 def _handle_generate(
     card_ids: list[int] | None,
     eval_fn: Callable[[str], None],
-    deck_id: int | None,
+    deck_id: Union[int, None],
 ) -> None:
     """Generate a story in a background thread and update the UI via eval_fn.
 
@@ -222,7 +237,7 @@ def _handle_tweak(
 def _handle_refresh_cards(
     payload: dict,
     eval_fn: Callable[[str], None],
-    deck_id: int | None,
+    deck_id: Union[int, None],
 ) -> None:
     """Refresh card list based on strategy/days_back/suspended controls.
 
@@ -242,7 +257,7 @@ def _handle_refresh_cards(
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
     def _do_refresh():
-        cards = get_cards_for_story_with_strategy(
+        cards, _unmapped = get_cards_for_story_with_strategy(
             mw.col, config,
             strategy=strategy,
             days_back=days_back,

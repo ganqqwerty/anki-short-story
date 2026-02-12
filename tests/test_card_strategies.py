@@ -3,6 +3,7 @@
 Tests run outside Anki via mocks in conftest.py.
 """
 
+from typing import Union
 import json
 from unittest.mock import MagicMock
 
@@ -40,7 +41,7 @@ _FULL_CONFIG = {"mappings": {str(_MODEL_ID): _FULL_MAPPING}}
 def _col(
     *,
     day_cutoff: int = 1_000_000,
-    db_rows: list | None = None,
+    db_rows: Union[list, None] = None,
     cards: dict[int, tuple[int, list[str]]] | None = None,
     models: dict[int, list[str]] | None = None,
     fsrs_enabled: bool = False,
@@ -74,7 +75,10 @@ def _col(
     def _get_model(mid):
         if mid not in models:
             return None
-        return {"flds": [{"name": name, "ord": i} for i, name in enumerate(models[mid])]}
+        return {
+            "name": f"Model{mid}",  # Add name field for note type
+            "flds": [{"name": name, "ord": i} for i, name in enumerate(models[mid])]
+        }
 
     col.get_card = _get_card
     col.models.get = _get_model
@@ -375,19 +379,21 @@ class TestExtractCardDataByStrategy:
             models={_MODEL_ID: _MODEL_FIELDS},
             db_rows=[(1, "3")],
         )
-        data = extract_card_data_by_strategy(
+        data, unmapped = extract_card_data_by_strategy(
             col, _FULL_CONFIG, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None
         )
         assert len(data) == 1
         assert data[0]["word"] == "word1"
         assert data[0]["again_count"] == "3"
+        assert unmapped == []
 
     def test_empty_results(self):
         col = _col(db_rows=[])
-        data = extract_card_data_by_strategy(
+        data, unmapped = extract_card_data_by_strategy(
             col, _FULL_CONFIG, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None
         )
         assert data == []
+        assert unmapped == []
 
     def test_skips_unconfigured_cards(self):
         col = _col(
@@ -395,10 +401,11 @@ class TestExtractCardDataByStrategy:
             models={_MODEL_ID: _MODEL_FIELDS},
             db_rows=[(1, "1")],
         )
-        data = extract_card_data_by_strategy(
+        data, unmapped = extract_card_data_by_strategy(
             col, {"mappings": {}}, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None
         )
         assert data == []
+        assert len(unmapped) == 1  # The unmapped note type should be tracked
 
 
 # ---------------------------------------------------------------------------

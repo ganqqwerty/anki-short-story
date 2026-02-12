@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Union
 
 from ...llm import call_llm
 from .parser import parse_llm_response
@@ -22,7 +22,7 @@ def call_llm_with_retry(
     llm_config: dict,
     valid_field_names: list[str],
     max_retries: int = 2,
-) -> tuple[FieldMapping | None, bool, str | None]:
+) -> tuple[ Union[FieldMapping, None], bool, str | None]:
     """Call LLM and retry on malformed JSON responses.
 
     On each failed parse, appends the bad response and a correction request

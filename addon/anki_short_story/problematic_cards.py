@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
     from anki.collection import Collection
@@ -41,9 +41,9 @@ def strip_html(text: str) -> str:
 def extract_single_card(
     col: Collection,
     cid: int,
-    again_count: int | str,
+    again_count: Union[int, str],
     mappings: dict[str, dict[str, str]],
-) -> dict[str, str | int] | None:
+) -> Union[dict[str, Union[str, int]], None]:
     """Extract data for one card, or None if the card should be skipped."""
     try:
         card = col.get_card(cid)

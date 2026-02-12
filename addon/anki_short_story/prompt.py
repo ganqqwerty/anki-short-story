@@ -10,6 +10,7 @@ Python internals (e.g., __class__, __mro__, __subclasses__).
 from __future__ import annotations
 
 import logging
+from typing import Union
 
 from jinja2 import TemplateError
 from jinja2.sandbox import SandboxedEnvironment
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 _sandbox = SandboxedEnvironment()
 
 
-def render_prompt(card_data: list[dict[str, str]], template_str: str) -> str | None:
+def render_prompt(card_data: list[dict[str, str]], template_str: str) -> Union[str, None]:
     """Render the Jinja2 prompt template with card data.
 
     Args:

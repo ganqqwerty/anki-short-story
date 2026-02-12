@@ -21,7 +21,7 @@ class TestSettingsDefaults:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_missing_card_selection_uses_defaults(self, mock_extract, mock_render, mock_llm):
         """When card_selection is missing, should use default values."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -80,7 +80,7 @@ class TestSettingsDefaults:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_missing_strategy_defaults_to_most_fails(self, mock_extract, mock_render, mock_llm):
         """When card_selection.strategy is missing, should default to 'most_fails'."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -101,7 +101,7 @@ class TestSettingsDefaults:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_missing_days_back_defaults_to_zero(self, mock_extract, mock_render, mock_llm):
         """When card_selection.days_back is missing, should default to 0 (today only)."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -122,7 +122,7 @@ class TestSettingsDefaults:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_missing_suspended_defaults_to_exclude(self, mock_extract, mock_render, mock_llm):
         """When card_selection.suspended is missing, should default to 'exclude'."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -143,7 +143,7 @@ class TestSettingsDefaults:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_missing_limit_defaults_to_ten(self, mock_extract, mock_render, mock_llm):
         """When card_selection.limit is missing, should default to 10."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 

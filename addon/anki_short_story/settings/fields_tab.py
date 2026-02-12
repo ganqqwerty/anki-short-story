@@ -6,6 +6,7 @@ This tab allows users to map note type fields to the three roles used by the add
 - Sentence
 """
 
+from typing import Union
 from dataclasses import dataclass, field
 
 from aqt import mw
@@ -34,9 +35,9 @@ class NoteTypeRow:
     model_id: int
     model_name: str
     combos: list[QComboBox] = field(default_factory=list)
-    group_box: QGroupBox | None = None
-    status_label: QLabel | None = None
-    auto_detect_btn: QPushButton | None = None
+    group_box: Union[QGroupBox, None] = None
+    status_label: Union[QLabel, None] = None
+    auto_detect_btn: Union[QPushButton, None] = None
 
 
 def create_fields_tab(config: dict) -> tuple[QWidget, list[NoteTypeRow]]:

@@ -11,6 +11,7 @@ import logging
 import urllib.error
 import urllib.request
 import uuid
+from typing import Union
 
 from .errors import (
     ErrorCategory,
@@ -89,9 +90,9 @@ def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInf
 
 
 def call_llm(
-    prompt: str | list[dict[str, str]],
+    prompt: Union[str, list[dict[str, str]]],
     config: dict,
-) -> str | None:
+) -> Union[str, None]:
     """Call LLM API based on provider in config.
 
     Args:
@@ -135,7 +136,7 @@ def call_llm(
 
 
 def call_llm_v2(
-    prompt: str | list[dict[str, str]],
+    prompt: Union[str, list[dict[str, str]]],
     config: dict,
 ) -> LLMResult:
     """Call LLM API with structured error handling.
@@ -176,10 +177,10 @@ def call_llm_v2(
 
 
 def _call_openai(
-    prompt: str | list[dict[str, str]],
+    prompt: Union[str, list[dict[str, str]]],
     config: dict,
     base_url: str = "https://api.openai.com/v1"
-) -> tuple[str | None, ErrorInfo | None]:
+) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call OpenAI Chat Completions API (or compatible endpoints).
 
     Args:
@@ -239,7 +240,7 @@ def _call_openai(
         return None, error
 
 
-def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
+def _call_gemini(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call Google Gemini generateContent API.
 
     Args:
@@ -302,7 +303,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
         return None, error
 
 
-def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
+def _call_anthropic(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call Anthropic Messages API.
 
     Args:
@@ -360,7 +361,7 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[s
         return None, error
 
 
-def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
+def _call_grok(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call Grok API (xAI) — OpenAI-compatible endpoint.
 
     Args:
@@ -373,7 +374,7 @@ def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | 
     return _call_openai(prompt, config, base_url="https://api.x.ai/v1")
 
 
-def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
+def _call_deepseek(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call DeepSeek API — OpenAI-compatible endpoint.
 
     Args:
@@ -386,7 +387,7 @@ def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> tuple[st
     return _call_openai(prompt, config, base_url="https://api.deepseek.com/v1")
 
 
-def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
+def _call_qwen(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call Qwen API (Alibaba Cloud DashScope) — OpenAI-compatible endpoint.
 
     Args:
@@ -399,7 +400,7 @@ def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | 
     return _call_openai(prompt, config, base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
 
 
-def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
+def _get_gigachat_token(api_key: str) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Exchange client credentials for GigaChat OAuth access token.
 
     Args:
@@ -449,7 +450,7 @@ def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
         return None, error
 
 
-def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
+def _call_gigachat(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
     """Call GigaChat Chat Completions API with OAuth authentication.
 
     Args:

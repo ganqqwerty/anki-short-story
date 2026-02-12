@@ -91,13 +91,13 @@ class SettingsDialog(QDialog):
         # Create tab widget
         tabs = QTabWidget()
 
-        # Tab 1: Fields for the stories
-        fields_tab, self._field_rows = create_fields_tab(self._config)
-        tabs.addTab(fields_tab, "Fields for the stories")
-
-        # Tab 2: AI services
+        # Tab 1: AI services (moved to first position)
         ai_tab, self._ai_widgets = create_ai_services_tab(self._config)
         tabs.addTab(ai_tab, "AI services")
+
+        # Tab 2: Fields for the stories
+        fields_tab, self._field_rows = create_fields_tab(self._config)
+        tabs.addTab(fields_tab, "Fields for the stories")
 
         # Tab 3: Text-to-Speech
         tts_tab, self._tts_widgets = create_tts_tab(self._config)

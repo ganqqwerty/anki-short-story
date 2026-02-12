@@ -105,7 +105,7 @@ class TestCardSelectionSettingsRespected:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_card_limit_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.limit should be passed to extraction."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -125,7 +125,7 @@ class TestCardSelectionSettingsRespected:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_days_back_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.days_back should be passed to extraction."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -145,7 +145,7 @@ class TestCardSelectionSettingsRespected:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_strategy_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.strategy should be passed to extraction."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 
@@ -165,7 +165,7 @@ class TestCardSelectionSettingsRespected:
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
     def test_suspended_is_respected(self, mock_extract, mock_render, mock_llm):
         """card_selection.suspended should be passed to extraction."""
-        mock_extract.return_value = [{"card_id": 1, "word": "test"}]
+        mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = "story"
 

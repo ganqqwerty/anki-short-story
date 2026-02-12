@@ -6,6 +6,34 @@
 <script type="application/json" id="card-data">{{ cards_json|safe }}</script>
 <script type="application/json" id="tweak-data">{{ tweaks_json|safe }}</script>
 
+<!-- Header and preamble -->
+<div class="story-header">
+    <h2>Generate a Short Story from Your Problematic Cards</h2>
+    <p class="preamble">
+        This tool creates a contextual story using the words you struggled with during your review session.
+        Select the words below and click "Generate Story" to create a narrative that reinforces your vocabulary learning.
+    </p>
+</div>
+
+<!-- Unmapped note types warning -->
+{% if unmapped_note_types %}
+<div class="unmapped-error" style="background:#fff3cd; border:2px solid #ffc107; border-radius:8px; padding:16px; margin-bottom:20px;">
+    <h3 style="margin:0 0 12px 0; color:#856404;">⚠️ Some cards could not be included</h3>
+    <p style="margin:0 0 8px 0;">The following note types are not mapped yet:</p>
+    <ul style="margin:8px 0; padding-left:24px;">
+        {% for note_type in unmapped_note_types %}
+        <li>{{ note_type }}</li>
+        {% endfor %}
+    </ul>
+    <p style="margin:8px 0;">
+        To include cards from these note types, please map their fields in
+        <strong>Tools → Add-ons → Anki Short Story → Settings → Fields for the stories</strong>.
+    </p>
+    <p style="margin:8px 0 12px 0;">You need to map all three fields: <strong>Target Word</strong>, <strong>Definition</strong>, and <strong>Sentence</strong>.</p>
+    <button class="settings-button" onclick="pycmd('open_settings')" style="background:#007bff; color:white; border:none; padding:8px 16px; border-radius:4px; cursor:pointer; font-size:14px;">Open Settings</button>
+</div>
+{% endif %}
+
 <!-- Card selection controls (shared between both modes) -->
 <div id="card-controls" style="margin-bottom:12px; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
   <label style="display:flex; align-items:center; gap:4px; font-size:13px;">

@@ -4,6 +4,7 @@ This tab allows users to manage the tweak buttons that appear after story
 generation. Each tweak has a label (button text) and a prompt (sent to LLM).
 """
 
+from typing import Union
 from dataclasses import dataclass, field
 
 from aqt.qt import (
@@ -36,8 +37,8 @@ class TweakRow:
     group: QGroupBox
     label_input: QLineEdit
     prompt_input: QPlainTextEdit
-    idea_btn: QPushButton | None = None
-    status_label: QLabel | None = None
+    idea_btn: Union[QPushButton, None] = None
+    status_label: Union[QLabel, None] = None
 
 
 @dataclass

@@ -1,5 +1,6 @@
 """Shared fixtures, layer definitions, and AST helpers for architecture tests."""
 
+from typing import Union
 import ast
 from pathlib import Path
 
@@ -81,7 +82,7 @@ def _is_type_checking_guard(node: ast.AST) -> bool:
     )
 
 
-def _extract_import_names(node: ast.Import | ast.ImportFrom) -> list[str]:
+def _extract_import_names(node: Union[ast.Import, ast.ImportFrom]) -> list[str]:
     """Extract module names from a single Import or ImportFrom node.
 
     Relative imports get a dot prefix so callers can distinguish them:
@@ -198,7 +199,7 @@ def _imports_anki(imports: list[str]) -> list[str]:
 def _classify_import(resolved: str) -> str | None:
     """Return the layer module name that *resolved* belongs to, or None."""
     # Try most specific first (longest match)
-    best: str | None = None
+    best: Union[str, None] = None
     for layer_name in ALL_LAYERS:
         if resolved == layer_name or resolved.startswith(layer_name + "."):
             if best is None or len(layer_name) > len(best):
