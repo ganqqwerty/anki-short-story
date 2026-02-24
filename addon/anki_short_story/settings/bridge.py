@@ -149,6 +149,8 @@ def _handle_reset_defaults(
 
 def _handle_async_cmd(payload_str: str, eval_fn: Callable[[str], None]) -> None:
     """Dispatch an async operation in a background thread."""
+    from aqt import mw
+
     try:
         payload = json.loads(payload_str)
     except json.JSONDecodeError:
@@ -159,19 +161,23 @@ def _handle_async_cmd(payload_str: str, eval_fn: Callable[[str], None]) -> None:
     op: str = payload.get("op", "")
     op_payload: dict[str, Any] = payload.get("payload", {})
 
+    def _main_eval(js: str) -> None:
+        """Schedule a JS eval on the main Qt thread (safe to call from any thread)."""
+        mw.taskman.run_on_main(lambda: eval_fn(js))
+
     def _progress(pct: int, message: str) -> None:
         data = json.dumps({"id": job_id, "progress": pct, "message": message})
-        eval_fn(f"window.onAsyncProgress({data})")
+        _main_eval(f"window.onAsyncProgress({data})")
 
     def _run() -> None:
         try:
             result = _dispatch_op(op, op_payload, _progress)
             data = json.dumps({"id": job_id, "ok": True, "result": result})
-            eval_fn(f"window.onAsyncDone({data})")
+            _main_eval(f"window.onAsyncDone({data})")
         except Exception as exc:
             logger.exception("async_cmd %s failed", op)
             data = json.dumps({"id": job_id, "ok": False, "error": str(exc)})
-            eval_fn(f"window.onAsyncDone({data})")
+            _main_eval(f"window.onAsyncDone({data})")
 
     threading.Thread(target=_run, daemon=True).start()
 
