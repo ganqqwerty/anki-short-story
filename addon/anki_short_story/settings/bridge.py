@@ -215,10 +215,10 @@ def _dispatch_op(
         return voices
 
     if op == "test_voice":
-        from ..tts import generate_speech
+        from ..tts import generate_speech, save_tts_audio
         import os
-        import tempfile
         from aqt import mw
+        from aqt.sound import av_player
         provider = payload.get("provider", "")
         api_key = payload.get("api_key", "")
         model = payload.get("model", "")
@@ -228,14 +228,20 @@ def _dispatch_op(
             "We all love good stories. "
             "Short story addon will help you in your language journey!"
         )
+        provider_config: dict[str, str] = {"api_key": api_key, "model": model}
+        if provider == "elevenlabs":
+            provider_config["voice_id"] = voice
+        else:
+            provider_config["voice"] = voice
+        tts_config = {"provider": provider, provider: provider_config}
+        audio_bytes, error = generate_speech(test_sentence, tts_config)
+        if error or audio_bytes is None:
+            raise RuntimeError(error or "No audio generated")
         temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
-        os.makedirs(temp_dir, exist_ok=True)
-        audio_path = generate_speech(
-            test_sentence, provider, api_key, model, voice, temp_dir
-        )
+        is_wav = provider == "gemini"
+        audio_path = save_tts_audio(audio_bytes, temp_dir, voice, is_wav=is_wav)
         progress_fn(80, "Playing…")
-        from ..tts import play_audio
-        play_audio(audio_path)
+        av_player.play_file(audio_path)
         progress_fn(100, "Done")
         return {"played": True}
 
