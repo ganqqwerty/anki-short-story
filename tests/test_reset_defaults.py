@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.settings import _on_reset_all
+from anki_short_story.settings.bridge import _handle_reset_defaults
 from anki_short_story.settings.tweaks_tab import (
     DEFAULT_TWEAKS,
     TweaksWidgets,
@@ -63,15 +63,15 @@ class TestRestoreTweakDefaults:
 
 
 # ---------------------------------------------------------------------------
-# _on_reset_all (settings/__init__.py)
+# _handle_reset_defaults (settings/bridge.py)
 # ---------------------------------------------------------------------------
 
 
 class TestResetAllSettings:
-    """_on_reset_all writes defaults and closes dialog on confirmation."""
+    """_handle_reset_defaults writes defaults and closes dialog on confirmation."""
 
-    @patch("anki_short_story.settings.QMessageBox")
-    @patch("anki_short_story.settings.mw")
+    @patch("aqt.qt.QMessageBox")
+    @patch("aqt.mw")
     def test_writes_defaults_on_confirm(self, mock_mw, mock_msgbox) -> None:
         defaults = {"llm": {"api_key": ""}, "mappings": {}}
         mock_mw.addonManager.addonConfigDefaults.return_value = defaults
@@ -80,14 +80,15 @@ class TestResetAllSettings:
         mock_msgbox.warning.return_value = 1
 
         dialog = MagicMock()
-        _on_reset_all(dialog)
+        eval_fn = MagicMock()
+        _handle_reset_defaults(eval_fn, dialog)
 
         write_call = mock_mw.addonManager.writeConfig.call_args
         assert write_call[0][1] == defaults
         dialog.reject.assert_called_once()
 
-    @patch("anki_short_story.settings.QMessageBox")
-    @patch("anki_short_story.settings.mw")
+    @patch("aqt.qt.QMessageBox")
+    @patch("aqt.mw")
     def test_does_nothing_on_cancel(self, mock_mw, mock_msgbox) -> None:
         defaults = {"llm": {"api_key": ""}}
         mock_mw.addonManager.addonConfigDefaults.return_value = defaults
@@ -96,18 +97,20 @@ class TestResetAllSettings:
         mock_msgbox.warning.return_value = 0
 
         dialog = MagicMock()
-        _on_reset_all(dialog)
+        eval_fn = MagicMock()
+        _handle_reset_defaults(eval_fn, dialog)
 
         mock_mw.addonManager.writeConfig.assert_not_called()
         dialog.reject.assert_not_called()
 
-    @patch("anki_short_story.settings.QMessageBox")
-    @patch("anki_short_story.settings.mw")
+    @patch("aqt.qt.QMessageBox")
+    @patch("aqt.mw")
     def test_warns_when_defaults_unavailable(self, mock_mw, mock_msgbox) -> None:
         mock_mw.addonManager.addonConfigDefaults.return_value = None
 
         dialog = MagicMock()
-        _on_reset_all(dialog)
+        eval_fn = MagicMock()
+        _handle_reset_defaults(eval_fn, dialog)
 
         mock_msgbox.warning.assert_called_once()
         mock_mw.addonManager.writeConfig.assert_not_called()
