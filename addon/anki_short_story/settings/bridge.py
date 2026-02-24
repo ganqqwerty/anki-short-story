@@ -270,9 +270,11 @@ def _dispatch_op(
         existing_labels: list[str] = payload.get("existing_labels", [])
         llm_config: dict[str, Any] = payload.get("llm_config", {})
         progress_fn(10, "Thinking…")
-        suggestion = suggest_tweak(existing_labels, llm_config)
+        label, tweak_prompt, error = suggest_tweak(existing_labels, llm_config)
         progress_fn(100, "Done")
-        return suggestion
+        if error:
+            raise RuntimeError(error)
+        return {"label": label, "prompt": tweak_prompt}
 
     if op == "open_log_folder":
         import subprocess

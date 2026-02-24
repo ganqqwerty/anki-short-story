@@ -152,6 +152,7 @@ def call_llm_v2(
     model = config.get("model", "")
     prompt_length = len(prompt) if isinstance(prompt, str) else sum(len(m.get("content", "")) for m in prompt)
     logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
+    logger.debug("call_llm_v2: prompt=%s", prompt)
 
     if provider == "openai":
         content, error = _call_openai(prompt, config)
