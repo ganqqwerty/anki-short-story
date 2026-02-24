@@ -49,6 +49,14 @@ export interface FieldMapping {
   target_sentence: string;
 }
 
+export interface AutoMapFieldResult {
+  model_id: number;
+  model_name: string;
+  mapping: FieldMapping | null;
+  not_language: boolean;
+  error: string | null;
+}
+
 export interface Config {
   _config_version: number;
   mappings: Record<string, FieldMapping>;

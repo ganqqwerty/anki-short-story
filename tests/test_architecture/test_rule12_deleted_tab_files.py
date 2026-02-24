@@ -22,6 +22,12 @@ from .conftest import ADDON_DIR
 DELETED_FILES: list[str] = [
     # Phase 1: prompt tab migrated to Svelte
     "settings/prompt_tab.py",
+    # Phase 2: AI tab migrated to Svelte
+    "settings/ai_tab.py",
+    # Phase 3: fields tabs migrated to Svelte
+    "settings/fields_tab.py",
+    "settings/fields_autodetect.py",
+    "settings/autodetect_dialog.py",
 ]
 
 

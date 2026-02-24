@@ -1,8 +1,7 @@
 """Tests for prompt template validation."""
 
 from anki_short_story.problematic_cards import CARD_FIELDS
-from anki_short_story.prompt_validator import validate_template
-from anki_short_story.settings.ai_tab import DEFAULT_TEMPLATE
+from anki_short_story.prompt_validator import DEFAULT_TEMPLATE, validate_template
 
 
 class TestSyntaxErrors:

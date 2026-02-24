@@ -18,6 +18,8 @@
     PreviewResultPayload,
     ValidationResultPayload,
   } from "$lib/types.js";
+  import AiTab from "./tabs/ai-tab.svelte";
+  import FieldsTab from "./tabs/fields-tab.svelte";
   import PromptTab from "./tabs/prompt-tab.svelte";
 
   // ---------------------------------------------------------------------------
@@ -114,10 +116,11 @@
   <!-- Tab content area -->
   <main class="tab-content">
     {#if activeTab === "ai"}
-      <div class="placeholder">
-        <h2>AI services</h2>
-        <p>This tab is being migrated to Svelte. Coming in Phase 2.</p>
-      </div>
+      <AiTab
+        llm={config.llm}
+        providers={initialState.providers}
+        onchange={(l) => { config.llm = l; }}
+      />
     {:else if activeTab === "prompt"}
       <PromptTab
         template={config.llm.prompt_template}
@@ -128,10 +131,12 @@
         onVariablesChange={(v) => { config.prompt_variables = v; }}
       />
     {:else if activeTab === "fields"}
-      <div class="placeholder">
-        <h2>Fields for the stories</h2>
-        <p>This tab is being migrated to Svelte. Coming in Phase 3.</p>
-      </div>
+      <FieldsTab
+        noteTypes={initialState.note_types}
+        mappings={config.mappings}
+        llm={config.llm}
+        onchange={(m) => { config.mappings = m; }}
+      />
     {:else if activeTab === "tts"}
       <div class="placeholder">
         <h2>Text-to-Speech</h2>

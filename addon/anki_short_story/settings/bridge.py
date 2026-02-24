@@ -232,13 +232,24 @@ def _dispatch_op(
         return {"played": True}
 
     if op == "auto_map_field":
+        from aqt import mw
         from ..settings.auto_mapping import auto_map_note_type
         model_id: int = payload.get("model_id", 0)
         llm_config: dict[str, Any] = payload.get("llm_config", {})
         progress_fn(10, "Detecting fields…")
-        result = auto_map_note_type(model_id, llm_config)
+        result = auto_map_note_type(mw.col, model_id, llm_config)
         progress_fn(100, "Done")
-        return result
+        return {
+            "model_id": result.model_id,
+            "model_name": result.model_name,
+            "mapping": {
+                "target_word": result.mapping.target_word,
+                "definition": result.mapping.definition,
+                "target_sentence": result.mapping.target_sentence,
+            } if result.mapping else None,
+            "not_language": result.not_language,
+            "error": result.error,
+        }
 
     if op == "suggest_tweak":
         from ..prompt_enhancer import suggest_tweak

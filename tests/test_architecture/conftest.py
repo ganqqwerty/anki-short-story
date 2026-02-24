@@ -20,10 +20,6 @@ BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu"}
 SETTINGS_MODULES = {"settings"}
 SETTINGS_TAB_MODULES = {
-    "settings.ai_tab",
-    "settings.fields_tab",
-    "settings.fields_autodetect",
-    "settings.autodetect_dialog",
     "settings.params_tab",
     "settings.tweaks_tab",
     "settings.tts_tab",
