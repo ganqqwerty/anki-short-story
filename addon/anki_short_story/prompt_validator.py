@@ -84,10 +84,13 @@ def validate_template(
     sample_card = dict.fromkeys(known_fields, "sample")
     sample_data = [sample_card, sample_card]  # Two cards so loop.last works
 
-    # Build context: cards + one sample value per user-defined variable
+    # Build context: cards + one sample value per user-defined variable.
+    # Normalize display names to valid Jinja2 identifiers (spaces → underscores)
+    # so that variable "Target Audience" maps to {{ Target_Audience }} in templates.
     context: dict = {"cards": sample_data}
     for var_name in prompt_variable_names:
-        context[var_name] = "sample"
+        jinja_key = var_name.replace(" ", "_")
+        context[jinja_key] = "sample"
 
     try:
         template = strict_env.from_string(template_str)

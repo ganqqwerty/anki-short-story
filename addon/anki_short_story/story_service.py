@@ -310,7 +310,9 @@ def _build_variable_context(config: dict) -> dict[str, str]:
         name: str = var.get("name", "")
         values: list[str] = [v for v in var.get("values", []) if v]
         if name and values:
-            context[name] = random.choice(values)
+            # Normalize display name to a valid Jinja2 identifier (spaces → underscores)
+            jinja_key = name.replace(" ", "_")
+            context[jinja_key] = random.choice(values)
     return context
 
 
