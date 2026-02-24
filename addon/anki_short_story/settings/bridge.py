@@ -208,9 +208,11 @@ def _dispatch_op(
         provider = payload.get("provider", "")
         api_key = payload.get("api_key", "")
         progress_fn(10, "Fetching voices…")
-        voices = list_voices(provider, api_key)
+        voices, error = list_voices(provider, {"api_key": api_key})
         progress_fn(100, "Done")
-        return {"voices": voices}
+        if error:
+            raise RuntimeError(error)
+        return voices
 
     if op == "test_voice":
         from ..tts import generate_speech
