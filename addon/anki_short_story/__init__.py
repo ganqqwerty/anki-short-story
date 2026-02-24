@@ -5,7 +5,7 @@ See DEBUGGING.md at the project root for how to connect this to Anki
 and how to attach a debugger.
 """
 
-__version__ = "0.1.0"
+from ._version import __version__  # noqa: F401  # re-exported for external callers
 
 import logging
 import logging.handlers

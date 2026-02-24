@@ -52,12 +52,12 @@ def _read_pyproject_version() -> str:
 
 
 def _read_init_version() -> str:
-    """Read __version__ from __init__.py."""
-    init = ADDON_DIR / "__init__.py"
-    text = init.read_text()
+    """Read __version__ from _version.py."""
+    version_file = ADDON_DIR / "_version.py"
+    text = version_file.read_text()
     match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
     if not match:
-        print("ERROR: Could not find __version__ in __init__.py")
+        print("ERROR: Could not find __version__ in _version.py")
         sys.exit(1)
     return match.group(1)
 

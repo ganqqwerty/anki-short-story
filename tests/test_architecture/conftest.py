@@ -14,15 +14,12 @@ PURE_MODULES = {
     "problematic_cards", "settings.auto_mapping",
     "prompt_validator", "prompt_enhancer", "tts",
     "card_strategies", "config_migration", "db_helpers",
-    "hobo_mode", "errors",
+    "hobo_mode", "errors", "_version",
 }
 BRIDGE_MODULES = {"bridge_handler"}
 UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu"}
 SETTINGS_MODULES = {"settings"}
 SETTINGS_TAB_MODULES = {
-    "settings.params_tab",
-    "settings.tweaks_tab",
-    "settings.tts_tab",
     "settings.bridge",
     "settings.initial_state",
 }

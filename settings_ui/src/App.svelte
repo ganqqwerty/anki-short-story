@@ -21,6 +21,9 @@
   import AiTab from "./tabs/ai-tab.svelte";
   import FieldsTab from "./tabs/fields-tab.svelte";
   import PromptTab from "./tabs/prompt-tab.svelte";
+  import TtsTab from "./tabs/tts-tab.svelte";
+  import ParamsTab from "./tabs/params-tab.svelte";
+  import TweaksTab from "./tabs/tweaks-tab.svelte";
 
   // ---------------------------------------------------------------------------
   // Initial state from Python
@@ -138,20 +141,35 @@
         onchange={(m) => { config.mappings = m; }}
       />
     {:else if activeTab === "tts"}
-      <div class="placeholder">
-        <h2>Text-to-Speech</h2>
-        <p>This tab is being migrated to Svelte. Coming in Phase 4.</p>
-      </div>
+      <TtsTab
+        tts={config.tts}
+        ttsProviders={initialState.tts_providers}
+        onchange={(t) => { config.tts = t; }}
+      />
     {:else if activeTab === "params"}
-      <div class="placeholder">
-        <h2>Story generation params</h2>
-        <p>This tab is being migrated to Svelte. Coming in Phase 5.</p>
-      </div>
+      <ParamsTab
+        cardSelection={config.card_selection}
+        showStoryOnCongrats={config.show_story_on_congrats}
+        debugLogging={config.debug_logging}
+        clickableWords={config.clickable_words_in_story}
+        alwaysHoboMode={config.always_show_hobo_mode}
+        logFilePath={initialState.log_file_path}
+        addonDir={initialState.addon_dir}
+        onchange={(p) => {
+          config.card_selection = p.cardSelection;
+          config.show_story_on_congrats = p.showStoryOnCongrats;
+          config.debug_logging = p.debugLogging;
+          config.clickable_words_in_story = p.clickableWords;
+          config.always_show_hobo_mode = p.alwaysHoboMode;
+        }}
+      />
     {:else if activeTab === "tweaks"}
-      <div class="placeholder">
-        <h2>Tweak buttons</h2>
-        <p>This tab is being migrated to Svelte. Coming in Phase 6.</p>
-      </div>
+      <TweaksTab
+        tweaks={config.tweaks}
+        llm={config.llm}
+        defaultTweaks={initialState.config.tweaks}
+        onchange={(t) => { config.tweaks = t; }}
+      />
     {/if}
   </main>
 
@@ -204,14 +222,6 @@
     flex: 1;
     overflow-y: auto;
     padding: 16px;
-  }
-
-  .placeholder {
-    color: #666;
-  }
-
-  .placeholder h2 {
-    margin-bottom: 8px;
   }
 
   .footer-buttons {

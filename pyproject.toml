@@ -14,6 +14,7 @@ dev = [
     "radon",
     "mccabe",
     "pyflakes",
+    "import-linter",
 ]
 
 # ---------------------------------------------------------------------------
@@ -97,4 +98,118 @@ exclude_lines = [
     "if __name__",
     "pass",
     "pragma: no cover",
+]
+
+# ---------------------------------------------------------------------------
+# import-linter — declarative module boundary enforcement
+#
+# Contracts declare the architectural rules for direct (non-transitive) imports.
+# They complement the custom AST tests in tests/test_architecture/, which also
+# enforce rules that import-linter cannot express:
+#   - Rule 1: aqt/anki forbidden only at MODULE LEVEL (allows TYPE_CHECKING
+#     guards and lazy function-level imports in bridge modules)
+#   - Rule 4: circular dependency detection
+#   - Rule 5: every .py file must be classified in a layer set
+#   - Rules 9–13: structural checks (file existence, deleted files, Qt API use)
+#
+# Run:  PYTHONPATH=addon $UV run lint-imports
+#   (import-linter 2.x adds only cwd to sys.path; addon/ must be on PYTHONPATH)
+#
+# When adding a new settings-tab module, also update:
+#   - Contract 1 forbidden_modules (pure modules can't import it)
+#   - Contract 2 source_modules (subject to settings-tab rules)
+#   - Contract 3 source_modules (can't import llm/prompt)
+# ---------------------------------------------------------------------------
+[tool.importlinter]
+root_packages = ["anki_short_story"]
+include_external_packages = true
+exclude_type_checking_imports = true
+
+# Contract 1 (Rules 2, 8) ---------------------------------------------------
+# Pure and bridge modules must not directly import UI or settings-layer modules.
+# allow_indirect_imports = true: only direct 1-hop imports are checked,
+# not transitive chains (e.g. pure → service → UI is fine).
+[[tool.importlinter.contracts]]
+name = "pure-and-bridge-no-upper-layers"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "anki_short_story._version",
+    "anki_short_story.llm",
+    "anki_short_story.prompt",
+    "anki_short_story.templates",
+    "anki_short_story.story_service",
+    "anki_short_story.problematic_cards",
+    "anki_short_story.settings.auto_mapping",
+    "anki_short_story.prompt_validator",
+    "anki_short_story.prompt_enhancer",
+    "anki_short_story.tts",
+    "anki_short_story.card_strategies",
+    "anki_short_story.config_migration",
+    "anki_short_story.db_helpers",
+    "anki_short_story.hobo_mode",
+    "anki_short_story.errors",
+    "anki_short_story.bridge_handler",
+]
+forbidden_modules = [
+    "anki_short_story.congrats_page",
+    "anki_short_story.reviewer_menu",
+    "anki_short_story.story_dialog",
+    "anki_short_story.deck_browser_menu",
+    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.initial_state",
+]
+
+# Contract 2 (Rules 3, 7) ---------------------------------------------------
+# Settings infrastructure modules must not directly import UI or bridge_handler.
+# (Individual tab files — params_tab, tweaks_tab, tts_tab — are omitted here
+# because they are being progressively deleted during the Svelte migration.)
+[[tool.importlinter.contracts]]
+name = "settings-tabs-no-ui-or-bridge"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.initial_state",
+]
+forbidden_modules = [
+    "anki_short_story.congrats_page",
+    "anki_short_story.reviewer_menu",
+    "anki_short_story.story_dialog",
+    "anki_short_story.deck_browser_menu",
+    "anki_short_story.bridge_handler",
+]
+
+# Contract 3 (Rule 6) -------------------------------------------------------
+# UI, bridge, and settings infrastructure must not directly import llm or prompt.
+# Business logic must go through story_service or settings.auto_mapping.
+[[tool.importlinter.contracts]]
+name = "no-direct-core-logic"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "anki_short_story.congrats_page",
+    "anki_short_story.reviewer_menu",
+    "anki_short_story.story_dialog",
+    "anki_short_story.deck_browser_menu",
+    "anki_short_story.bridge_handler",
+    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.initial_state",
+]
+forbidden_modules = [
+    "anki_short_story.llm",
+    "anki_short_story.prompt",
+]
+
+# Contract 4 (Rule 13) ------------------------------------------------------
+# settings/bridge.py must not directly import sibling settings infrastructure.
+[[tool.importlinter.contracts]]
+name = "bridge-py-no-sibling-tabs"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "anki_short_story.settings.bridge",
+]
+forbidden_modules = [
+    "anki_short_story.settings.initial_state",
 ]

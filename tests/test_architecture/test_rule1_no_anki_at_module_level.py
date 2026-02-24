@@ -65,6 +65,9 @@ class TestPureModulesNoAnkiImports:
     def test_errors(self) -> None:
         self._check("errors")
 
+    def test__version(self) -> None:
+        self._check("_version")
+
     def test_bridge_handler(self) -> None:
         self._check("bridge_handler")
 

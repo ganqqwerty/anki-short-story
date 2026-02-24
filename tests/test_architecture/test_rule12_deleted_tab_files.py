@@ -28,6 +28,12 @@ DELETED_FILES: list[str] = [
     "settings/fields_tab.py",
     "settings/fields_autodetect.py",
     "settings/autodetect_dialog.py",
+    # Phase 4: TTS tab migrated to Svelte
+    "settings/tts_tab.py",
+    # Phase 5: Params tab migrated to Svelte
+    "settings/params_tab.py",
+    # Phase 6: Tweaks tab migrated to Svelte
+    "settings/tweaks_tab.py",
 ]
 
 

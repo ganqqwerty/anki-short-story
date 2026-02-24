@@ -13,7 +13,7 @@ from aqt import mw
 from aqt.qt import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, qconnect
 from aqt.webview import AnkiWebView
 
-from . import __version__
+from ._version import __version__
 from .templates import render_template, safe_json_for_html
 
 logger = logging.getLogger(__name__)

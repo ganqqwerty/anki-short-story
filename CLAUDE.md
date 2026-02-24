@@ -241,6 +241,7 @@ $UV run pytest          # tests (no Anki needed)
 $UV run pytest --cov --cov-report=term-missing   # tests + coverage report
 $UV run ruff check      # bug-only linter (pyflakes + bugbear + mccabe)
 $UV run mypy            # static type checking
+PYTHONPATH=addon $UV run lint-imports   # declarative architecture contracts
 $UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 ```
 

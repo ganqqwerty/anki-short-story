@@ -1,66 +1,8 @@
-"""Tests for reset-to-defaults functionality across settings tabs."""
+"""Tests for reset-to-defaults functionality in settings bridge."""
 
 from unittest.mock import MagicMock, patch
 
 from anki_short_story.settings.bridge import _handle_reset_defaults
-from anki_short_story.settings.tweaks_tab import (
-    DEFAULT_TWEAKS,
-    TweaksWidgets,
-    _restore_defaults,
-)
-
-# ---------------------------------------------------------------------------
-# _restore_defaults (tweaks_tab.py)
-# ---------------------------------------------------------------------------
-
-
-class TestRestoreTweakDefaults:
-    """_restore_defaults loads tweaks from config.json, falls back to DEFAULT_TWEAKS."""
-
-    @patch("anki_short_story.settings.tweaks_tab._add_tweak_row")
-    @patch("aqt.mw")
-    def test_uses_config_json_tweaks(self, mock_mw, mock_add_row) -> None:
-        config_tweaks = [{"label": "Custom", "prompt": "Custom prompt"}]
-        mock_mw.addonManager.addonConfigDefaults.return_value = {"tweaks": config_tweaks}
-
-        widgets = TweaksWidgets(layout=MagicMock())
-        _restore_defaults(widgets)
-
-        mock_add_row.assert_called_once_with(widgets, "Custom", "Custom prompt")
-
-    @patch("anki_short_story.settings.tweaks_tab._add_tweak_row")
-    @patch("aqt.mw")
-    def test_falls_back_when_config_missing(self, mock_mw, mock_add_row) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = None
-
-        widgets = TweaksWidgets(layout=MagicMock())
-        _restore_defaults(widgets)
-
-        assert mock_add_row.call_count == len(DEFAULT_TWEAKS)
-
-    @patch("anki_short_story.settings.tweaks_tab._add_tweak_row")
-    @patch("aqt.mw")
-    def test_falls_back_when_tweaks_key_missing(self, mock_mw, mock_add_row) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = {"llm": {}}
-
-        widgets = TweaksWidgets(layout=MagicMock())
-        _restore_defaults(widgets)
-
-        assert mock_add_row.call_count == len(DEFAULT_TWEAKS)
-
-    @patch("anki_short_story.settings.tweaks_tab._add_tweak_row")
-    @patch("aqt.mw")
-    def test_clears_existing_rows(self, mock_mw, mock_add_row) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = {"tweaks": []}
-
-        existing_row = MagicMock()
-        widgets = TweaksWidgets(layout=MagicMock(), rows=[existing_row])
-        _restore_defaults(widgets)
-
-        existing_row.group.setParent.assert_called_once_with(None)
-        existing_row.group.deleteLater.assert_called_once()
-        assert widgets.rows == []
-
 
 # ---------------------------------------------------------------------------
 # _handle_reset_defaults (settings/bridge.py)
