@@ -4,10 +4,7 @@ from unittest.mock import patch
 
 from anki_short_story.errors import LLMResult, auth_error
 from anki_short_story.llm import strip_llm_fences
-from anki_short_story.prompt_enhancer import (
-    enhance_template,
-    suggest_tweak,
-)
+from anki_short_story.prompt_enhancer import suggest_tweak
 
 LLM_CONFIG = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o-mini", "max_tokens": 1000}
 
@@ -33,33 +30,6 @@ class TestStripLlmFences:
     def test_whitespace_around_fences(self) -> None:
         text = "  \n```\ncontent here\n```\n  "
         assert strip_llm_fences(text) == "content here"
-
-
-class TestEnhanceTemplate:
-    """enhance_template should call LLM and return improved template."""
-
-    @patch("anki_short_story.prompt_enhancer.call_llm_v2")
-    def test_success(self, mock_llm) -> None:
-        mock_llm.return_value = LLMResult(content="Improved template with {{ card.word }}")
-        result, error = enhance_template("Original {{ card.word }}", LLM_CONFIG)
-        assert result == "Improved template with {{ card.word }}"
-        assert error is None
-        mock_llm.assert_called_once()
-
-    @patch("anki_short_story.prompt_enhancer.call_llm_v2")
-    def test_strips_fences(self, mock_llm) -> None:
-        mock_llm.return_value = LLMResult(content="```jinja2\nImproved template\n```")
-        result, error = enhance_template("Original", LLM_CONFIG)
-        assert result == "Improved template"
-        assert error is None
-
-    @patch("anki_short_story.prompt_enhancer.call_llm_v2")
-    def test_llm_failure(self, mock_llm) -> None:
-        mock_llm.return_value = LLMResult(content=None, error=auth_error("openai", 401))
-        result, error = enhance_template("Original", LLM_CONFIG)
-        assert result is None
-        assert error is not None
-        assert "API key" in error
 
 
 class TestSuggestTweak:

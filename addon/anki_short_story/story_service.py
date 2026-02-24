@@ -194,7 +194,8 @@ def generate_story(
     template = llm_config.get("prompt_template", "")
     logger.debug("Prompt template (first 200 chars): %s...", template[:200])
 
-    prompt = render_prompt(card_data, template)
+    variable_context = _build_variable_context(config)
+    prompt = render_prompt(card_data, template, extra_context=variable_context)
     if prompt is None:
         logger.debug("generate_story: render_prompt returned None (invalid template)")
         return None, None, "Invalid prompt template."
@@ -267,7 +268,11 @@ def refine_story(
     return result.content, messages, None
 
 
-def render_story_prompt(cards: list[dict], template: str) -> Union[str, None]:
+def render_story_prompt(
+    cards: list[dict],
+    template: str,
+    extra_context: Union[dict[str, str], None] = None,
+) -> Union[str, None]:
     """Render a prompt template with card data.
 
     This is a wrapper around prompt.render_prompt() that provides a
@@ -277,13 +282,56 @@ def render_story_prompt(cards: list[dict], template: str) -> Union[str, None]:
     Args:
         cards: List of card data dicts with word/definition/sentence/again_count
         template: Jinja2 template string
+        extra_context: Optional dict of additional variables (e.g. from prompt_variables config).
 
     Returns:
         Rendered prompt string, or None if template is invalid
     """
     from .prompt import render_prompt
 
-    return render_prompt(cards, template)
+    return render_prompt(cards, template, extra_context=extra_context)
+
+
+def _build_variable_context(config: dict) -> dict[str, str]:
+    """Build a dict of randomly-chosen values from prompt_variables in config.
+
+    Each variable contributes one randomly-selected value to the context.
+    Variables with an empty values list are skipped.
+
+    Args:
+        config: Add-on config dict (may contain ``prompt_variables`` key).
+
+    Returns:
+        Dict mapping variable name → chosen value. Empty dict if no variables.
+    """
+    variables: list[dict] = config.get("prompt_variables", [])
+    context: dict[str, str] = {}
+    for var in variables:
+        name: str = var.get("name", "")
+        values: list[str] = [v for v in var.get("values", []) if v]
+        if name and values:
+            context[name] = random.choice(values)
+    return context
+
+
+def render_prompt_preview(template: str, variables: list[dict]) -> Union[str, None]:
+    """Render a prompt template with sample variable values for preview.
+
+    Used by the settings Prompt tab to show what the prompt will look like
+    with one randomly-chosen value per variable substituted in.
+
+    Args:
+        template: Jinja2 template string.
+        variables: List of ``{name, values}`` dicts.
+
+    Returns:
+        Rendered prompt string with sample variable values, or None if invalid.
+    """
+    from .prompt import render_prompt
+
+    config = {"prompt_variables": variables}
+    extra_context = _build_variable_context(config)
+    return render_prompt([], template, extra_context=extra_context)
 
 
 def test_api_connection(config: dict) -> Union[str, None]:

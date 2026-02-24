@@ -3,46 +3,11 @@
 from unittest.mock import MagicMock, patch
 
 from anki_short_story.settings import _on_reset_all
-from anki_short_story.settings.ai_tab import (
-    DEFAULT_TEMPLATE,
-    _get_default_prompt_template,
-)
 from anki_short_story.settings.tweaks_tab import (
     DEFAULT_TWEAKS,
     TweaksWidgets,
     _restore_defaults,
 )
-
-# ---------------------------------------------------------------------------
-# _get_default_prompt_template (ai_tab.py)
-# ---------------------------------------------------------------------------
-
-
-class TestGetDefaultPromptTemplate:
-    """_get_default_prompt_template loads from config.json, falls back to constant."""
-
-    @patch("aqt.mw")
-    def test_returns_prompt_from_config_json(self, mock_mw) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = {
-            "llm": {"prompt_template": "Custom default prompt"}
-        }
-        assert _get_default_prompt_template() == "Custom default prompt"
-
-    @patch("aqt.mw")
-    def test_falls_back_when_config_missing(self, mock_mw) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = None
-        assert _get_default_prompt_template() == DEFAULT_TEMPLATE
-
-    @patch("aqt.mw")
-    def test_falls_back_when_llm_key_missing(self, mock_mw) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = {}
-        assert _get_default_prompt_template() == DEFAULT_TEMPLATE
-
-    @patch("aqt.mw")
-    def test_falls_back_when_prompt_template_key_missing(self, mock_mw) -> None:
-        mock_mw.addonManager.addonConfigDefaults.return_value = {"llm": {"model": "gpt-4o"}}
-        assert _get_default_prompt_template() == DEFAULT_TEMPLATE
-
 
 # ---------------------------------------------------------------------------
 # _restore_defaults (tweaks_tab.py)

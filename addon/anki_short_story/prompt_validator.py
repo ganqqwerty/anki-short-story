@@ -27,9 +27,13 @@ class ValidationResult:
     warnings: list[str] = field(default_factory=list)
 
 
+_RESERVED_VARIABLE_NAMES = frozenset({"card"})
+
+
 def validate_template(
     template_str: str,
     known_fields: frozenset[str] = CARD_FIELDS,
+    prompt_variable_names: frozenset[str] = frozenset(),
 ) -> ValidationResult:
     """Validate a Jinja2 prompt template.
 
@@ -41,11 +45,25 @@ def validate_template(
     Args:
         template_str: The Jinja2 template string to validate.
         known_fields: Set of known card field names.
+        prompt_variable_names: Set of user-defined variable names. Each name is
+            injected into the Jinja2 context as a top-level variable so templates
+            like ``{{ Genre }}`` validate without warnings. Names in
+            ``_RESERVED_VARIABLE_NAMES`` (e.g. ``"card"``) are blocked.
 
     Returns:
         ValidationResult with valid=True/False, optional error info, and warnings.
     """
     logger.debug("validate_template: template_length=%d", len(template_str))
+
+    # Pre-flight: reject reserved variable names
+    reserved = prompt_variable_names & _RESERVED_VARIABLE_NAMES
+    if reserved:
+        name = next(iter(reserved))
+        return ValidationResult(
+            valid=False,
+            error_message=f'"{name}" is a reserved Jinja2 loop variable and cannot be used as a variable name.',
+        )
+
     env = SandboxedEnvironment()
 
     # Step 1: Syntax check
@@ -66,9 +84,14 @@ def validate_template(
     sample_card = dict.fromkeys(known_fields, "sample")
     sample_data = [sample_card, sample_card]  # Two cards so loop.last works
 
+    # Build context: cards + one sample value per user-defined variable
+    context: dict = {"cards": sample_data}
+    for var_name in prompt_variable_names:
+        context[var_name] = "sample"
+
     try:
         template = strict_env.from_string(template_str)
-        template.render(cards=sample_data)
+        template.render(**context)
     except UndefinedError as e:
         logger.debug("validate_template: valid with %d warning(s)", 1)
         return ValidationResult(

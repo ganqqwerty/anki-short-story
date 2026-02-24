@@ -68,3 +68,36 @@ class TestRenderPrompt:
         template = "Words: {% for card in cards %}{{ card.word }} ({{ card.sentence }}){% if not loop.last %} ||| {% endif %}{% endfor %}"
         result = render_prompt(cards, template)
         assert result == "Words: Frau (Die Frau ist schön) ||| klein (Das Haus ist klein)"
+
+
+class TestRenderPromptExtraContext:
+    """Tests for the extra_context parameter."""
+
+    def test_extra_context_none_behaves_like_old_signature(self):
+        cards = [{"word": "Katze", "definition": "cat", "sentence": "Die Katze", "again_count": "1"}]
+        template = "{{ cards[0].word }}"
+        assert render_prompt(cards, template, extra_context=None) == "Katze"
+
+    def test_extra_context_injects_variable(self):
+        cards = [{"word": "Hund", "definition": "dog", "sentence": "Der Hund", "again_count": "2"}]
+        template = "Genre: {{ Genre }}. Word: {{ cards[0].word }}"
+        result = render_prompt(cards, template, extra_context={"Genre": "comedy"})
+        assert result == "Genre: comedy. Word: Hund"
+
+    def test_extra_context_multiple_variables(self):
+        cards = []
+        template = "{{ Mood }} {{ Setting }}"
+        result = render_prompt(cards, template, extra_context={"Mood": "tense", "Setting": "forest"})
+        assert result == "tense forest"
+
+    def test_extra_context_accessible_alongside_cards(self):
+        cards = [{"word": "Baum", "definition": "tree", "sentence": "Der Baum", "again_count": "0"}]
+        template = "{{ Protagonist }} sees {{ cards[0].word }}"
+        result = render_prompt(cards, template, extra_context={"Protagonist": "Anna"})
+        assert result == "Anna sees Baum"
+
+    def test_extra_context_empty_dict_works(self):
+        cards = [{"word": "Haus", "definition": "house", "sentence": "Das Haus", "again_count": "1"}]
+        template = "{{ cards[0].word }}"
+        result = render_prompt(cards, template, extra_context={})
+        assert result == "Haus"

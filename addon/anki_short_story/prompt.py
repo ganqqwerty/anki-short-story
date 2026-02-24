@@ -21,12 +21,18 @@ logger = logging.getLogger(__name__)
 _sandbox = SandboxedEnvironment()
 
 
-def render_prompt(card_data: list[dict[str, str]], template_str: str) -> Union[str, None]:
+def render_prompt(
+    card_data: list[dict[str, str]],
+    template_str: str,
+    extra_context: Union[dict[str, str], None] = None,
+) -> Union[str, None]:
     """Render the Jinja2 prompt template with card data.
 
     Args:
         card_data: List of dicts with keys: word, definition, sentence, again_count
         template_str: Jinja2 template string (from user config)
+        extra_context: Optional dict of additional variables to inject into the template context.
+            These are accessible as top-level variables (e.g. ``{{ Genre }}``).
 
     Returns:
         Rendered prompt string, or None if template is invalid or rendering fails.
@@ -40,7 +46,10 @@ def render_prompt(card_data: list[dict[str, str]], template_str: str) -> Union[s
     logger.debug("render_prompt: card_count=%d, template_length=%d", len(card_data), len(template_str))
     try:
         template = _sandbox.from_string(template_str)
-        result = template.render(cards=card_data)
+        context: dict = {"cards": card_data}
+        if extra_context:
+            context.update(extra_context)
+        result = template.render(**context)
         logger.debug("render_prompt: rendered length=%d", len(result))
         return result
     except TemplateError:

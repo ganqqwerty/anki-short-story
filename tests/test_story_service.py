@@ -7,9 +7,11 @@ from unittest.mock import MagicMock, patch
 
 from anki_short_story.errors import LLMResult, auth_error
 from anki_short_story.story_service import (
+    _build_variable_context,
     generate_story,
     get_card_data_by_ids,
     refine_story,
+    render_prompt_preview,
 )
 
 # ---------------------------------------------------------------------------
@@ -390,4 +392,124 @@ class TestRefineStory:
 # get_card_data_by_ids - empty results logging
 # ---------------------------------------------------------------------------
 
+
+# ---------------------------------------------------------------------------
+# _build_variable_context — random variable value selection
+# ---------------------------------------------------------------------------
+
+
+class TestBuildVariableContext:
+    """Tests for _build_variable_context()."""
+
+    def test_returns_one_value_per_variable(self):
+        config = {
+            "prompt_variables": [
+                {"name": "Genre", "values": ["comedy", "drama"]},
+                {"name": "Protagonist", "values": ["Anna"]},
+            ]
+        }
+        ctx = _build_variable_context(config)
+        assert "Genre" in ctx
+        assert ctx["Genre"] in ("comedy", "drama")
+        assert "Protagonist" in ctx
+        assert ctx["Protagonist"] == "Anna"
+
+    def test_skips_variables_with_empty_values(self):
+        config = {
+            "prompt_variables": [
+                {"name": "Empty", "values": []},
+                {"name": "Genre", "values": ["comedy"]},
+            ]
+        }
+        ctx = _build_variable_context(config)
+        assert "Empty" not in ctx
+        assert "Genre" in ctx
+
+    def test_returns_empty_dict_when_no_variables(self):
+        config = {"prompt_variables": []}
+        ctx = _build_variable_context(config)
+        assert ctx == {}
+
+    def test_returns_empty_dict_when_key_missing(self):
+        config = {}
+        ctx = _build_variable_context(config)
+        assert ctx == {}
+
+    def test_randomness_across_calls(self):
+        """With multiple values, different ones should be chosen across many calls."""
+        config = {
+            "prompt_variables": [
+                {"name": "Mood", "values": ["tense", "comedic", "romantic", "tragic"]},
+            ]
+        }
+        values_seen = set()
+        for _ in range(50):
+            ctx = _build_variable_context(config)
+            values_seen.add(ctx["Mood"])
+        assert len(values_seen) > 1, "Expected different values to be chosen randomly"
+
+
+# ---------------------------------------------------------------------------
+# render_prompt_preview — template rendering with variable substitution
+# ---------------------------------------------------------------------------
+
+
+class TestRenderPromptPreview:
+    """Tests for render_prompt_preview()."""
+
+    def test_renders_with_variable_values(self):
+        template = "Genre: {{ Genre }}. Words: {% for card in cards %}{{ card.word }}{% endfor %}"
+        variables = [{"name": "Genre", "values": ["comedy"]}]
+        result = render_prompt_preview(template, variables)
+        assert result is not None
+        assert "comedy" in result
+
+    def test_returns_none_for_invalid_template(self):
+        template = "{% for card in cards %}"  # missing endfor
+        variables = []
+        result = render_prompt_preview(template, variables)
+        assert result is None
+
+    def test_empty_variables_works(self):
+        template = "{% for card in cards %}{{ card.word }}{% endfor %}"
+        result = render_prompt_preview(template, [])
+        assert result is not None  # no cards, but valid template
+
+    def test_variable_with_single_value_always_chosen(self):
+        template = "{{ Protagonist }}"
+        variables = [{"name": "Protagonist", "values": ["Helga"]}]
+        result = render_prompt_preview(template, variables)
+        assert result == "Helga"
+
+
+# ---------------------------------------------------------------------------
+# generate_story — variable context wired in
+# ---------------------------------------------------------------------------
+
+
+class TestGenerateStoryWithVariables:
+    """generate_story() passes variable context into render_prompt()."""
+
+    _CARD_DATA = [{"card_id": 1, "word": "apple", "definition": "a fruit",
+                   "sentence": "eat an apple", "again_count": "3"}]
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_passes_variable_context_to_render_prompt(self, mock_render, mock_llm):
+        mock_render.return_value = "rendered"
+        mock_llm.return_value = LLMResult(content="story")
+        config = {
+            "llm": {"api_key": "sk-test", "prompt_template": "{{ Genre }}"},
+            "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
+        }
+        col = MagicMock()
+
+        generate_story(col, config, card_data=self._CARD_DATA)
+
+        # render_prompt should have been called with extra_context containing Genre
+        call_args = mock_render.call_args
+        extra_context = call_args[1].get("extra_context") or (call_args[0][2] if len(call_args[0]) > 2 else None)
+        assert extra_context is not None
+        assert "Genre" in extra_context
+        assert extra_context["Genre"] == "comedy"
 

@@ -350,7 +350,11 @@ class StoryWebDialog(QDialog):
         """Render and load the story generator template."""
         from . import hobo_mode
         from .card_strategies import is_fsrs_enabled
-        from .story_service import DEFAULT_PROMPT, render_story_prompt
+        from .story_service import (
+            DEFAULT_PROMPT,
+            _build_variable_context,
+            render_story_prompt,
+        )
 
         config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
@@ -370,7 +374,8 @@ class StoryWebDialog(QDialog):
                 # Fallback to default prompt if empty
                 template_str = DEFAULT_PROMPT
 
-            rendered_prompt = render_story_prompt(self.cards, template_str)
+            variable_context = _build_variable_context(config)
+            rendered_prompt = render_story_prompt(self.cards, template_str, extra_context=variable_context)
 
             if not rendered_prompt:
                 # Template rendering failed

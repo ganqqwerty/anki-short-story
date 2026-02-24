@@ -10,19 +10,26 @@ Anki Short Story is built as a pure Python add-on that integrates with Anki's ho
 
 ## Architectural Decisions
 
-### 1. No Build Step
+### 1. No Build Step (Python/Anki layer)
 
-**Decision**: Anki loads Python add-ons directly from source.
+**Decision**: Anki loads Python add-ons directly from source. The Svelte UI inside `prompt_tab_ui/` requires a separate build step.
 
-**Why**: Anki's add-on system imports `__init__.py` directly at runtime. No compilation or bundling is needed.
+**Why**: Anki's add-on system imports `__init__.py` directly at runtime. No compilation or bundling is needed for Python code.
 
-**Benefits**:
+**Svelte build**: The Prompt tab UI is written in Svelte 5. After editing any file in `prompt_tab_ui/src/`, run:
+```bash
+cd prompt_tab_ui && npm run build
+```
+This regenerates the committed bundle files `addon/anki_short_story/templates/settings/prompt_tab_bundle.js` and `prompt_tab_bundle.css`. The committed bundles are loaded directly by the Python `settings/prompt_tab.py` module.
+
+**Benefits** (Python layer):
 - Fast iteration - edit and restart Anki to see changes
 - No build tools required
 - Simple deployment (just copy Python files)
 
 **Trade-offs**:
-- Can't use TypeScript or other compiled languages
+- Svelte UI requires `npm run build` after any JS/Svelte changes
+- Bundle files must be committed to git (not gitignored)
 - Limited to Python 3.13 features (Anki's bundled version)
 
 ### 2. Jinja2 for Templating
@@ -68,13 +75,15 @@ Anki Short Story is built as a pure Python add-on that integrates with Anki's ho
 
 ### 4. Tabbed Settings UI
 
-**Decision**: Settings organized into 4 tabs instead of single page.
+**Decision**: Settings organized into 6 tabs instead of single page.
 
 **Structure**:
-1. **Fields for the stories** - Note type field mappings (with auto-detect)
-2. **AI services** - API key, model, prompt template
-3. **Story generation params** - Card limit, days back
-4. **Tweaks** - Configurable tweak buttons for story refinement
+1. **AI services** - API key, model, provider
+2. **Prompt** - Jinja2 prompt template + user-defined variables (Svelte webview)
+3. **Fields for the stories** - Note type field mappings (with auto-detect)
+4. **Text-to-Speech** - TTS provider, voice, and settings
+5. **Story generation params** - Card limit, days back, strategy
+6. **Tweaks** - Configurable tweak buttons for story refinement
 
 **Why**: Too many settings for a single dialog. Tabs provide logical grouping.
 
@@ -254,8 +263,8 @@ templates/
 - `_call_anthropic(...)` - Anthropic Messages API
 
 **`prompt.py`**
-- `render_prompt(card_data, template_str)` - Renders Jinja2 prompt templates from user config
-  - Takes card data and template string
+- `render_prompt(card_data, template_str, extra_context=None)` - Renders Jinja2 prompt templates
+  - Takes card data, template string, and optional extra_context dict for user-defined variables
   - Returns rendered prompt or None if template invalid
 
 ### UI
@@ -299,9 +308,9 @@ templates/
 ### Settings
 
 **`settings/__init__.py`**
-- `SettingsDialog` - Main dialog with 4 tabs
+- `SettingsDialog` - Main dialog with 6 tabs
   - Lazy-loaded (only when user clicks Config)
-  - Tabs: Fields, AI services, Params, Tweaks
+  - Tabs: AI services, Prompt, Fields, TTS, Params, Tweaks
   - `accept()` method saves all tabs' config via `mw.addonManager.writeConfig()`
 
 **`settings/fields_tab.py`**
@@ -312,11 +321,22 @@ templates/
 - `save_mappings(field_rows)` - Extracts mappings from UI widgets
   - Returns: `{model_id_str: {role: field_name}}`
 
+**`settings/prompt_tab.py`** (Svelte-based prompt builder)
+- `create_prompt_tab(config)` - Creates "Prompt" tab with embedded `AnkiWebView`
+  - Loads the compiled Svelte bundle from `templates/settings/prompt_tab_bundle.js`
+  - Injects current config as `window.__INITIAL_STATE__` before mounting
+  - Registers `_on_bridge_cmd` to handle `prompt_*` bridge commands
+- `handle_prompt_bridge_command(cmd, eval_fn, default_config)` - Pure dispatcher
+  - `prompt_save_state:{json}` — fire-and-forget, updates module-level state
+  - `prompt_validate:{json}` — calls `validate_template()`, responds via `onValidationResult`
+  - `prompt_preview:{json}` — calls `render_prompt_preview()`, responds via `onPreviewResult`
+  - `prompt_reset_defaults` — responds with defaults via `onDefaultsLoaded`
+- `save_prompt_config()` — returns copy of last synced state (called by `accept()`)
+
 **`settings/ai_tab.py`**
 - `create_ai_services_tab(config)` - Creates "AI services" tab
   - API key input (password field)
   - Model input (text field)
-  - Prompt template input (QPlainTextEdit)
   - Returns: `(QWidget, AIServicesWidgets)`
 - `save_ai_config(widgets, existing_config)` - Extracts AI config from UI
   - Preserves `max_tokens` and `provider` from existing config
@@ -488,6 +508,12 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         "period": "today",        # today, yesterday, week, month, year
         "suspended": "exclude"    # exclude, include, only
     },
+    "prompt_variables": [    # user-defined variables for the prompt template
+        {"name": "Genre", "values": ["adventure", "comedy", "drama"]},
+        {"name": "Setting", "values": ["a city", "a forest", "a school"]}
+        # On each generation, one value per variable is chosen randomly
+        # and injected into the Jinja2 template context (e.g. {{ Genre }})
+    ],
     "show_story_on_congrats": true,  # auto-open story dialog after review
     "tweaks": [              # tweak buttons shown after story generation
         {"label": "Shorter", "prompt": "Make the story shorter"},
@@ -501,6 +527,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
 - Card selection: `config.get("card_selection", {})`
+- Prompt variables: `config.get("prompt_variables", [])`
 - Show story on congrats: `config.get("show_story_on_congrats", True)`
 - Tweaks: `config.get("tweaks", [])`
 - Debug logging: `config.get("debug_logging", False)`

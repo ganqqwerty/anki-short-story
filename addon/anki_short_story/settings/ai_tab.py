@@ -4,17 +4,13 @@ This tab allows users to configure:
 - LLM provider (OpenAI, Gemini, Anthropic)
 - API key
 - Model selection
-- Prompt template for story generation
 """
-
-from typing import cast
 
 from aqt.qt import (
     QComboBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -95,13 +91,12 @@ class AIServicesWidgets:
 
     def __init__(self, provider_combo: QComboBox, api_key_label: QLabel,
                  api_key_input: QLineEdit, api_key_help_label: QLabel,
-                 model_input: QLineEdit, template_input: QPlainTextEdit):
+                 model_input: QLineEdit):
         self.provider_combo = provider_combo
         self.api_key_label = api_key_label
         self.api_key_input = api_key_input
         self.api_key_help_label = api_key_help_label
         self.model_input = model_input
-        self.template_input = template_input
 
 
 def _build_api_key_help(provider_key: str) -> str:
@@ -114,32 +109,6 @@ def _build_api_key_help(provider_key: str) -> str:
         f'Create an account at {label}. Each API call costs a small amount of money. '
         f'<a href="{key_url}">Get API key</a> | '
         f'<a href="{pricing_url}">Pricing</a>'
-    )
-
-
-_JINJA2_HELP = (
-    "<b>Jinja2 syntax:</b><br>"
-    "<code>{&#37; for card in cards &#37;}</code> ... "
-    "<code>{&#37; endfor &#37;}</code><br>"
-    "<code>{{ card.word }}</code>, <code>{{ card.definition }}</code>, etc.<br>"
-    "<code>{&#37; if not loop.last &#37;}</code> ... "
-    "<code>{&#37; endif &#37;}</code><br>"
-    "<code>{{ loop.index }}</code> — current iteration number"
-)
-
-
-def _build_help_html() -> str:
-    """Build template help HTML from CARD_FIELD_DESCRIPTIONS (single source)."""
-    from ..problematic_cards import CARD_FIELD_DESCRIPTIONS
-
-    field_lines = "".join(
-        f"&nbsp;&nbsp;<code>card.{name}</code> — {desc}<br>"
-        for name, desc in CARD_FIELD_DESCRIPTIONS.items()
-    )
-    return (
-        "<b>Available variables:</b><br>"
-        f"<code>cards</code> — list of card objects. Each card has:<br>{field_lines}<br>"
-        + _JINJA2_HELP
     )
 
 
@@ -203,83 +172,6 @@ def _on_test_api(
     threading.Thread(target=_worker, daemon=True).start()
 
 
-def _on_validate(template_input: QPlainTextEdit, status_label: QLabel) -> None:
-    """Validate the template and update the status label."""
-    from ..prompt_validator import validate_template
-
-    text = template_input.toPlainText()
-    result = validate_template(text)
-    if not result.valid:
-        line_info = f" (line {result.error_line})" if result.error_line else ""
-        status_label.setStyleSheet("color: red")
-        status_label.setText(f"Syntax error{line_info}: {result.error_message}")
-    elif result.warnings:
-        status_label.setStyleSheet("color: orange")
-        status_label.setText("; ".join(result.warnings))
-    else:
-        status_label.setStyleSheet("color: green")
-        status_label.setText("Template is valid")
-
-
-def _on_improve(
-    template_input: QPlainTextEdit,
-    status_label: QLabel,
-    validate_btn: QPushButton,
-    improve_btn: QPushButton,
-    provider_combo: QComboBox,
-    api_key_input: QLineEdit,
-    model_input: QLineEdit,
-    config: dict,
-) -> None:
-    """Improve the template via LLM (threaded)."""
-    import threading
-
-    from aqt import mw
-
-    text = template_input.toPlainText()
-    current_llm_config = {
-        "provider": provider_combo.currentData(),
-        "api_key": api_key_input.text(),
-        "model": model_input.text(),
-        "max_tokens": config.get("llm", {}).get("max_tokens", 1000),
-    }
-
-    validate_btn.setEnabled(False)
-    improve_btn.setEnabled(False)
-    status_label.setStyleSheet("color: gray")
-    status_label.setText("Improving...")
-
-    def _worker() -> None:
-        from ..prompt_enhancer import enhance_template
-        improved, error = enhance_template(text, current_llm_config)
-
-        def _finish() -> None:
-            if error:
-                status_label.setStyleSheet("color: red")
-                status_label.setText(error)
-            else:
-                template_input.setPlainText(improved)
-                status_label.setStyleSheet("color: green")
-                status_label.setText("Template improved")
-            validate_btn.setEnabled(True)
-            improve_btn.setEnabled(True)
-
-        mw.taskman.run_on_main(_finish)
-
-    threading.Thread(target=_worker, daemon=True).start()
-
-
-def _get_default_prompt_template() -> str:
-    """Load the default prompt template from config.json, falling back to the constant."""
-    from aqt import mw
-
-    addon = mw.addonManager.addonFromModule(__name__)
-    defaults = mw.addonManager.addonConfigDefaults(addon)
-    if defaults is not None:
-        return cast(str, defaults.get("llm", {}).get("prompt_template", DEFAULT_TEMPLATE))
-    return DEFAULT_TEMPLATE
-
-
 def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     """Create the 'AI services' tab.
 
@@ -332,50 +224,6 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     model_input.setText(llm_config.get("model", "gpt-4o-mini"))
     layout.addWidget(model_input)
 
-    # Prompt Template
-    layout.addWidget(QLabel("Prompt Template (Jinja2):"))
-    template_input = QPlainTextEdit()
-    template_input.setPlainText(llm_config.get("prompt_template", DEFAULT_TEMPLATE))
-    template_input.setMinimumHeight(150)
-    layout.addWidget(template_input)
-
-    # Button row: [Validate] [Improve My Prompt] [Reset Prompt]  status_label
-    btn_row = QHBoxLayout()
-    validate_btn = QPushButton("Validate")
-    improve_btn = QPushButton("Improve My Prompt")
-    reset_prompt_btn = QPushButton("Reset Prompt")
-    template_status_label = QLabel("")
-    btn_row.addWidget(validate_btn)
-    btn_row.addWidget(improve_btn)
-    btn_row.addWidget(reset_prompt_btn)
-    btn_row.addWidget(template_status_label)
-    btn_row.addStretch()
-    layout.addLayout(btn_row)
-
-    # Collapsible help text
-    help_label = QLabel(_build_help_html())
-    help_label.setWordWrap(True)
-    help_label.setVisible(False)
-    help_toggle_btn = QPushButton("Show template help")
-    help_toggle_btn.setFlat(True)
-
-    def _toggle_help() -> None:
-        visible = not help_label.isVisible()
-        help_label.setVisible(visible)
-        help_toggle_btn.setText("Hide template help" if visible else "Show template help")
-
-    help_toggle_btn.clicked.connect(_toggle_help)
-    layout.addWidget(help_toggle_btn)
-    layout.addWidget(help_label)
-
-    validate_btn.clicked.connect(
-        lambda: _on_validate(template_input, template_status_label))
-    improve_btn.clicked.connect(
-        lambda: _on_improve(
-            template_input, template_status_label, validate_btn, improve_btn,
-            provider_combo, api_key_input, model_input, config))
-    reset_prompt_btn.clicked.connect(
-        lambda: template_input.setPlainText(_get_default_prompt_template()))
     test_api_btn.clicked.connect(
         lambda: _on_test_api(
             provider_combo, api_key_input, model_input, test_status_label, test_api_btn))
@@ -395,7 +243,7 @@ def create_ai_services_tab(config: dict) -> tuple[QWidget, AIServicesWidgets]:
     provider_combo.currentIndexChanged.connect(on_provider_changed)
 
     widgets = AIServicesWidgets(provider_combo, api_key_label, api_key_input,
-                                api_key_help_label, model_input, template_input)
+                                api_key_help_label, model_input)
     return tab, widgets
 
 
@@ -404,7 +252,8 @@ def save_ai_config(widgets: AIServicesWidgets, existing_config: dict) -> dict:
 
     Args:
         widgets: AIServicesWidgets instance from create_ai_services_tab()
-        existing_config: Current config to preserve max_tokens
+        existing_config: Current config to preserve prompt_template and max_tokens.
+            The prompt template is now managed by the Prompt tab, not the AI tab.
 
     Returns:
         Dictionary with llm configuration
@@ -413,6 +262,6 @@ def save_ai_config(widgets: AIServicesWidgets, existing_config: dict) -> dict:
         "provider": widgets.provider_combo.currentData(),
         "api_key": widgets.api_key_input.text(),
         "model": widgets.model_input.text(),
-        "prompt_template": widgets.template_input.toPlainText(),
+        "prompt_template": existing_config.get("llm", {}).get("prompt_template", DEFAULT_TEMPLATE),
         "max_tokens": existing_config.get("llm", {}).get("max_tokens", 1000),
     }

@@ -115,3 +115,40 @@ class TestCardFields:
 
     def test_all_expected_fields(self) -> None:
         assert CARD_FIELDS == {"word", "definition", "sentence", "again_count", "card_id"}
+
+
+class TestPromptVariableNames:
+    """validate_template() with prompt_variable_names treats each name as a known top-level variable."""
+
+    def test_defined_variable_is_valid_no_warnings(self) -> None:
+        template = "{{ Genre }} story with {% for card in cards %}{{ card.word }}{% endfor %}"
+        result = validate_template(template, prompt_variable_names=frozenset({"Genre"}))
+        assert result.valid is True
+        assert result.warnings == []
+
+    def test_undefined_variable_produces_warning(self) -> None:
+        template = "{{ Unknown }} something"
+        result = validate_template(template, prompt_variable_names=frozenset({"Genre"}))
+        assert result.valid is True
+        assert len(result.warnings) > 0
+        assert "Unknown" in result.warnings[0]
+
+    def test_multiple_variables_all_valid(self) -> None:
+        template = "{{ Genre }} {{ Protagonist }} {% for card in cards %}{{ card.word }}{% endfor %}"
+        result = validate_template(template, prompt_variable_names=frozenset({"Genre", "Protagonist"}))
+        assert result.valid is True
+        assert result.warnings == []
+
+    def test_variable_named_card_blocked(self) -> None:
+        """Variable named 'card' is reserved (Jinja2 loop variable) and should be blocked with an error."""
+        result = validate_template("{{ card }}", prompt_variable_names=frozenset({"card"}))
+        assert result.valid is False
+        assert result.error_message is not None
+        assert "card" in result.error_message.lower()
+
+    def test_no_variable_names_default_behavior(self) -> None:
+        """Without prompt_variable_names, unknown top-level variables produce warnings as before."""
+        template = "{{ Mood }} text"
+        result = validate_template(template)
+        assert result.valid is True
+        assert len(result.warnings) > 0

@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>{{ bundle_css|safe }}</style>
+</head>
+<body>
+  <div id="app"></div>
+  <script>window.__INITIAL_STATE__ = {{ initial_state_json|safe }};</script>
+  <script>{{ bundle_js|safe }}</script>
+</body>
+</html>

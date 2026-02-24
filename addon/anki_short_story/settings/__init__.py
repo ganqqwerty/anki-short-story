@@ -33,6 +33,7 @@ from .params_tab import (
     get_show_story_on_congrats,
     save_params_config,
 )
+from .prompt_tab import create_prompt_tab, save_prompt_config
 from .tts_tab import create_tts_tab, save_tts_config
 from .tweaks_tab import create_tweaks_tab, save_tweaks_config
 
@@ -95,19 +96,23 @@ class SettingsDialog(QDialog):
         ai_tab, self._ai_widgets = create_ai_services_tab(self._config)
         tabs.addTab(ai_tab, "AI services")
 
-        # Tab 2: Fields for the stories
+        # Tab 2: Prompt builder (template + variables)
+        self._prompt_tab = create_prompt_tab(self._config)
+        tabs.addTab(self._prompt_tab, "Prompt")
+
+        # Tab 3: Fields for the stories
         fields_tab, self._field_rows = create_fields_tab(self._config)
         tabs.addTab(fields_tab, "Fields for the stories")
 
-        # Tab 3: Text-to-Speech
+        # Tab 4: Text-to-Speech
         tts_tab, self._tts_widgets = create_tts_tab(self._config)
         tabs.addTab(tts_tab, "Text-to-Speech")
 
-        # Tab 4: Story generation params
+        # Tab 5: Story generation params
         params_tab, self._params_widgets = create_params_tab(self._config)
         tabs.addTab(params_tab, "Story generation params")
 
-        # Tab 5: Tweak buttons
+        # Tab 6: Tweak buttons
         tweaks_tab, self._tweaks_widgets = create_tweaks_tab(self._config)
         tabs.addTab(tweaks_tab, "Tweak buttons")
 
@@ -141,13 +146,21 @@ class SettingsDialog(QDialog):
 
         # Build complete config from all tabs
         debug = get_debug_logging(self._params_widgets)
+        prompt_state = save_prompt_config()
+
+        # Merge prompt tab state into llm config and top-level config
+        llm_config = save_ai_config(self._ai_widgets, self._config)
+        if prompt_state.get("template"):
+            llm_config["prompt_template"] = prompt_state["template"]
+
         new_config = {
             "_config_version": self._config.get("_config_version", 0),
             "mappings": save_mappings(self._field_rows),
             "card_selection": save_params_config(self._params_widgets),
-            "llm": save_ai_config(self._ai_widgets, self._config),
+            "llm": llm_config,
             "tts": save_tts_config(self._tts_widgets),
             "tweaks": save_tweaks_config(self._tweaks_widgets),
+            "prompt_variables": prompt_state.get("variables", self._config.get("prompt_variables", [])),
             "show_story_on_congrats": get_show_story_on_congrats(self._params_widgets),
             "always_show_hobo_mode": get_always_show_hobo_mode(self._params_widgets),
             "clickable_words_in_story": get_clickable_words_in_story(self._params_widgets),

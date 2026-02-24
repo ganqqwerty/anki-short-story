@@ -33,6 +33,10 @@
             "model": "gemini-2.5-flash-preview-tts"
         }
     },
+    "prompt_variables": [
+        {"name": "Genre", "values": ["adventure", "comedy", "drama", "mystery", "romance", "horror"]},
+        {"name": "Setting", "values": ["a big city", "a small village", "a forest", "a school", "a train", "a hospital"]}
+    ],
     "show_story_on_congrats": true,
     "always_show_hobo_mode": false,
     "clickable_words_in_story": true,

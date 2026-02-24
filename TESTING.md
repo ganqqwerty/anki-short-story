@@ -158,6 +158,49 @@ When adding a new module, add its name to the appropriate layer set in `tests/te
 
 ---
 
+## Svelte UI tests (Prompt tab)
+
+The Prompt settings tab is implemented as a Svelte 5 webview. Its source lives in `prompt_tab_ui/` with a separate test suite using **Vitest** and **@testing-library/svelte**.
+
+### Running Svelte tests
+
+```bash
+cd prompt_tab_ui
+npm test          # vitest run (non-interactive, single pass)
+npm test -- --watch  # vitest watch mode
+```
+
+First-time setup (only needed after cloning or updating `package.json`):
+
+```bash
+cd prompt_tab_ui
+npm install --legacy-peer-deps
+```
+
+### Svelte test files
+
+| Test file | What it covers |
+|---|---|
+| `tests/bridge.test.js` | `pycmd()` wrapper, command serialisation |
+| `tests/VariableList.test.js` | Name chips, selection, context menu, Add button |
+| `tests/VariableValues.test.js` | Cell editing, Enter navigation, trailing-empty trim |
+| `tests/VariablesEditor.test.js` | Add/rename/delete logic, delete confirmation, onChange delegation |
+| `tests/TemplateEditor.test.js` | Validate/Preview/Reset buttons, `window.on*` callbacks |
+| `tests/App.test.js` | `window.__INITIAL_STATE__` mount, `pycmd` save on change |
+
+### Rebuilding the bundle after Svelte changes
+
+Python inlines the compiled JS/CSS into the webview HTML. After editing any `.svelte` or `.js` source file you **must** rebuild before Anki picks up the changes:
+
+```bash
+cd prompt_tab_ui
+npm run build     # outputs to addon/anki_short_story/templates/settings/
+```
+
+Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versions). The two bundle files are committed to git so that Anki users without Node.js can still install the add-on.
+
+---
+
 ## Adding tests
 
 1. Put new logic in `addon/anki_short_story/` (a new sibling module or inside

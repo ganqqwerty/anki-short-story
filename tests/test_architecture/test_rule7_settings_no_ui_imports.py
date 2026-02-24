@@ -39,3 +39,6 @@ class TestSettingsTabsNoUIImports:
 
     def test_tts_tab(self) -> None:
         self._check("settings.tts_tab")
+
+    def test_prompt_tab(self) -> None:
+        self._check("settings.prompt_tab")
