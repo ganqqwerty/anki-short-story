@@ -11,7 +11,14 @@
     settingsSave,
   } from "$lib/bridge.js";
   import { logger } from "$lib/logger.js";
-  import type { Config, InitialState } from "$lib/types.js";
+  import type {
+    Config,
+    DefaultsLoadedPayload,
+    InitialState,
+    PreviewResultPayload,
+    ValidationResultPayload,
+  } from "$lib/types.js";
+  import PromptTab from "./tabs/prompt-tab.svelte";
 
   // ---------------------------------------------------------------------------
   // Initial state from Python
@@ -28,6 +35,10 @@
 
   // Working copy of config — mutated by tab components
   let config = $state<Config>(structuredClone(initialState.config));
+
+  // Prompt tab state (driven by Python callbacks)
+  let validationResult = $state<ValidationResultPayload | null>(null);
+  let previewResult = $state<PreviewResultPayload | null>(null);
 
   // ---------------------------------------------------------------------------
   // Tab navigation
@@ -55,6 +66,16 @@
       onAsyncDone: handleAsyncDone,
       onSaveError: (payload) => {
         logger.error("save error from Python", payload);
+      },
+      onValidationResult: (payload) => {
+        validationResult = payload;
+      },
+      onPreviewResult: (payload) => {
+        previewResult = payload;
+      },
+      onDefaultsLoaded: (payload: DefaultsLoadedPayload) => {
+        config.llm.prompt_template = payload.template;
+        config.prompt_variables = payload.variables;
       },
     });
   });
@@ -98,10 +119,14 @@
         <p>This tab is being migrated to Svelte. Coming in Phase 2.</p>
       </div>
     {:else if activeTab === "prompt"}
-      <div class="placeholder">
-        <h2>Prompt</h2>
-        <p>This tab is being migrated to Svelte. Coming in Phase 1.</p>
-      </div>
+      <PromptTab
+        template={config.llm.prompt_template}
+        variables={config.prompt_variables}
+        {validationResult}
+        {previewResult}
+        onTemplateChange={(t) => { config.llm.prompt_template = t; }}
+        onVariablesChange={(v) => { config.prompt_variables = v; }}
+      />
     {:else if activeTab === "fields"}
       <div class="placeholder">
         <h2>Fields for the stories</h2>

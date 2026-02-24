@@ -1,70 +1,62 @@
-<script>
-  /**
-   * TemplateEditor — textarea + Validate / Preview / Reset All buttons + status area.
-   *
-   * Props:
-   *   template: string
-   *   variables: {name: string, values: string[]}[]
-   *   validationResult: {valid: boolean, message?: string, warnings?: string[]} | null
-   *   previewResult: {prompt_text: string, variable_choices: Record<string, string>} | null
-   *   onTemplateChange: (newTemplate: string) => void
-   */
+<script lang="ts">
+  import type { PreviewResultPayload, PromptVariable, ValidationResultPayload } from "$lib/types.js";
+  import { promptPreview, promptResetDefaults, promptValidate } from "$lib/bridge.js";
+  import PreviewPanel from "./preview-panel.svelte";
 
-  import PreviewPanel from "./PreviewPanel.svelte";
-  import { previewTemplate, resetDefaults, validateTemplate } from "./bridge.js";
+  interface Props {
+    template: string;
+    variables: PromptVariable[];
+    validationResult: ValidationResultPayload | null;
+    previewResult: PreviewResultPayload | null;
+    onTemplateChange: (newTemplate: string) => void;
+  }
 
   let {
     template = "",
     variables = [],
     validationResult = null,
     previewResult = null,
-    onTemplateChange = () => {},
-  } = $props();
+    onTemplateChange,
+  }: Props = $props();
 
   let showPreview = $state(false);
 
-  function handleInput(event) {
-    onTemplateChange(event.currentTarget.value);
+  function handleInput(event: Event): void {
+    onTemplateChange((event.currentTarget as HTMLTextAreaElement).value);
   }
 
-  function handleValidate() {
-    validateTemplate(template, variables);
+  function handleValidate(): void {
+    promptValidate(template, variables);
   }
 
-  function handlePreview() {
-    previewTemplate(template, variables);
+  function handlePreview(): void {
+    promptPreview(template, variables);
     showPreview = true;
   }
 
-  function handleResetAll() {
-    resetDefaults();
+  function handleResetAll(): void {
+    promptResetDefaults();
   }
 
-  const statusText = $derived(() => {
+  const statusText = $derived.by(() => {
     if (!validationResult) return "";
-    if (!validationResult.valid) return validationResult.message || "Invalid template";
+    if (!validationResult.valid) return validationResult.message ?? "Invalid template";
     if (validationResult.warnings && validationResult.warnings.length > 0) {
       return validationResult.warnings.join("; ");
     }
     return "Template is valid";
   });
 
-  const statusColor = $derived(() => {
+  const statusColor = $derived.by(() => {
     if (!validationResult) return "";
     if (!validationResult.valid) return "red";
     if (validationResult.warnings && validationResult.warnings.length > 0) return "orange";
     return "green";
   });
 
-  const previewError = $derived(
-    previewResult && previewResult.error ? previewResult.error : null
-  );
-  const previewText = $derived(
-    previewResult ? previewResult.prompt_text || null : null
-  );
-  const previewChoices = $derived(
-    previewResult ? previewResult.variable_choices || {} : {}
-  );
+  const previewError = $derived(previewResult?.error ?? null);
+  const previewText = $derived(previewResult?.prompt_text ?? null);
+  const previewChoices = $derived(previewResult?.variable_choices ?? {});
 </script>
 
 <div class="template-editor">
@@ -81,8 +73,8 @@
     <button onclick={handleValidate}>Validate</button>
     <button onclick={handlePreview}>Preview</button>
     <button onclick={handleResetAll}>Reset All</button>
-    {#if statusText()}
-      <span class="status" style="color: {statusColor()}">{statusText()}</span>
+    {#if statusText}
+      <span class="status" style="color: {statusColor}">{statusText}</span>
     {/if}
   </div>
 

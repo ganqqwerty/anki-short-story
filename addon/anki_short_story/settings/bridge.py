@@ -53,6 +53,21 @@ def handle_settings_bridge_command(
     if cmd.startswith("frontend_log:"):
         _handle_frontend_log(cmd[len("frontend_log:"):])
         return True
+    if cmd.startswith("prompt_save_state:"):
+        _handle_prompt_save_state(cmd[len("prompt_save_state:"):], eval_fn)
+        return True
+    if cmd.startswith("prompt_validate:"):
+        _handle_prompt_validate(cmd[len("prompt_validate:"):], eval_fn)
+        return True
+    if cmd.startswith("prompt_preview:"):
+        _handle_prompt_preview(cmd[len("prompt_preview:"):], eval_fn)
+        return True
+    if cmd == "prompt_reset_defaults":
+        _handle_prompt_reset_defaults(eval_fn)
+        return True
+    if cmd.startswith("prompt_js_error:"):
+        logger.error("prompt_js_error: %s", cmd[len("prompt_js_error:"):])
+        return True
     return False
 
 
@@ -274,3 +289,102 @@ def _handle_frontend_log(payload_str: str) -> None:
     log_fn(full_msg)
 
 
+# ---------------------------------------------------------------------------
+# Prompt tab handlers (migrated from settings/prompt_tab.py in Phase 1)
+# ---------------------------------------------------------------------------
+
+def _handle_prompt_save_state(
+    payload_str: str,
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Fire-and-forget state sync from the prompt tab Svelte UI.
+
+    In the pull-model architecture the real save goes via settings_save.
+    This handler validates reserved names and fires onSaveError if needed.
+    """
+    try:
+        payload = json.loads(payload_str)
+    except json.JSONDecodeError:
+        logger.debug("prompt_save_state: JSON decode error")
+        return
+
+    variables: list[dict[str, Any]] = payload.get("variables", [])
+    for var in variables:
+        name = var.get("name", "")
+        if name.lower() == "card":
+            error_payload = {"error": 'Variable name "card" is reserved.'}
+            eval_fn(f"window.onSaveError({json.dumps(error_payload)})")
+            return
+
+    logger.debug(
+        "prompt_save_state: received (pull-model; real save via settings_save)",
+    )
+
+
+def _handle_prompt_validate(
+    payload_str: str,
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Validate a prompt template and return result via window.onValidationResult."""
+    from ..prompt_validator import validate_template
+
+    try:
+        payload = json.loads(payload_str)
+    except json.JSONDecodeError:
+        result: dict[str, Any] = {"valid": False, "message": "Invalid JSON payload"}
+        eval_fn(f"window.onValidationResult({json.dumps(result)})")
+        return
+
+    template_str: str = payload.get("template", "")
+    variables: list[dict[str, Any]] = payload.get("variables", [])
+    variable_names = frozenset(v.get("name", "") for v in variables if v.get("name"))
+
+    validation = validate_template(template_str, prompt_variable_names=variable_names)
+    result = {
+        "valid": validation.valid,
+        "message": validation.error_message,
+        "warnings": validation.warnings,
+    }
+    eval_fn(f"window.onValidationResult({json.dumps(result)})")
+
+
+def _handle_prompt_preview(
+    payload_str: str,
+    eval_fn: Callable[[str], None],
+) -> None:
+    """Render a prompt preview and return result via window.onPreviewResult."""
+    from ..story_service import _build_variable_context, render_prompt_preview
+
+    try:
+        payload = json.loads(payload_str)
+    except json.JSONDecodeError:
+        result: dict[str, Any] = {"error": "Invalid JSON payload", "prompt_text": None}
+        eval_fn(f"window.onPreviewResult({json.dumps(result)})")
+        return
+
+    template_str: str = payload.get("template", "")
+    variables: list[dict[str, Any]] = payload.get("variables", [])
+
+    rendered = render_prompt_preview(template_str, variables)
+    if rendered is None:
+        result = {"error": "Invalid template — could not render.", "prompt_text": None}
+    else:
+        choices = _build_variable_context({"prompt_variables": variables})
+        result = {"prompt_text": rendered, "variable_choices": choices}
+    eval_fn(f"window.onPreviewResult({json.dumps(result)})")
+
+
+def _handle_prompt_reset_defaults(eval_fn: Callable[[str], None]) -> None:
+    """Return the shipped default template and variables via window.onDefaultsLoaded."""
+    from aqt import mw
+
+    try:
+        addon = mw.addonManager.addonFromModule(__name__)
+        defaults: dict[str, Any] = mw.addonManager.addonConfigDefaults(addon) or {}
+    except Exception:
+        defaults = {}
+
+    template: str = defaults.get("llm", {}).get("prompt_template", "")
+    variables: list[dict[str, Any]] = defaults.get("prompt_variables", [])
+    payload = {"template": template, "variables": variables}
+    eval_fn(f"window.onDefaultsLoaded({json.dumps(payload)})")

@@ -27,7 +27,6 @@ SETTINGS_TAB_MODULES = {
     "settings.params_tab",
     "settings.tweaks_tab",
     "settings.tts_tab",
-    "settings.prompt_tab",
     "settings.bridge",
     "settings.initial_state",
 }

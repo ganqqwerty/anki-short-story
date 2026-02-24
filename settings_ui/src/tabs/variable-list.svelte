@@ -1,41 +1,39 @@
-<script>
-  /**
-   * VariableList — left panel: variable name chips with add/select/rename/delete.
-   *
-   * Props:
-   *   variables: {name: string, values: string[]}[]
-   *   selectedIndex: number | null
-   *   maxCount: number (default 100)
-   *   onSelect: (index: number) => void
-   *   onAdd: () => void
-   *   onRename: (index: number, newName: string) => void
-   *   onDelete: (index: number) => void
-   */
+<script lang="ts">
+  import type { PromptVariable } from "$lib/types.js";
+
+  interface Props {
+    variables: PromptVariable[];
+    selectedIndex: number | null;
+    maxCount?: number;
+    onSelect: (index: number) => void;
+    onAdd: () => void;
+    onRename: (index: number, newName: string) => void;
+    onDelete: (index: number) => void;
+  }
 
   let {
     variables = [],
     selectedIndex = null,
     maxCount = 100,
-    onSelect = () => {},
-    onAdd = () => {},
-    onRename = () => {},
-    onDelete = () => {},
-  } = $props();
+    onSelect,
+    onAdd,
+    onRename,
+    onDelete,
+  }: Props = $props();
 
-  let renamingIndex = $state(null);
+  let renamingIndex = $state<number | null>(null);
   let renameValue = $state("");
   let renameError = $state("");
+  let contextMenu = $state<{ index: number; x: number; y: number } | null>(null);
 
-  let contextMenu = $state(null); // { index, x, y }
-
-  function startRename(index) {
+  function startRename(index: number): void {
     renamingIndex = index;
-    renameValue = variables[index].name;
+    renameValue = variables[index]?.name ?? "";
     renameError = "";
     contextMenu = null;
   }
 
-  function commitRename(index) {
+  function commitRename(index: number): void {
     const newName = renameValue.trim();
     if (newName === "") {
       renameError = "Name cannot be empty.";
@@ -55,17 +53,17 @@
     onRename(index, newName);
   }
 
-  function cancelRename() {
+  function cancelRename(): void {
     renamingIndex = null;
     renameError = "";
   }
 
-  function showContextMenu(event, index) {
+  function showContextMenu(event: MouseEvent, index: number): void {
     event.preventDefault();
     contextMenu = { index, x: event.clientX, y: event.clientY };
   }
 
-  function hideContextMenu() {
+  function hideContextMenu(): void {
     contextMenu = null;
   }
 </script>
@@ -122,11 +120,11 @@
   >
     <button
       role="menuitem"
-      onclick={() => startRename(contextMenu.index)}
+      onclick={() => contextMenu && startRename(contextMenu.index)}
     >Rename</button>
     <button
       role="menuitem"
-      onclick={() => { onDelete(contextMenu.index); contextMenu = null; }}
+      onclick={() => { contextMenu && onDelete(contextMenu.index); contextMenu = null; }}
     >Delete</button>
   </div>
 {/if}
@@ -185,7 +183,7 @@
     background: white;
     border: 1px solid #ccc;
     border-radius: 4px;
-    box-shadow: 2px 2px 8px rgba(0,0,0,0.2);
+    box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.2);
     z-index: 1000;
     display: flex;
     flex-direction: column;

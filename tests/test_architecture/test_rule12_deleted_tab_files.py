@@ -20,7 +20,8 @@ from .conftest import ADDON_DIR
 # Relative paths (from ADDON_DIR) of files that must no longer exist.
 # Grows with each completed migration phase.
 DELETED_FILES: list[str] = [
-    # Phase 0: nothing deleted yet
+    # Phase 1: prompt tab migrated to Svelte
+    "settings/prompt_tab.py",
 ]
 
 

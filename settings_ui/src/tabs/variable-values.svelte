@@ -1,27 +1,24 @@
-<script>
-  /**
-   * VariableValues — right panel: Excel-like column of value inputs.
-   *
-   * Props:
-   *   values: string[] — current value list
-   *   maxCount: number — max allowed values (default 100)
-   *   onChange: (newValues: string[]) => void — fires on any change (trailing empty cells trimmed)
-   */
+<script lang="ts">
+  interface Props {
+    values: string[];
+    maxCount?: number;
+    onChange: (newValues: string[]) => void;
+  }
 
-  let { values = $bindable([""]), maxCount = 100, onChange = () => {} } = $props();
+  let { values = [], maxCount = 100, onChange }: Props = $props();
 
-  let inputs = $state([...values]);
+  let inputs = $state<string[]>([]);
   let error = $state("");
 
-  function trim(arr) {
+  function trim(arr: string[]): string[] {
     const copy = [...arr];
-    while (copy.length > 0 && copy[copy.length - 1].trim() === "") {
+    while (copy.length > 0 && copy[copy.length - 1]!.trim() === "") {
       copy.pop();
     }
     return copy;
   }
 
-  function commit() {
+  function commit(): void {
     const trimmed = trim(inputs);
     if (trimmed.length === 0) {
       error = "At least one non-empty value is required.";
@@ -31,32 +28,33 @@
     onChange(trimmed);
   }
 
-  function onInput(index, value) {
+  function onInput(index: number, value: string): void {
     inputs[index] = value;
   }
 
-  function onBlur(index) {
+  function onBlur(_index: number): void {
     commit();
   }
 
-  function onKeydown(index, event) {
+  function onKeydown(index: number, event: KeyboardEvent): void {
     if (event.key === "Enter") {
       event.preventDefault();
       if (index === inputs.length - 1) {
-        if (inputs[index].trim() !== "") {
+        if (inputs[index]!.trim() !== "") {
           if (inputs.length < maxCount) {
             inputs = [...inputs, ""];
-            // Focus next input after DOM update
             setTimeout(() => {
-              const els = document.querySelectorAll(".value-input");
-              if (els[index + 1]) els[index + 1].focus();
+              const els = document.querySelectorAll<HTMLInputElement>(".value-input");
+              const next = els[index + 1];
+              if (next) next.focus();
             }, 0);
           }
           commit();
         }
       } else {
-        const els = document.querySelectorAll(".value-input");
-        if (els[index + 1]) els[index + 1].focus();
+        const els = document.querySelectorAll<HTMLInputElement>(".value-input");
+        const next = els[index + 1];
+        if (next) next.focus();
       }
     }
   }

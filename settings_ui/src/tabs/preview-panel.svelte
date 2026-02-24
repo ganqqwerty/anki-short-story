@@ -1,15 +1,12 @@
-<script>
-  /**
-   * PreviewPanel — collapsible slide-in with rendered prompt and variable choices.
-   *
-   * Props:
-   *   visible: boolean
-   *   promptText: string | null
-   *   variableChoices: Record<string, string>
-   *   error: string | null
-   */
+<script lang="ts">
+  interface Props {
+    visible: boolean;
+    promptText: string | null;
+    variableChoices: Record<string, string>;
+    error: string | null;
+  }
 
-  let { visible = false, promptText = null, variableChoices = {}, error = null } = $props();
+  let { visible = false, promptText = null, variableChoices = {}, error = null }: Props = $props();
 
   const choiceEntries = $derived(Object.entries(variableChoices));
 </script>

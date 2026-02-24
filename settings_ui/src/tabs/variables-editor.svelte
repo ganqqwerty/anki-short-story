@@ -1,43 +1,40 @@
-<script>
-  /**
-   * VariablesEditor — composite widget: owns selectedIndex, orchestrates
-   * rename/delete/add and delegates values editing to VariableValues.
-   *
-   * Props:
-   *   variables: {name: string, values: string[]}[]
-   *   templateText: string (read-only, used for delete warnings)
-   *   onChange: (newVariables: {name: string, values: string[]}[]) => void
-   */
+<script lang="ts">
+  import type { PromptVariable } from "$lib/types.js";
+  import VariableList from "./variable-list.svelte";
+  import VariableValues from "./variable-values.svelte";
 
-  import VariableList from "./VariableList.svelte";
-  import VariableValues from "./VariableValues.svelte";
+  interface Props {
+    variables: PromptVariable[];
+    templateText: string;
+    onChange: (newVariables: PromptVariable[]) => void;
+  }
 
-  let { variables = [], templateText = "", onChange = () => {} } = $props();
+  let { variables = [], templateText = "", onChange }: Props = $props();
 
-  let selectedIndex = $state(null);
+  let selectedIndex = $state<number | null>(null);
   let showDeleteConfirm = $state(false);
-  let deleteTargetIndex = $state(null);
+  let deleteTargetIndex = $state<number | null>(null);
 
-  function handleAdd() {
-    const newVar = { name: "New Variable", values: [""] };
+  function handleAdd(): void {
+    const newVar: PromptVariable = { name: "New Variable", values: [""] };
     const updated = [...variables, newVar];
     selectedIndex = updated.length - 1;
     onChange(updated);
   }
 
-  function handleSelect(index) {
+  function handleSelect(index: number): void {
     selectedIndex = index;
   }
 
-  function handleRename(index, newName) {
+  function handleRename(index: number, newName: string): void {
     const updated = variables.map((v, i) =>
-      i === index ? { ...v, name: newName } : v
+      i === index ? { ...v, name: newName } : v,
     );
     onChange(updated);
   }
 
-  function handleDelete(index) {
-    const varName = variables[index].name;
+  function handleDelete(index: number): void {
+    const varName = variables[index]?.name ?? "";
     const referencedInTemplate =
       templateText.includes(`{{ ${varName} }}`) ||
       templateText.includes(`{{${varName}}}`) ||
@@ -51,7 +48,7 @@
     }
   }
 
-  function confirmDelete(index) {
+  function confirmDelete(index: number): void {
     const updated = variables.filter((_, i) => i !== index);
     if (selectedIndex === index) {
       selectedIndex = null;
@@ -63,23 +60,23 @@
     onChange(updated);
   }
 
-  function cancelDelete() {
+  function cancelDelete(): void {
     showDeleteConfirm = false;
     deleteTargetIndex = null;
   }
 
-  function handleValuesChange(newValues) {
+  function handleValuesChange(newValues: string[]): void {
     if (selectedIndex === null) return;
     const updated = variables.map((v, i) =>
-      i === selectedIndex ? { ...v, values: newValues } : v
+      i === selectedIndex ? { ...v, values: newValues } : v,
     );
     onChange(updated);
   }
 
   const selectedValues = $derived(
     selectedIndex !== null && variables[selectedIndex]
-      ? variables[selectedIndex].values
-      : []
+      ? variables[selectedIndex]!.values
+      : [],
   );
 </script>
 
@@ -98,7 +95,7 @@
   <div class="right-panel">
     {#if selectedIndex !== null && variables[selectedIndex]}
       <div class="right-header">
-        Values for <strong>{variables[selectedIndex].name}</strong>
+        Values for <strong>{variables[selectedIndex]!.name}</strong>
       </div>
       <VariableValues
         values={selectedValues}
@@ -114,11 +111,11 @@
   <div class="confirm-overlay">
     <div class="confirm-dialog">
       <p>
-        The variable <strong>{deleteTargetIndex !== null ? variables[deleteTargetIndex]?.name : ""}</strong>
+        The variable <strong>{deleteTargetIndex !== null ? (variables[deleteTargetIndex]?.name ?? "") : ""}</strong>
         appears to be referenced in the template. Delete it anyway?
       </p>
       <div class="confirm-buttons">
-        <button onclick={() => confirmDelete(deleteTargetIndex)}>Delete</button>
+        <button onclick={() => deleteTargetIndex !== null && confirmDelete(deleteTargetIndex)}>Delete</button>
         <button onclick={cancelDelete}>Cancel</button>
       </div>
     </div>
@@ -152,7 +149,7 @@
   .confirm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,0.3);
+    background: rgba(0, 0, 0, 0.3);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -162,7 +159,7 @@
     background: white;
     padding: 20px;
     border-radius: 6px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
     max-width: 400px;
   }
   .confirm-buttons {
