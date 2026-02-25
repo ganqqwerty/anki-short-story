@@ -453,10 +453,10 @@ class StoryWebDialog(QDialog):
 
     def _on_bridge_cmd(self, cmd: str):
         """Handle pycmd() calls from JavaScript."""
-        from .bridge_handler import dispatch_bridge_command
+        from .story_dialog_commands import handle_story_command
 
         logger.debug("StoryWebDialog bridge received: %s", cmd)
-        dispatch_bridge_command(cmd, self.webview.eval, deck_id=self.deck_id)
+        handle_story_command(cmd, self.webview.eval, deck_id=self.deck_id)
 
     def closeEvent(self, event):
         """Clean up TTS temp files and clear singleton instance when dialog closes."""

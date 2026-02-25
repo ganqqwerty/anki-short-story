@@ -18,7 +18,7 @@ from aqt import mw
 from aqt.qt import QDialog, QVBoxLayout
 from aqt.webview import AnkiWebView
 
-from .bridge import handle_settings_bridge_command
+from .commands import handle_settings_command
 from .initial_state import build_initial_state
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ class SettingsDialog(QDialog):
 
         def _on_bridge_cmd(cmd: str) -> bool:
             logger.debug("settings bridge cmd → %s", cmd[:80])
-            return handle_settings_bridge_command(cmd, _eval_fn, self)
+            return handle_settings_command(cmd, _eval_fn, self)
 
         self._webview.set_bridge_command(_on_bridge_cmd, self)
 

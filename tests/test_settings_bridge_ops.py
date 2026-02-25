@@ -1,17 +1,17 @@
-"""Tests for settings/bridge.py _dispatch_op.
+"""Tests for settings/commands.py _dispatch_op.
 
-These tests verify that the bridge correctly translates between the
+These tests verify that the commands module correctly translates between the
 pure-layer return values (tuples) and the JSON-serialisable dicts the
 frontend expects.  The previous lack of such tests allowed the
 suggest_tweak bug to go unnoticed: suggest_tweak() returns a 3-tuple
-but the bridge was returning it raw instead of converting to a dict.
+but the module was returning it raw instead of converting to a dict.
 """
 
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from anki_short_story.settings.bridge import _dispatch_op
+from anki_short_story.settings.commands import _dispatch_op
 
 _NO_PROGRESS = lambda pct, msg: None  # noqa: E731
 

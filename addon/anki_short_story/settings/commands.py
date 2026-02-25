@@ -1,4 +1,4 @@
-"""Settings bridge — dispatches all settings_*, async_cmd, frontend_log commands.
+"""Settings command dispatcher — handles all pycmd() commands from the settings UI.
 
 Architecture: SETTINGS_TAB layer.
 
@@ -23,15 +23,15 @@ logger = logging.getLogger(__name__)
 # Public API — called by settings/__init__.py
 # ---------------------------------------------------------------------------
 
-def handle_settings_bridge_command(
+def handle_settings_command(
     cmd: str,
     eval_fn: Callable[[str], None],
     dialog: Any,
 ) -> bool:
-    """Dispatch a bridge command from the settings Svelte UI.
+    """Dispatch a pycmd command from the settings Svelte UI.
 
     Args:
-        cmd: Raw bridge command string.
+        cmd: Raw command string from pycmd().
         eval_fn: Callable that evals JS in the settings webview.
         dialog: The SettingsDialog QDialog instance (for accept/reject).
 

@@ -16,18 +16,16 @@ PURE_MODULES = {
     "card_strategies", "config_migration", "db_helpers",
     "hobo_mode", "errors", "_version",
 }
-BRIDGE_MODULES = {"bridge_handler"}
-UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu"}
+UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu", "story_dialog_commands"}
 SETTINGS_MODULES = {"settings"}
 SETTINGS_TAB_MODULES = {
-    "settings.bridge",
+    "settings.commands",
     "settings.initial_state",
 }
 ENTRY_POINT = {"__init__"}
 
 ALL_LAYERS = (
     PURE_MODULES
-    | BRIDGE_MODULES
     | UI_MODULES
     | SETTINGS_MODULES
     | SETTINGS_TAB_MODULES

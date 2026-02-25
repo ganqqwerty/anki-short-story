@@ -1,10 +1,9 @@
-"""Shared bridge command handling for JavaScript-Python communication.
+"""Story dialog command dispatcher — handles all pycmd() commands from the story UI.
 
-Both the congrats page and the reviewer dialog use pycmd() to send commands
-from JavaScript to Python. The command format and handling logic is identical;
-the only difference is the eval target (mw.web.eval vs self.webview.eval).
-
-This module provides that shared logic, parameterised by an eval_fn callback.
+JavaScript in the story generator webview sends commands via pycmd(). This
+module is the single dispatch point for those commands (generate, tweak,
+refresh, TTS, browser, settings). It is classified as a UI layer module
+because it opens SettingsDialog and the Anki Browser directly.
 """
 
 import base64
@@ -92,17 +91,17 @@ def _validate_card_ids(card_ids_obj: Union[object, None]) -> Union[list[int], No
     return None
 
 
-def dispatch_bridge_command(
+def handle_story_command(
     cmd: str,
     eval_fn: Callable[[str], None],
     deck_id: Union[int, None] = None,
 ) -> bool:
-    """Parse a bridge command and dispatch to the appropriate handler.
+    """Parse a story dialog pycmd command and dispatch to the appropriate handler.
 
     Args:
         cmd: The raw command string from pycmd().
         eval_fn: Callable to evaluate JavaScript in the webview
-                 (e.g. mw.web.eval or self.webview.eval).
+                 (e.g. self.webview.eval).
         deck_id: Current deck ID, needed for story generation.
 
     Returns:

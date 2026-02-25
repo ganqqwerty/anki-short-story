@@ -1,7 +1,7 @@
-"""Tests for prompt bridge handlers in settings/bridge.py (Phase 1).
+"""Tests for prompt bridge handlers in settings/commands.py (Phase 1).
 
-These tests cover the prompt_* bridge commands that were migrated from
-settings/prompt_tab.py into settings/bridge.py. The pull-model save
+These tests cover the prompt_* commands that were migrated from
+settings/prompt_tab.py into settings/commands.py. The pull-model save
 (save_prompt_config) has been removed; the real save goes via settings_save.
 """
 
@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from unittest.mock import MagicMock
 
-from anki_short_story.settings.bridge import handle_settings_bridge_command
+from anki_short_story.settings.commands import handle_settings_command
 
 
 def _eval():
@@ -18,10 +18,10 @@ def _eval():
 
 
 def _call(cmd: str, eval_fn=None):
-    """Call handle_settings_bridge_command with a mock dialog."""
+    """Call handle_settings_command with a mock dialog."""
     if eval_fn is None:
         eval_fn = _eval()
-    handle_settings_bridge_command(cmd, eval_fn, MagicMock())
+    handle_settings_command(cmd, eval_fn, MagicMock())
     return eval_fn
 
 

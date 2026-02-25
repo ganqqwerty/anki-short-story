@@ -18,7 +18,7 @@ class TestBridgeCommandParsing:
 
     These tests verify the expected command format for JavaScript-to-Python
     communication. The parsing patterns tested here are used in:
-    - congrats_page.py: _setup_bridge_handler()
+    - congrats_page.py: bridge command setup
     - story_dialog.py: StoryWebDialog._on_bridge_cmd()
     """
 

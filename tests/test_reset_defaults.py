@@ -1,11 +1,11 @@
-"""Tests for reset-to-defaults functionality in settings bridge."""
+"""Tests for reset-to-defaults functionality in settings commands."""
 
 from unittest.mock import MagicMock, patch
 
-from anki_short_story.settings.bridge import _handle_reset_defaults
+from anki_short_story.settings.commands import _handle_reset_defaults
 
 # ---------------------------------------------------------------------------
-# _handle_reset_defaults (settings/bridge.py)
+# _handle_reset_defaults (settings/commands.py)
 # ---------------------------------------------------------------------------
 
 

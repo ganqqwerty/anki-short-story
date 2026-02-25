@@ -1,10 +1,9 @@
-"""Rule 1 — Pure + bridge modules: no aqt/anki at module level.
+"""Rule 1 — Pure modules: no aqt/anki at module level.
 
 TYPE_CHECKING guards and function-level imports are allowed.
 """
 
 from .conftest import (
-    BRIDGE_MODULES,
     PURE_MODULES,
     _imports_anki,
     _module_files,
@@ -68,19 +67,16 @@ class TestPureModulesNoAnkiImports:
     def test__version(self) -> None:
         self._check("_version")
 
-    def test_bridge_handler(self) -> None:
-        self._check("bridge_handler")
 
-
-def test_all_pure_and_bridge_modules_covered() -> None:
-    """Ensure the test class covers every pure + bridge module."""
+def test_all_pure_modules_covered() -> None:
+    """Ensure the test class covers every pure module."""
     test_cls = TestPureModulesNoAnkiImports
     tested = {
         name.removeprefix("test_")
         for name in dir(test_cls)
         if name.startswith("test_")
     }
-    expected = PURE_MODULES | BRIDGE_MODULES
+    expected = PURE_MODULES
     # Map layer names to test method names (dots → underscores)
     expected_test_names = set()
     for m in expected:

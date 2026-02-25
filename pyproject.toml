@@ -103,14 +103,18 @@ exclude_lines = [
 # ---------------------------------------------------------------------------
 # import-linter — declarative module boundary enforcement
 #
-# Contracts declare the architectural rules for direct (non-transitive) imports.
-# They complement the custom AST tests in tests/test_architecture/, which also
+# Contracts enforce architectural boundaries with transitive checking by default
+# (allow_indirect_imports is omitted, so the default false applies).
+# Contract 3 is the only exception — see its inline comment.
+#
+# They complement the custom AST tests in tests/test_architecture/, which
 # enforce rules that import-linter cannot express:
 #   - Rule 1: aqt/anki forbidden only at MODULE LEVEL (allows TYPE_CHECKING
-#     guards and lazy function-level imports in bridge modules)
+#     guards and lazy function-level imports)
 #   - Rule 4: circular dependency detection
 #   - Rule 5: every .py file must be classified in a layer set
 #   - Rules 9–13: structural checks (file existence, deleted files, Qt API use)
+#   - Rule 14: leaf modules (_version, errors) have zero addon imports
 #
 # Run:  PYTHONPATH=addon $UV run lint-imports
 #   (import-linter 2.x adds only cwd to sys.path; addon/ must be on PYTHONPATH)
@@ -119,20 +123,18 @@ exclude_lines = [
 #   - Contract 1 forbidden_modules (pure modules can't import it)
 #   - Contract 2 source_modules (subject to settings-tab rules)
 #   - Contract 3 source_modules (can't import llm/prompt)
+#   - conftest.py layer sets (SETTINGS_TAB_MODULES or PURE_MODULES)
 # ---------------------------------------------------------------------------
 [tool.importlinter]
 root_packages = ["anki_short_story"]
 include_external_packages = true
 exclude_type_checking_imports = true
 
-# Contract 1 (Rules 2, 8) ---------------------------------------------------
-# Pure and bridge modules must not directly import UI or settings-layer modules.
-# allow_indirect_imports = true: only direct 1-hop imports are checked,
-# not transitive chains (e.g. pure → service → UI is fine).
+# Contract 1 (Rule 2) --------------------------------------------------------
+# Pure modules must not import UI or settings-layer modules.
 [[tool.importlinter.contracts]]
-name = "pure-and-bridge-no-upper-layers"
+name = "pure-no-upper-layers"
 type = "forbidden"
-allow_indirect_imports = true
 source_modules = [
     "anki_short_story._version",
     "anki_short_story.llm",
@@ -149,40 +151,42 @@ source_modules = [
     "anki_short_story.db_helpers",
     "anki_short_story.hobo_mode",
     "anki_short_story.errors",
-    "anki_short_story.bridge_handler",
 ]
 forbidden_modules = [
     "anki_short_story.congrats_page",
     "anki_short_story.reviewer_menu",
     "anki_short_story.story_dialog",
+    "anki_short_story.story_dialog_commands",
     "anki_short_story.deck_browser_menu",
-    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.commands",
     "anki_short_story.settings.initial_state",
 ]
 
-# Contract 2 (Rules 3, 7) ---------------------------------------------------
-# Settings infrastructure modules must not directly import UI or bridge_handler.
-# (Individual tab files — params_tab, tweaks_tab, tts_tab — are omitted here
-# because they are being progressively deleted during the Svelte migration.)
+# Contract 2 (Rule 7) --------------------------------------------------------
+# Settings infrastructure modules must not import UI layer modules,
+# even transitively. The Svelte migration is complete — only commands and
+# initial_state remain as Python modules.
 [[tool.importlinter.contracts]]
 name = "settings-tabs-no-ui-or-bridge"
 type = "forbidden"
-allow_indirect_imports = true
 source_modules = [
-    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.commands",
     "anki_short_story.settings.initial_state",
 ]
 forbidden_modules = [
     "anki_short_story.congrats_page",
     "anki_short_story.reviewer_menu",
     "anki_short_story.story_dialog",
+    "anki_short_story.story_dialog_commands",
     "anki_short_story.deck_browser_menu",
-    "anki_short_story.bridge_handler",
 ]
 
 # Contract 3 (Rule 6) -------------------------------------------------------
-# UI, bridge, and settings infrastructure must not directly import llm or prompt.
+# UI and settings infrastructure must not import llm or prompt directly.
 # Business logic must go through story_service or settings.auto_mapping.
+# allow_indirect_imports = true: the chain UI → story_service → llm is intentional.
+# story_service is the correct abstraction boundary; flagging every UI module that
+# reaches llm/prompt via story_service would produce false positives.
 [[tool.importlinter.contracts]]
 name = "no-direct-core-logic"
 type = "forbidden"
@@ -191,9 +195,9 @@ source_modules = [
     "anki_short_story.congrats_page",
     "anki_short_story.reviewer_menu",
     "anki_short_story.story_dialog",
+    "anki_short_story.story_dialog_commands",
     "anki_short_story.deck_browser_menu",
-    "anki_short_story.bridge_handler",
-    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.commands",
     "anki_short_story.settings.initial_state",
 ]
 forbidden_modules = [
@@ -202,13 +206,13 @@ forbidden_modules = [
 ]
 
 # Contract 4 (Rule 13) ------------------------------------------------------
-# settings/bridge.py must not directly import sibling settings infrastructure.
+# settings/commands.py must not import sibling settings infrastructure,
+# even transitively.
 [[tool.importlinter.contracts]]
-name = "bridge-py-no-sibling-tabs"
+name = "settings-commands-no-sibling-tabs"
 type = "forbidden"
-allow_indirect_imports = true
 source_modules = [
-    "anki_short_story.settings.bridge",
+    "anki_short_story.settings.commands",
 ]
 forbidden_modules = [
     "anki_short_story.settings.initial_state",
