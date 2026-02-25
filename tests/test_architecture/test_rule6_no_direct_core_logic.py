@@ -39,8 +39,8 @@ class TestNoDirectCoreLogicAccess:
     def test_deck_browser_menu(self) -> None:
         self._check("deck_browser_menu")
 
-    def test_bridge_handler(self) -> None:
-        self._check("bridge_handler")
+    def test_story_dialog_commands(self) -> None:
+        self._check("story_dialog_commands")
 
     def test_ai_tab(self) -> None:
         self._check("settings.ai_tab")

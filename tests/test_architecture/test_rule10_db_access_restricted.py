@@ -1,7 +1,7 @@
 """Architecture Rule 10: Database access restricted to PURE layer.
 
 Only PURE layer modules can access Anki's database (col.db, col.models, etc.).
-UI, SETTINGS, BRIDGE, and ENTRY_POINT layers must call PURE layer functions.
+UI, SETTINGS, and ENTRY_POINT layers must call PURE layer functions.
 
 Private Anki APIs (methods starting with _) are forbidden everywhere except
 db_helpers.py which wraps them for internal use.
@@ -12,7 +12,6 @@ from pathlib import Path
 
 from .conftest import (
     ADDON_DIR,
-    BRIDGE_MODULES,
     ENTRY_POINT,
     PURE_MODULES,
     SETTINGS_TAB_MODULES,
@@ -21,7 +20,7 @@ from .conftest import (
 )
 
 # Layers that CANNOT access database directly
-FORBIDDEN_LAYERS = UI_MODULES | SETTINGS_TAB_MODULES | BRIDGE_MODULES | ENTRY_POINT
+FORBIDDEN_LAYERS = UI_MODULES | SETTINGS_TAB_MODULES | ENTRY_POINT
 
 # Database access patterns to detect
 DB_ACCESS_PATTERNS = [
@@ -124,7 +123,7 @@ def test_no_private_api_usage():
     violations = []
 
     # Check all layers
-    all_modules = PURE_MODULES | FORBIDDEN_LAYERS | BRIDGE_MODULES
+    all_modules = PURE_MODULES | FORBIDDEN_LAYERS
     for module_name in all_modules:
         for file_path in _module_files(module_name):
             private_violations = _find_private_api_usage(file_path, module_name)

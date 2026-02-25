@@ -681,7 +681,32 @@ See [DEBUGGING.md](DEBUGGING.md) for detailed debugging guide.
 
 ## Automated Enforcement
 
-Module layering is enforced by `tests/test_architecture/`, which parses source files with Python's `ast` module and verifies import rules at the AST level. This catches violations that linters can't (e.g., distinguishing module-level imports from function-level lazy imports).
+Module layering is enforced by two complementary tools.
+
+### Import linter (declarative contracts)
+
+`import-linter` (`pyproject.toml` under `[tool.importlinter]`) provides human-readable contracts
+that declare which modules must not directly import which other modules. It uses static analysis
+(no imports executed) and operates on direct, non-transitive import relationships.
+
+```bash
+PYTHONPATH=addon $UV run lint-imports
+```
+
+| Contract | Rule | What it catches |
+|----------|------|----------------|
+| `pure-and-bridge-no-upper-layers` | 2, 8 | Pure/bridge directly importing UI or settings-layer module |
+| `settings-tabs-no-ui-or-bridge` | 3, 7 | Settings tab directly importing UI or `bridge_handler` |
+| `no-direct-core-logic` | 6 | UI/bridge/settings tab directly importing `llm` or `prompt` |
+| `bridge-py-no-sibling-tabs` | 13 | `settings/bridge.py` directly importing sibling settings-tab |
+
+All contracts use `allow_indirect_imports = true` (only direct 1-hop imports checked) and
+`exclude_type_checking_imports = true` (ignores `if TYPE_CHECKING:` imports).
+
+### AST-based tests (granular rules)
+
+`tests/test_architecture/` parses source files with Python's `ast` module and verifies import
+rules at the AST level. This catches violations that import-linter cannot express:
 
 **Layer classification** (defined in `tests/test_architecture/conftest.py`):
 
@@ -691,15 +716,15 @@ Module layering is enforced by `tests/test_architecture/`, which parses source f
 | Bridge | `bridge_handler` | No (lazy imports in functions OK) |
 | UI | `congrats_page`, `reviewer_menu`, `story_dialog` | Yes |
 | Settings | `settings` | Yes |
-| Settings tabs | `settings.ai_tab`, `settings.fields_tab`, `settings.fields_autodetect`, `settings.autodetect_dialog`, `settings.params_tab`, `settings.tweaks_tab` | Yes |
+| Settings tabs | `settings.params_tab`, `settings.tweaks_tab`, `settings.tts_tab`, `settings.bridge`, `settings.initial_state` | Yes |
 | Entry point | `__init__` | Yes |
 
-Additional deep rules (check ALL imports including lazy/function-level):
+Additional rules checked at ALL import scopes (including lazy/function-level):
 - **Rule 6**: UI + bridge + settings tabs must not import core logic (`llm`, `prompt`) — forces business logic through `story_service` or `settings.auto_mapping`
 - **Rule 7**: Settings tabs must not import UI modules — prevents coupling between settings and UI
 - **Rule 8**: Pure modules must not import bridge modules — keeps data/logic layer independent of command routing
 
-Run with `$UV run pytest tests/test_architecture/ -v`. When adding a new module, classify it into a layer set in `tests/test_architecture/conftest.py` — the completeness test will fail until you do.
+Run with `$UV run pytest tests/test_architecture/ -v`. When adding a new module, classify it into a layer set in `tests/test_architecture/conftest.py` — the completeness test will fail until you do. Also update the relevant import-linter contracts in `pyproject.toml`.
 
 ## References
 

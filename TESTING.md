@@ -6,9 +6,10 @@
 # uv is bundled with Anki — use its copy (or install uv independently)
 export UV=/Applications/Anki.app/Contents/MacOS/uv
 
-$UV run pytest          # run tests
-$UV run ruff check      # run linter (includes pyflakes + mccabe)
-$UV run mypy            # static type checking
+$UV run pytest                              # run tests (includes AST architecture tests)
+$UV run ruff check                          # run linter (pyflakes + mccabe)
+$UV run mypy                                # static type checking
+PYTHONPATH=addon $UV run lint-imports       # declarative architecture contracts
 $UV run pyflakes addon/anki_short_story/*.py  # standalone pyflakes
 $UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 $UV run python -m mccabe --min 10 addon/anki_short_story/<file>.py  # standalone mccabe per file
@@ -133,7 +134,43 @@ Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1
 
 ## Architecture tests
 
-`tests/test_architecture/` uses Python's `ast` module to parse source files and enforce module boundary rules. No new dependencies — just stdlib `ast` + `pathlib`. Layer definitions and AST helpers live in `tests/test_architecture/conftest.py`.
+Architecture boundary enforcement uses **two complementary tools**:
+
+### 1. Import linter (declarative contracts)
+
+`import-linter` provides declarative contracts in `pyproject.toml` under `[tool.importlinter]`.
+It checks **direct (non-transitive) imports** between module groups.
+
+```bash
+PYTHONPATH=addon $UV run lint-imports          # check all contracts
+PYTHONPATH=addon $UV run lint-imports --verbose # verbose output with chain details
+```
+
+> **Note:** `import-linter 2.x` adds only the current working directory to `sys.path`, so
+> `PYTHONPATH=addon` is required to make `anki_short_story` importable.
+
+**Contracts enforced:**
+
+| Contract | What it catches |
+|----------|----------------|
+| `pure-and-bridge-no-upper-layers` | Pure/bridge module directly importing UI or settings-layer module |
+| `settings-tabs-no-ui-or-bridge` | Settings tab directly importing UI module or `bridge_handler` |
+| `no-direct-core-logic` | UI/bridge/settings tab directly importing `llm` or `prompt` |
+| `bridge-py-no-sibling-tabs` | `settings/bridge.py` directly importing sibling settings-tab module |
+
+All contracts use `allow_indirect_imports = true` (direct 1-hop imports only) and
+`exclude_type_checking_imports = true` (ignores `if TYPE_CHECKING:` imports).
+
+When adding a new settings-tab module, update three places in `pyproject.toml`:
+- `pure-and-bridge-no-upper-layers` `forbidden_modules` — prevent pure/bridge importing it
+- `settings-tabs-no-ui-or-bridge` `source_modules` — subject it to the settings-tab rules
+- `no-direct-core-logic` `source_modules` — prevent it from importing `llm`/`prompt`
+
+### 2. AST-based architecture tests (custom rules)
+
+`tests/test_architecture/` uses Python's `ast` module to parse source files and enforce
+module boundary rules that import-linter cannot express. No new dependencies — just stdlib
+`ast` + `pathlib`. Layer definitions and AST helpers live in `tests/test_architecture/conftest.py`.
 
 **Rules enforced:**
 

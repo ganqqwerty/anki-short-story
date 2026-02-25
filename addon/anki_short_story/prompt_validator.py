@@ -17,6 +17,27 @@ from .problematic_cards import CARD_FIELDS
 
 logger = logging.getLogger(__name__)
 
+# Default prompt template shipped with the add-on.
+# Exposed here (a PURE module) so both the settings UI initial-state builder
+# and the test suite can import it without pulling in any Qt/Anki dependencies.
+DEFAULT_TEMPLATE = (
+    "Please create a short story with the words I need to learn in German.\n"
+    "I will give you a list of words, and in brackets, there will be a context in which I encountered them. I give the\n"
+    "context so that you understand, in which meaning the word has been used.\n"
+    "The order, in which the words occur in text is not important: so plot is first and foremost priority.\n"
+    "The story should include 3 paragraphs of text an maybe a small dialog fragment. \n"
+    "You can use the words I given in multiple places, or you can omit some of them if they don't fit to the story.\n"
+    "You can use the form of the word or turn the adjective into verb or noun or vise versa.\n"
+    "If you do that, please write in the brackets the form I have given too.\n"
+    "There should be a conflict in the story that stems from characters.\n"
+    "It's possible that the words I will give will have some kind of markup - do not include this markup into the story.\n"
+    "The story should be written using easy language and grammar.  \n\n"
+    "The separator is |||.\n"
+    "Here is the list of the words in the context I encountered them:\n"
+    "{% for card in cards %}{{ card.word }} ({{ card.sentence }})"
+    "{% if not loop.last %} ||| {% endif %}{% endfor %}"
+)
+
 
 @dataclass
 class ValidationResult:
@@ -84,10 +105,13 @@ def validate_template(
     sample_card = dict.fromkeys(known_fields, "sample")
     sample_data = [sample_card, sample_card]  # Two cards so loop.last works
 
-    # Build context: cards + one sample value per user-defined variable
+    # Build context: cards + one sample value per user-defined variable.
+    # Normalize display names to valid Jinja2 identifiers (spaces → underscores)
+    # so that variable "Target Audience" maps to {{ Target_Audience }} in templates.
     context: dict = {"cards": sample_data}
     for var_name in prompt_variable_names:
-        context[var_name] = "sample"
+        jinja_key = var_name.replace(" ", "_")
+        context[jinja_key] = "sample"
 
     try:
         template = strict_env.from_string(template_str)

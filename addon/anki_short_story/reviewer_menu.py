@@ -2,7 +2,6 @@
 
 This module provides the menu entry for generating stories during card review.
 The story dialog itself lives in story_dialog.py.
-Bridge command handling is in bridge_handler.py.
 """
 
 import logging
