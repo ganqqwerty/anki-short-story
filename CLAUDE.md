@@ -49,7 +49,7 @@ addon/
       markupsafe/                — Jinja2 dependency
 tests/
   conftest.py                    — mocks aqt/anki so tests run outside Anki
-  test_problematic_cards.py      — tests for strip_html utility
+  test_problematic_cards.py      — tests fo
   test_prompt.py                 — tests for Jinja2 prompt rendering
   test_bridge_commands.py        — tests for bridge command parsing
   test_story_service.py          — tests for story generation logic
