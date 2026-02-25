@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. Remote: https://github.com/ganqqwerty/anki-short-story.git
 
+## Documentation Maintenance
+
+After any major refactoring — adding/removing/renaming modules, changing config schema, adding hooks, changing layer architecture, or completing a migration phase — run `/doc-maintain` to audit and update `CLAUDE.md`, `ARCHITECTURE.md`, and `TESTING.md`. The skill contains the full checklist of what to sync and how to verify.
+
 ## Layout
 
 ```
@@ -18,20 +22,23 @@ addon/
     prompt_validator.py          — prompt template syntax/variable validation
     prompt_enhancer.py           — LLM-based prompt and tweak improvement
     templates.py                 — generic HTML template rendering utilities
-    bridge_handler.py            — shared bridge command handling (generate, tweak, browser)
+    story_dialog_commands.py     — story dialog pycmd() command dispatcher (UI layer)
     congrats_page.py             — congrats page hook (opens StoryWebDialog on session end)
     story_service.py             — pure story generation logic (no UI)
-    story_dialog.py              — StoryWebDialog (self-contained modal dialog with open_if_cards)
+    story_dialog.py              — StoryWebDialog (non-modal dialog with open_if_cards)
     reviewer_menu.py             — reviewer More menu entry (delegates to story_dialog)
+    deck_browser_menu.py         — deck browser context menu (Generate Short Story entry)
     config_migration.py          — config deep-merge and versioned schema migration
+    card_strategies.py           — card selection strategies (SQL: most_fails; FSRS: hardest, fragile, forgotten)
+    tts.py                       — text-to-speech API integration (OpenAI, ElevenLabs, Gemini)
+    db_helpers.py                — Anki Collection API wrappers for UI/settings layers
+    hobo_mode.py                 — fallback UI for external LLM providers without API keys
+    errors.py                    — structured error types (leaf module, no addon imports)
+    _version.py                  — add-on version string (leaf module, no addon imports)
     settings/                    — settings dialog package
-      __init__.py                — SettingsDialog, tab composition
-      ai_tab.py                  — API key, model, prompt template
-      fields_tab.py              — note type field mappings
-      fields_autodetect.py       — auto-detect field mappings helper
-      autodetect_dialog.py       — auto-detect progress dialog
-      params_tab.py              — card limit, days back, show story on congrats, debug logging
-      tweaks_tab.py              — tweak button configuration
+      __init__.py                — SettingsDialog (pure QDialog + AnkiWebView Svelte shell)
+      commands.py                — settings pycmd() command dispatcher (SETTINGS_TAB layer)
+      initial_state.py           — builds window.__INITIAL_STATE__ JSON for the Svelte UI
       auto_mapping/              — LLM-based automatic field mapping
         __init__.py              — public API (auto_map_note_type, auto_map_all_note_types)
         mapper.py                — mapping orchestration logic
@@ -60,16 +67,19 @@ tests/
   test_auto_mapping_prompt.py    — tests for auto-mapping prompt construction
   test_auto_mapping_sampler.py   — tests for sample card fetching
   test_config_migration.py       — tests for config migration
-  test_architecture/             — architecture boundary enforcement (8 rules)
+  test_architecture/             — architecture boundary enforcement (14 active rules: 1, 4–7, 9–14)
     conftest.py                  — layer defs, AST helpers, shared functions
     test_rule1_no_anki_at_module_level.py
-    test_rule2_pure_no_ui_settings.py
-    test_rule3_settings_self_contained.py
     test_rule4_no_circular_deps.py
     test_rule5_all_modules_classified.py
     test_rule6_no_direct_core_logic.py
     test_rule7_settings_no_ui_imports.py
-    test_rule8_pure_no_bridge_imports.py
+    test_rule9_settings_coverage.py
+    test_rule10_db_access_restricted.py
+    test_rule11_settings_shell_only.py
+    test_rule12_deleted_tab_files.py
+    test_rule13_settings_commands_pure_only.py
+    test_rule14_leaf_modules.py
 scripts/
   release.py                     — build validated .ankiaddon packages
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
@@ -115,7 +125,7 @@ Renders HTML for the story dialog from template files:
 - `components/card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
 
 **Story Generator Architecture**:
-The `story_generator.html` template is a self-contained UI component rendered by `story_dialog.py` into a `StoryWebDialog` (modal `QDialog` with `AnkiWebView`). The dialog fetches its own cards via `StoryWebDialog.open_if_cards(parent, deck_id)` and is opened from both:
+The `story_generator.html` template is a self-contained UI component rendered by `story_dialog.py` into a `StoryWebDialog` (non-modal `QDialog` with `AnkiWebView`). The dialog fetches its own cards via `StoryWebDialog.open_if_cards(parent, deck_id)` and is opened from both:
 - **Congrats page** (automatically via `congrats_page.py` when review session ends)
 - **Reviewer menu** (manually via "Generate Short Story" in the More menu)
 
@@ -208,15 +218,38 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         "max_tokens": 1000
     },
     "card_selection": {
-        "limit": 10,              # number of words to include in story
-        "days_back": 0            # 0 = today only, 1 = today + yesterday, etc.
+        "limit": 10,                   # number of words to include in story
+        "days_back": 0,                # 0 = today only, 1 = today + yesterday, etc.
+        "strategy": "most_fails",      # most_fails, most_fails_hards, hardest, fragile, forgotten
+        "suspended": "exclude",        # exclude, include, only
+        "randomize_order": false       # shuffle card order before truncating to limit
+    },
+    "tts": {
+        "provider": "",                # openai, elevenlabs, gemini, or "" to disable
+        "openai": {
+            "api_key": "",
+            "voice": "alloy",
+            "model": "gpt-4o-mini-tts"
+        },
+        "elevenlabs": {
+            "api_key": "",
+            "voice_id": "",
+            "voice_name": ""
+        },
+        "gemini": {
+            "api_key": "",
+            "voice": "Kore",
+            "model": "gemini-2.5-flash-preview-tts"
+        }
     },
     "show_story_on_congrats": true,  # auto-open story dialog after review
-    "tweaks": [                   # tweak buttons shown after story generation
+    "always_show_hobo_mode": false,  # show Hobo Mode even when API key is set
+    "clickable_words_in_story": true, # make target words in story clickable
+    "tweaks": [                      # tweak buttons shown after story generation
         {"label": "Shorter", "prompt": "Make the story shorter"},
         {"label": "Simpler", "prompt": "Use simpler vocabulary"}
     ],
-    "debug_logging": false        # enable DEBUG level logging (requires restart)
+    "debug_logging": false           # enable DEBUG level logging (requires restart)
 }
 ```
 

@@ -33,7 +33,7 @@ on first run, and caches everything.  Subsequent runs are fast.
 | **story_service.py** ||
 | `filter_cards_by_ids` | Card filtering for interactive word removal, None handling, empty list, order preservation, field preservation |
 | `generate_story` | API key validation, card extraction, filtering, prompt rendering, LLM call, error handling |
-| **bridge_handler.py** ||
+| **story_dialog_commands.py** ||
 | Bridge command parsing | generate_story: and open_browser: command formats, JSON parsing, large IDs |
 
 ### How it works
@@ -47,15 +47,30 @@ normal Python process — no running Anki required.
 - `test_prompt.py` - Tests for Jinja2 prompt rendering
 - `test_bridge_commands.py` - Tests for bridge command parsing
 - `test_story_service.py` - Tests for pure story generation logic
+- `test_story_dialog_commands.py` - Tests for story dialog command dispatcher
+- `test_story_dialog_rendering.py` - Tests for story dialog HTML rendering
 - `test_prompt_enhancer.py` - Tests for LLM-based prompt enhancement
 - `test_prompt_validator.py` - Tests for prompt template validation
+- `test_prompt_tab.py` - Tests for prompt tab bridge commands
 - `test_auto_mapping_mapper.py` - Tests for auto-mapping orchestration
 - `test_auto_mapping_parser.py` - Tests for LLM response parsing
 - `test_auto_mapping_prompt.py` - Tests for auto-mapping prompt construction
 - `test_auto_mapping_sampler.py` - Tests for sample card fetching
-- `test_architecture/` - Architecture boundary enforcement (8 rules, one file per rule)
+- `test_config_migration.py` - Tests for config migration
+- `test_card_strategies.py` - Tests for card selection strategies
+- `test_llm.py` - Tests for LLM API integration
+- `test_templates.py` - Tests for HTML template rendering
+- `test_tts.py` - Tests for text-to-speech API integration
+- `test_hobo_mode.py` - Tests for Hobo Mode detection and URL generation
+- `test_errors.py` - Tests for structured error types
+- `test_settings_defaults.py` - Tests for settings default values
+- `test_settings_respected.py` - Tests for settings being respected in logic
+- `test_settings_bridge_ops.py` - Tests for settings bridge command operations
+- `test_settings_orphans.py` - Tests for orphaned settings detection
+- `test_reset_defaults.py` - Tests for resetting config to defaults
+- `test_architecture/` - Architecture boundary enforcement (14 active rules: 1, 4–7, 9–14)
 
-Pure functions in `problematic_cards.py`, `prompt.py`, and `bridge_handler.py` are tested directly.
+Pure functions in `problematic_cards.py`, `prompt.py`, and `story_dialog_commands.py` are tested directly.
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
 testable. UI modules (`congrats_page.py`, `reviewer_menu.py`, settings) require Anki and are verified manually.
 
@@ -153,16 +168,15 @@ PYTHONPATH=addon $UV run lint-imports --verbose # verbose output with chain deta
 
 | Contract | What it catches |
 |----------|----------------|
-| `pure-and-bridge-no-upper-layers` | Pure/bridge module directly importing UI or settings-layer module |
-| `settings-tabs-no-ui-or-bridge` | Settings tab directly importing UI module or `bridge_handler` |
-| `no-direct-core-logic` | UI/bridge/settings tab directly importing `llm` or `prompt` |
-| `bridge-py-no-sibling-tabs` | `settings/bridge.py` directly importing sibling settings-tab module |
+| `pure-no-upper-layers` | Pure module directly importing UI or settings-layer module |
+| `settings-tabs-no-ui-or-bridge` | Settings tab directly importing UI module |
+| `no-direct-core-logic` | UI/settings tab directly importing `llm` or `prompt` |
+| `settings-commands-no-sibling-tabs` | `settings/commands.py` directly importing `settings/initial_state.py` |
 
-All contracts use `allow_indirect_imports = true` (direct 1-hop imports only) and
-`exclude_type_checking_imports = true` (ignores `if TYPE_CHECKING:` imports).
+Contract `no-direct-core-logic` uses `allow_indirect_imports = true`. All others use strict transitive checking. All contracts use `exclude_type_checking_imports = true`.
 
 When adding a new settings-tab module, update three places in `pyproject.toml`:
-- `pure-and-bridge-no-upper-layers` `forbidden_modules` — prevent pure/bridge importing it
+- `pure-no-upper-layers` `forbidden_modules` — prevent pure modules importing it
 - `settings-tabs-no-ui-or-bridge` `source_modules` — subject it to the settings-tab rules
 - `no-direct-core-logic` `source_modules` — prevent it from importing `llm`/`prompt`
 
@@ -172,20 +186,23 @@ When adding a new settings-tab module, update three places in `pyproject.toml`:
 module boundary rules that import-linter cannot express. No new dependencies — just stdlib
 `ast` + `pathlib`. Layer definitions and AST helpers live in `tests/test_architecture/conftest.py`.
 
-**Rules enforced:**
+**Rules enforced** (active rules: 1, 4–7, 9–14; rules 2, 3, 8 removed after Svelte migration):
 
 | # | Rule | What it catches |
 |---|------|----------------|
-| 1 | Pure + bridge modules: no `aqt`/`anki` at module level | Someone adds `from aqt import mw` to `llm.py` |
-| 2 | Pure + bridge modules: no imports from UI/settings | `story_service.py` importing `congrats_page` |
-| 3 | Settings tab modules: self-contained | `settings/ai_tab.py` importing `llm` |
+| 1 | Pure modules: no `aqt`/`anki` at module level | Someone adds `from aqt import mw` to `llm.py` |
 | 4 | No circular dependencies | A → B → A via relative imports |
 | 5 | Every `.py` file must be classified | New module added without updating layer sets |
-| 6 | UI + bridge: no core logic imports (any level) | `congrats_page.py` importing `llm` or `prompt` even inside a function |
-| 7 | Settings tabs: no UI imports (any scope) | `settings/ai_tab.py` lazily importing `congrats_page` |
-| 8 | Pure modules: no bridge imports (any scope) | `problematic_cards.py` importing `bridge_handler` |
+| 6 | UI + settings: no core logic imports (any level) | `congrats_page.py` importing `llm` or `prompt` even inside a function |
+| 7 | Settings tabs: no UI imports (any scope) | `settings/commands.py` lazily importing `congrats_page` |
+| 9 | All settings must be used, no orphans | Dead config key not referenced anywhere in code |
+| 10 | Database access restricted to PURE layer | UI module calling `col.db` directly instead of `db_helpers` |
+| 11 | `settings/__init__.py` is a pure shell | `QTabWidget` or `QDialogButtonBox` found in settings init |
+| 12 | Deleted tab files must not exist | Old `settings/ai_tab.py` accidentally re-created |
+| 13 | `settings/commands.py` imports only PURE layer | Commands module importing a UI or settings module |
+| 14 | Leaf modules (`_version`, `errors`) have zero addon imports | `errors.py` importing `llm` (would silently execute hooks) |
 
-Rules 1–3 check module-level imports only (TYPE_CHECKING guards and function-level imports are allowed). Rules 6–8 check ALL imports including lazy/function-level ones.
+Rule 1 checks module-level imports only (TYPE_CHECKING guards and function-level imports are allowed). Rules 6, 7, 13 check ALL imports including lazy/function-level ones.
 
 ```bash
 $UV run pytest tests/test_architecture/ -v   # run architecture tests only
@@ -195,14 +212,14 @@ When adding a new module, add its name to the appropriate layer set in `tests/te
 
 ---
 
-## Svelte UI tests (Prompt tab)
+## Svelte UI tests (Settings UI)
 
-The Prompt settings tab is implemented as a Svelte 5 webview. Its source lives in `prompt_tab_ui/` with a separate test suite using **Vitest** and **@testing-library/svelte**.
+All 6 settings tabs are implemented as a single Svelte 5 webview. The source lives in `settings_ui/` with a separate test suite using **Vitest** and **@testing-library/svelte**.
 
 ### Running Svelte tests
 
 ```bash
-cd prompt_tab_ui
+cd settings_ui
 npm test          # vitest run (non-interactive, single pass)
 npm test -- --watch  # vitest watch mode
 ```
@@ -210,7 +227,7 @@ npm test -- --watch  # vitest watch mode
 First-time setup (only needed after cloning or updating `package.json`):
 
 ```bash
-cd prompt_tab_ui
+cd settings_ui
 npm install --legacy-peer-deps
 ```
 
@@ -218,23 +235,28 @@ npm install --legacy-peer-deps
 
 | Test file | What it covers |
 |---|---|
-| `tests/bridge.test.js` | `pycmd()` wrapper, command serialisation |
-| `tests/VariableList.test.js` | Name chips, selection, context menu, Add button |
-| `tests/VariableValues.test.js` | Cell editing, Enter navigation, trailing-empty trim |
-| `tests/VariablesEditor.test.js` | Add/rename/delete logic, delete confirmation, onChange delegation |
-| `tests/TemplateEditor.test.js` | Validate/Preview/Reset buttons, `window.on*` callbacks |
-| `tests/App.test.js` | `window.__INITIAL_STATE__` mount, `pycmd` save on change |
+| `tests/bridge.test.ts` | `pycmd()` wrapper, command serialisation |
+| `tests/async-jobs.test.ts` | Async job tracking, completion callbacks |
+| `tests/logger.test.ts` | Logging infrastructure |
+| `tests/tabs/ai-tab.test.ts` | API key, model, provider selection |
+| `tests/tabs/fields-tab.test.ts` | Note type field mappings, auto-detect |
+| `tests/tabs/params-tab.test.ts` | Card limit, days back, strategy, show on congrats |
+| `tests/tabs/prompt-tab.test.ts` | Prompt template editor, validate/preview/reset |
+| `tests/tabs/tts-tab.test.ts` | TTS provider, voice, model settings |
+| `tests/tabs/tweaks-tab.test.ts` | Tweak button configuration |
+| `tests/components/async-status.test.ts` | Async operation status indicator |
+| `tests/components/note-type-mapping.test.ts` | Per-note-type field mapping component |
 
 ### Rebuilding the bundle after Svelte changes
 
-Python inlines the compiled JS/CSS into the webview HTML. After editing any `.svelte` or `.js` source file you **must** rebuild before Anki picks up the changes:
+Python inlines the compiled JS/CSS into the webview HTML. After editing any `.svelte` or `.ts` source file you **must** rebuild before Anki picks up the changes:
 
 ```bash
-cd prompt_tab_ui
+cd settings_ui
 npm run build     # outputs to addon/anki_short_story/templates/settings/
 ```
 
-Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versions). The two bundle files are committed to git so that Anki users without Node.js can still install the add-on.
+Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versions). The two bundle files (`settings_bundle.js`, `settings_bundle.css`) are committed to git so that Anki users without Node.js can still install the add-on.
 
 ---
 
