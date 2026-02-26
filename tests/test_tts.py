@@ -89,6 +89,34 @@ class TestGenerateSpeechOpenAI:
         assert error is not None
         assert "401" in error
 
+    @patch("urllib.request.urlopen")
+    def test_network_error_returns_error(self, mock_urlopen):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.URLError("Connection refused")
+
+        config = {
+            "provider": "openai",
+            "openai": {"api_key": "sk-test", "voice": "alloy", "model": "gpt-4o-mini-tts"},
+        }
+        audio, error = generate_speech("Hello", config)
+
+        assert audio is None
+        assert error is not None
+        assert "network" in error.lower()
+
+    @patch("urllib.request.urlopen")
+    def test_timeout_returns_error(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError("Request timed out")
+
+        config = {
+            "provider": "openai",
+            "openai": {"api_key": "sk-test", "voice": "alloy", "model": "gpt-4o-mini-tts"},
+        }
+        audio, error = generate_speech("Hello", config)
+
+        assert audio is None
+        assert error is not None
+
 
 class TestGenerateSpeechElevenLabs:
 
@@ -115,6 +143,33 @@ class TestGenerateSpeechElevenLabs:
 
         assert audio is None
         assert "voice not selected" in (error or "").lower()
+
+    @patch("urllib.request.urlopen")
+    def test_url_error_returns_error(self, mock_urlopen):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.URLError("Connection refused")
+
+        config = {
+            "provider": "elevenlabs",
+            "elevenlabs": {"api_key": "el-test", "voice_id": "voice123"},
+        }
+        audio, error = generate_speech("Hello", config)
+
+        assert audio is None
+        assert error is not None
+
+    @patch("urllib.request.urlopen")
+    def test_timeout_returns_error(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError("Request timed out")
+
+        config = {
+            "provider": "elevenlabs",
+            "elevenlabs": {"api_key": "el-test", "voice_id": "voice123"},
+        }
+        audio, error = generate_speech("Hello", config)
+
+        assert audio is None
+        assert error is not None
 
 
 class TestGenerateSpeechGemini:
@@ -144,6 +199,33 @@ class TestGenerateSpeechGemini:
         # Should be WAV (starts with RIFF header)
         assert audio[:4] == b"RIFF"
 
+    @patch("urllib.request.urlopen")
+    def test_url_error_returns_error(self, mock_urlopen):
+        import urllib.error
+        mock_urlopen.side_effect = urllib.error.URLError("Connection refused")
+
+        config = {
+            "provider": "gemini",
+            "gemini": {"api_key": "test-key", "voice": "Kore", "model": "gemini-2.5-flash-preview-tts"},
+        }
+        audio, error = generate_speech("Hello", config)
+
+        assert audio is None
+        assert error is not None
+
+    @patch("urllib.request.urlopen")
+    def test_timeout_returns_error(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError("Request timed out")
+
+        config = {
+            "provider": "gemini",
+            "gemini": {"api_key": "test-key", "voice": "Kore", "model": "gemini-2.5-flash-preview-tts"},
+        }
+        audio, error = generate_speech("Hello", config)
+
+        assert audio is None
+        assert error is not None
+
 
 class TestGenerateSpeechEdgeCases:
 
@@ -157,6 +239,12 @@ class TestGenerateSpeechEdgeCases:
         audio, error = generate_speech("Hello", config)
         assert audio is None
         assert "API key" in (error or "")
+
+    def test_unknown_provider_returns_error(self):
+        config = {"provider": "foobar", "foobar": {"api_key": "key"}}
+        audio, error = generate_speech("Hello", config)
+        assert audio is None
+        assert "Unknown" in (error or "")
 
 
 # ---------------------------------------------------------------------------
@@ -209,6 +297,23 @@ class TestListVoices:
         assert error is not None
         assert "401" in error
 
+    @patch("urllib.request.urlopen")
+    def test_elevenlabs_handles_missing_labels(self, mock_urlopen):
+        """ElevenLabs should handle voices with no label metadata."""
+        response_data = {
+            "voices": [
+                {"voice_id": "abc123", "name": "NoLabels"},
+            ]
+        }
+        mock_urlopen.return_value = _mock_json_response(response_data)
+
+        voices, error = list_voices("elevenlabs", {"api_key": "el-test"})
+
+        assert error is None
+        assert len(voices) == 1
+        assert voices[0]["id"] == "abc123"
+        assert voices[0]["name"] == "NoLabels"
+
     def test_unknown_provider_returns_error(self):
         voices, error = list_voices("unknown_provider", {})
         assert voices is None
@@ -245,6 +350,16 @@ class TestSaveTtsAudio:
         path = save_tts_audio(audio, subdir, "v", is_wav=False)
         assert os.path.isfile(path)
 
+    def test_filename_starts_with_tts_prefix(self, tmp_path):
+        path = save_tts_audio(b"data", str(tmp_path), "nova", is_wav=False)
+        assert os.path.basename(path).startswith("tts_")
+
+    def test_sanitizes_special_chars_in_voice_name(self, tmp_path):
+        path = save_tts_audio(b"data", str(tmp_path), "voice/with spaces!@#", is_wav=False)
+        filename = os.path.basename(path)
+        assert "/" not in filename
+        assert " " not in filename
+
 
 class TestCleanupTtsFiles:
 
@@ -269,6 +384,12 @@ class TestCleanupTtsFiles:
 
     def test_nonexistent_dir_does_not_raise(self):
         cleanup_tts_files("/tmp/definitely_does_not_exist_xyz_abc")
+
+    def test_handles_oserror_silently(self, tmp_path):
+        tts_file = tmp_path / "tts_123_voice.mp3"
+        tts_file.write_bytes(b"audio")
+        with patch("os.remove", side_effect=OSError("Permission denied")):
+            cleanup_tts_files(str(tmp_path))  # should not raise
 
 
 # ---------------------------------------------------------------------------
@@ -312,3 +433,8 @@ class TestPcmToWav:
         # Sample rate is at bytes 24-27 in WAV header
         sample_rate = struct.unpack_from("<I", wav, 24)[0]
         assert sample_rate == 24000
+
+    def test_empty_pcm_produces_44_byte_header(self):
+        wav = _pcm_to_wav(b"")
+        assert len(wav) == 44
+        assert wav[:4] == b"RIFF"
