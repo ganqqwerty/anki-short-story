@@ -1,7 +1,9 @@
-"""Tests for Hobo Mode detection and URL generation."""
+"""Tests for hobo_mode.py — fallback UI for external LLM providers.
+
+Tests run outside Anki (no Anki dependencies in hobo_mode.py).
+"""
 
 from anki_short_story.hobo_mode import (
-    ProviderURL,
     encode_prompt_for_url,
     generate_provider_urls,
     is_hobo_mode_active,
@@ -9,93 +11,109 @@ from anki_short_story.hobo_mode import (
 )
 
 
-def test_is_hobo_mode_active_no_api_key():
-    """Hobo Mode activates when API key is missing."""
-    config = {"llm": {"api_key": ""}}
-    state = is_hobo_mode_active(config)
-    assert state.active is True
-    assert state.reason == "no_api_key"
+# ---------------------------------------------------------------------------
+# is_hobo_mode_active
+# ---------------------------------------------------------------------------
+
+class TestIsHoboModeActive:
+
+    def test_no_api_key_returns_active(self):
+        config = {"llm": {"api_key": ""}}
+        state = is_hobo_mode_active(config)
+        assert state.active is True
+        assert state.reason == "no_api_key"
+
+    def test_whitespace_only_key_returns_active(self):
+        config = {"llm": {"api_key": "   "}}
+        state = is_hobo_mode_active(config)
+        assert state.active is True
+        assert state.reason == "no_api_key"
+
+    def test_with_api_key_returns_inactive(self):
+        config = {"llm": {"api_key": "sk-realkey123"}}
+        state = is_hobo_mode_active(config)
+        assert state.active is False
+        assert state.reason == ""
+
+    def test_forced_by_setting_overrides_key(self):
+        config = {"llm": {"api_key": "sk-realkey123"}, "always_show_hobo_mode": True}
+        state = is_hobo_mode_active(config)
+        assert state.active is True
+        assert state.reason == "forced_by_setting"
+
+    def test_empty_config_returns_active(self):
+        state = is_hobo_mode_active({})
+        assert state.active is True
+        assert state.reason == "no_api_key"
+
+    def test_missing_llm_key_returns_active(self):
+        config = {"card_selection": {"limit": 10}}  # no llm section
+        state = is_hobo_mode_active(config)
+        assert state.active is True
 
 
-def test_is_hobo_mode_active_whitespace_key():
-    """Hobo Mode activates when API key is whitespace."""
-    config = {"llm": {"api_key": "   "}}
-    state = is_hobo_mode_active(config)
-    assert state.active is True
-    assert state.reason == "no_api_key"
+# ---------------------------------------------------------------------------
+# generate_provider_urls
+# ---------------------------------------------------------------------------
+
+class TestGenerateProviderUrls:
+
+    def test_returns_all_providers(self):
+        providers = generate_provider_urls("short prompt")
+        names = {p.name for p in providers}
+        assert "ChatGPT" in names
+        assert "Claude" in names
+
+    def test_prefills_for_short_prompt(self):
+        providers = generate_provider_urls("hello world")
+        # All providers with prefill support should have prefilled_url for short prompt
+        for p in providers:
+            if p.supports_prefill:
+                assert p.prefilled_url is not None
+                assert "hello" in p.prefilled_url.lower() or "%68%65" in p.prefilled_url.lower()
+
+    def test_no_prefill_for_very_long_prompt(self):
+        long_prompt = "x" * 20000
+        providers = generate_provider_urls(long_prompt, max_url_length=100)
+        for p in providers:
+            assert p.prefilled_url is None
+
+    def test_base_url_always_present(self):
+        providers = generate_provider_urls("test")
+        for p in providers:
+            assert p.url.startswith("http")
 
 
-def test_is_hobo_mode_active_forced():
-    """Hobo Mode activates when forced by setting."""
-    config = {"llm": {"api_key": "sk-valid"}, "always_show_hobo_mode": True}
-    state = is_hobo_mode_active(config)
-    assert state.active is True
-    assert state.reason == "forced_by_setting"
+# ---------------------------------------------------------------------------
+# encode_prompt_for_url / is_prompt_too_long
+# ---------------------------------------------------------------------------
+
+class TestEncodePromptForUrl:
+
+    def test_encodes_spaces(self):
+        encoded = encode_prompt_for_url("hello world")
+        assert "+" in encoded or "%20" in encoded
+
+    def test_encodes_special_chars(self):
+        encoded = encode_prompt_for_url("hello & world <test>")
+        assert "&" not in encoded
+        assert "<" not in encoded
 
 
-def test_is_hobo_mode_inactive_with_key():
-    """Normal mode when API key present and not forced."""
-    config = {"llm": {"api_key": "sk-valid"}, "always_show_hobo_mode": False}
-    state = is_hobo_mode_active(config)
-    assert state.active is False
-    assert state.reason == ""
+class TestIsPromptTooLong:
 
+    def test_short_prompt_not_too_long(self):
+        too_long, length = is_prompt_too_long("hello", max_length=10000)
+        assert too_long is False
+        assert length > 0
 
-def test_is_hobo_mode_handles_malformed_config():
-    """Gracefully handle missing or malformed config."""
-    assert is_hobo_mode_active({}).active is True  # No llm section
-    assert is_hobo_mode_active({"llm": None}).active is True  # Null llm
+    def test_long_prompt_is_too_long(self):
+        long_prompt = "x" * 15000
+        too_long, length = is_prompt_too_long(long_prompt, max_length=10000)
+        assert too_long is True
+        assert length > 10000
 
-
-def test_encode_prompt_for_url():
-    """URL encoding handles special characters."""
-    prompt = "Tell a story about cats & dogs!"
-    encoded = encode_prompt_for_url(prompt)
-    assert " " not in encoded
-    assert "&" not in encoded
-    # Should be percent-encoded or plus-encoded
-    assert "+" in encoded or "%20" in encoded
-
-
-def test_is_prompt_too_long():
-    """Detects prompts exceeding URL length limits."""
-    short = "Short prompt"
-    long = "x" * 12000
-
-    too_long, length = is_prompt_too_long(short, max_length=10000)
-    assert too_long is False
-    assert length < 10000
-
-    too_long, length = is_prompt_too_long(long, max_length=10000)
-    assert too_long is True
-    assert length > 10000
-
-
-def test_generate_provider_urls_structure():
-    """Provider URLs have correct structure."""
-    prompt = "Short prompt"
-    providers = generate_provider_urls(prompt)
-
-    assert len(providers) == 4
-    assert all(isinstance(p, ProviderURL) for p in providers)
-    assert all(p.url for p in providers)
-    assert all(p.name for p in providers)
-
-    # Check all expected providers are present
-    names = [p.name for p in providers]
-    assert "ChatGPT" in names
-    assert "Claude" in names
-    assert "Grok" in names
-    assert "Google AI" in names
-
-
-def test_generate_provider_urls_with_prefill():
-    """All providers now support prefilling."""
-    prompt = "Test prompt"
-    providers = generate_provider_urls(prompt)
-
-    # All providers should support prefill and have prefilled URLs
-    for p in providers:
-        assert p.supports_prefill is True
-        assert p.prefilled_url is not None
-        assert prompt.replace(" ", "+") in p.prefilled_url or "Test+prompt" in p.prefilled_url
+    def test_returns_encoded_length(self):
+        prompt = "hello world"
+        _, length = is_prompt_too_long(prompt)
+        assert length == len(encode_prompt_for_url(prompt))

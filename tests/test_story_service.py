@@ -524,3 +524,103 @@ class TestGenerateStoryWithVariables:
         assert "Genre" in extra_context
         assert extra_context["Genre"] == "comedy"
 
+
+# ---------------------------------------------------------------------------
+# get_cards_for_story_with_strategy
+# ---------------------------------------------------------------------------
+
+
+from anki_short_story.story_service import get_cards_for_story_with_strategy
+
+
+class TestGetCardsForStoryWithStrategy:
+    """get_cards_for_story_with_strategy() forwards params correctly."""
+
+    _BASE_CONFIG = {
+        "mappings": {"100": {"target_word": "Word", "definition": "Def", "target_sentence": "Sent"}},
+        "card_selection": {"limit": 5},
+    }
+    _FAKE_CARDS = [{"card_id": 1, "word": "apple", "definition": "a fruit",
+                    "sentence": "eat an apple", "again_count": "1"}]
+
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_passes_correct_strategy(self, mock_extract):
+        mock_extract.return_value = (self._FAKE_CARDS, [])
+        col = MagicMock()
+
+        get_cards_for_story_with_strategy(col, self._BASE_CONFIG, "hardest", 0, "exclude")
+
+        assert mock_extract.call_args[1]["strategy"] == "hardest"
+
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_passes_correct_days_back(self, mock_extract):
+        mock_extract.return_value = (self._FAKE_CARDS, [])
+        col = MagicMock()
+
+        get_cards_for_story_with_strategy(col, self._BASE_CONFIG, "most_fails", 3, "exclude")
+
+        assert mock_extract.call_args[1]["days_back"] == 3
+
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_passes_correct_suspended_filter(self, mock_extract):
+        mock_extract.return_value = (self._FAKE_CARDS, [])
+        col = MagicMock()
+
+        get_cards_for_story_with_strategy(col, self._BASE_CONFIG, "most_fails", 0, "only")
+
+        assert mock_extract.call_args[1]["suspended"] == "only"
+
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_passes_deck_id(self, mock_extract):
+        mock_extract.return_value = (self._FAKE_CARDS, [])
+        col = MagicMock()
+
+        get_cards_for_story_with_strategy(col, self._BASE_CONFIG, "most_fails", 0, "exclude", deck_id=42)
+
+        assert mock_extract.call_args[1]["deck_id"] == 42
+
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_returns_cards_and_unmapped(self, mock_extract):
+        unmapped = ["UnknownType"]
+        mock_extract.return_value = (self._FAKE_CARDS, unmapped)
+        col = MagicMock()
+
+        cards, returned_unmapped = get_cards_for_story_with_strategy(
+            col, self._BASE_CONFIG, "most_fails", 0, "exclude"
+        )
+
+        assert cards == self._FAKE_CARDS
+        assert returned_unmapped == unmapped
+
+    @patch("anki_short_story.card_strategies.is_fsrs_enabled")
+    @patch("anki_short_story.card_strategies.has_cards_by_strategy")
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_no_cards_calls_has_cards_by_strategy(self, mock_extract, mock_has, mock_fsrs):
+        mock_extract.return_value = ([], [])
+        mock_has.return_value = False
+        mock_fsrs.return_value = False
+        col = MagicMock()
+
+        cards, _ = get_cards_for_story_with_strategy(
+            col, self._BASE_CONFIG, "most_fails", 0, "exclude", deck_id=1
+        )
+
+        assert cards == []
+        mock_has.assert_called_once()
+
+    @patch("anki_short_story.card_strategies.is_fsrs_enabled")
+    @patch("anki_short_story.card_strategies.has_cards_by_strategy")
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_fsrs_strategy_no_cards_checks_fsrs_enabled(self, mock_extract, mock_has, mock_fsrs):
+        mock_extract.return_value = ([], [])
+        mock_has.return_value = True
+        mock_fsrs.return_value = False
+        col = MagicMock()
+
+        cards, _ = get_cards_for_story_with_strategy(
+            col, self._BASE_CONFIG, "hardest", 0, "exclude", deck_id=1
+        )
+
+        assert cards == []
+        mock_fsrs.assert_called_once()
+
