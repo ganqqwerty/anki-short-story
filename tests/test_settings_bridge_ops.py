@@ -7,7 +7,7 @@ suggest_tweak bug to go unnoticed: suggest_tweak() returns a 3-tuple
 but the module was returning it raw instead of converting to a dict.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 

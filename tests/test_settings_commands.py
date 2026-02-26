@@ -278,8 +278,9 @@ class TestDispatchOp:
         assert result["prompt"] == "Make the story shorter"
 
     def test_unknown_op_raises_value_error(self):
-        from anki_short_story.settings.commands import _dispatch_op
         import pytest
+
+        from anki_short_story.settings.commands import _dispatch_op
 
         with pytest.raises(ValueError, match="Unknown async op"):
             _dispatch_op("nonexistent_op", {}, lambda pct, msg: None)

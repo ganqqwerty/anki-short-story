@@ -270,7 +270,9 @@ class TestRegenerateHoboPrompt:
 
     def test_handle_regenerate_hobo_prompt(self):
         """Test that handler spawns background thread."""
-        from anki_short_story.story_dialog_commands import _handle_regenerate_hobo_prompt
+        from anki_short_story.story_dialog_commands import (
+            _handle_regenerate_hobo_prompt,
+        )
 
         eval_fn = MagicMock()
         card_ids = [1, 2, 3]

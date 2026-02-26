@@ -123,6 +123,7 @@ def build_initial_state(config: dict[str, Any]) -> str:
         addon_dir, log_file_path, version.
     """
     from aqt import mw
+
     from .._version import __version__
 
     note_types = _build_note_types(mw)

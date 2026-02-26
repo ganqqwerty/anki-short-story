@@ -6,7 +6,6 @@ These patterns belong to the old PyQt tab-based architecture.
 """
 
 import ast
-from pathlib import Path
 
 from .conftest import ADDON_DIR
 

@@ -5,13 +5,13 @@ See DEBUGGING.md at the project root for how to connect this to Anki
 and how to attach a debugger.
 """
 
-from ._version import __version__  # noqa: F401  # re-exported for external callers
-
 import logging
 import logging.handlers
 import os
 import sys
 from pathlib import Path
+
+from ._version import __version__  # noqa: F401  # re-exported for external callers
 
 # ---------------------------------------------------------------------------
 # Logging setup — INFO by default, DEBUG toggled via config (see _apply_log_level)

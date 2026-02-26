@@ -11,12 +11,12 @@ Forbidden: UI_MODULES, SETTINGS_MODULES, and other SETTINGS_TAB modules
 
 from .conftest import (
     ADDON_DIR,
-    UI_MODULES,
     SETTINGS_MODULES,
     SETTINGS_TAB_MODULES,
-    get_all_imports,
-    _resolve_relative_import,
+    UI_MODULES,
     _classify_import,
+    _resolve_relative_import,
+    get_all_imports,
 )
 
 COMMANDS_PY = ADDON_DIR / "settings" / "commands.py"

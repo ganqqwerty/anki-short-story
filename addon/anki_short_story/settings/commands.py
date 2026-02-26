@@ -215,10 +215,12 @@ def _dispatch_op(
         return voices
 
     if op == "test_voice":
-        from ..tts import generate_speech, save_tts_audio
         import os
+
         from aqt import mw
         from aqt.sound import av_player
+
+        from ..tts import generate_speech, save_tts_audio
         provider = payload.get("provider", "")
         api_key = payload.get("api_key", "")
         model = payload.get("model", "")
@@ -247,6 +249,7 @@ def _dispatch_op(
 
     if op == "auto_map_field":
         from aqt import mw
+
         from ..settings.auto_mapping import auto_map_note_type
         model_id: int = payload.get("model_id", 0)
         llm_config: dict[str, Any] = payload.get("llm_config", {})

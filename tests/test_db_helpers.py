@@ -7,8 +7,9 @@ immediately visible.
 Tests run outside Anki via mocks in conftest.py.
 """
 
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 
 from anki_short_story.db_helpers import (
     get_all_decks,
