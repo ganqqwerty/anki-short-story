@@ -76,6 +76,52 @@ Pure functions in `problematic_cards.py`, `prompt.py`, and `story_dialog_command
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
 testable. UI modules (`congrats_page.py`, `reviewer_menu.py`, settings) require Anki and are verified manually.
 
+### E2E tests (require full Anki runtime + Qt)
+
+`e2e/` exercises the complete add-on stack: real `aqt.mw`, real `anki.Collection`,
+real Qt widgets, real `AnkiWebView`, and real add-on hook registration. The Anki
+application is started in-process via `aqt._run(exec=False)` — which initialises
+everything without entering the Qt event loop.
+
+**What's covered:**
+
+| Test | What it verifies |
+|------|-----------------|
+| `test_open_if_cards_returns_false_*` | `open_if_cards()` gate when no mapped cards exist |
+| `test_open_if_cards_returns_true_*` | Dialog opens and is visible when mapped cards exist |
+| `test_dialog_is_non_modal` | `setModal(False)` confirmed on real QDialog |
+| `test_dialog_html_contains_expected_ui_elements` | Template renders into AnkiWebView correctly |
+| `test_close_button_hides_dialog` | `QTest.mouseClick()` on real QPushButton |
+| `test_generate_story_command_calls_llm` | pycmd bridge dispatches to LLM (mocked) |
+| `test_refresh_cards_command_does_not_crash` | refresh_cards pycmd survives with real mw |
+| `test_settings_dialog_creates_and_shows` | SettingsDialog is a real visible QDialog |
+| `test_initial_state_injected_into_webview` | HTML contains `window.__INITIAL_STATE__` |
+| `test_initial_state_has_required_keys` | `build_initial_state()` JSON has required keys |
+| `test_save_command_writes_config` | `settings_save` pycmd calls `writeConfig` |
+
+**Run e2e tests only:**
+
+```bash
+export UV=/Applications/Anki.app/Contents/MacOS/uv
+$UV run pytest e2e/ -v
+```
+
+**Run full suite (unit + arch + e2e):**
+
+```bash
+$UV run pytest
+```
+
+**Outside Anki's uv:** e2e tests skip automatically with `"No module named 'aqt'"`.
+
+```bash
+python -m pytest e2e/ -v   # SKIPPED (No module named 'aqt')
+```
+
+The `e2e/conftest.py` creates an isolated temp `ANKI_BASE` directory per session,
+symlinks the add-on, and starts Anki with a fresh profile. All tests share one
+session-scoped Anki instance to avoid the ~4s startup cost per test.
+
 ### Integration tests (require Anki runtime)
 
 `tests/test_integration_story_generation.py` opens a real `anki.Collection` on a temp

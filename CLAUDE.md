@@ -96,6 +96,11 @@ tests/
     test_rule12_deleted_tab_files.py
     test_rule13_settings_commands_pure_only.py
     test_rule14_leaf_modules.py
+e2e/
+  __init__.py                    — empty package marker
+  conftest.py                    — Anki session setup (anki_base, anki_app, anki_mw, collection_with_cards fixtures)
+  test_story_dialog.py           — StoryWebDialog e2e tests (real Qt widgets, QTest clicks)
+  test_settings_dialog.py        — SettingsDialog e2e tests (real QDialog, build_initial_state)
 scripts/
   release.py                     — build validated .ankiaddon packages
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
