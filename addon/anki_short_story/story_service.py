@@ -194,7 +194,7 @@ def generate_story(
     template = llm_config.get("prompt_template", "")
     logger.debug("Prompt template (first 200 chars): %s...", template[:200])
 
-    variable_context = _build_variable_context(config)
+    variable_context = build_variable_context(config)
     prompt = render_prompt(card_data, template, extra_context=variable_context)
     if prompt is None:
         logger.debug("generate_story: render_prompt returned None (invalid template)")
@@ -292,7 +292,7 @@ def render_story_prompt(
     return render_prompt(cards, template, extra_context=extra_context)
 
 
-def _build_variable_context(config: dict) -> dict[str, str]:
+def build_variable_context(config: dict) -> dict[str, str]:
     """Build a dict of randomly-chosen values from prompt_variables in config.
 
     Each variable contributes one randomly-selected value to the context.
@@ -316,7 +316,9 @@ def _build_variable_context(config: dict) -> dict[str, str]:
     return context
 
 
-def render_prompt_preview(template: str, variables: list[dict]) -> Union[str, None]:
+def render_prompt_preview(
+    template: str, variables: list[dict]
+) -> tuple[Union[str, None], dict[str, str]]:
     """Render a prompt template with sample variable values for preview.
 
     Used by the settings Prompt tab to show what the prompt will look like
@@ -327,13 +329,14 @@ def render_prompt_preview(template: str, variables: list[dict]) -> Union[str, No
         variables: List of ``{name, values}`` dicts.
 
     Returns:
-        Rendered prompt string with sample variable values, or None if invalid.
+        Tuple of (rendered_text_or_None, choices_used). choices_used maps
+        variable name to the randomly-chosen value that was used in the render.
     """
     from .prompt import render_prompt
 
     config = {"prompt_variables": variables}
-    extra_context = _build_variable_context(config)
-    return render_prompt([], template, extra_context=extra_context)
+    extra_context = build_variable_context(config)
+    return render_prompt([], template, extra_context=extra_context), extra_context
 
 
 def test_api_connection(config: dict) -> Union[str, None]:

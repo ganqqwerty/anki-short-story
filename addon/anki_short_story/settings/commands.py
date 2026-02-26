@@ -380,7 +380,7 @@ def _handle_prompt_preview(
     eval_fn: Callable[[str], None],
 ) -> None:
     """Render a prompt preview and return result via window.onPreviewResult."""
-    from ..story_service import _build_variable_context, render_prompt_preview
+    from ..story_service import render_prompt_preview
 
     try:
         payload = json.loads(payload_str)
@@ -392,11 +392,10 @@ def _handle_prompt_preview(
     template_str: str = payload.get("template", "")
     variables: list[dict[str, Any]] = payload.get("variables", [])
 
-    rendered = render_prompt_preview(template_str, variables)
+    rendered, choices = render_prompt_preview(template_str, variables)
     if rendered is None:
         result = {"error": "Invalid template — could not render.", "prompt_text": None}
     else:
-        choices = _build_variable_context({"prompt_variables": variables})
         result = {"prompt_text": rendered, "variable_choices": choices}
     eval_fn(f"window.onPreviewResult({json.dumps(result)})")
 

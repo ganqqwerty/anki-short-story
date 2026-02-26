@@ -14,7 +14,6 @@ from anki_short_story.llm import (
     _call_grok,
     _call_openai,
     _call_qwen,
-    call_llm,
 )
 
 
@@ -26,72 +25,6 @@ def _mock_response(data: dict):
     mock.__exit__ = MagicMock(return_value=False)
     return mock
 
-
-# ---------------------------------------------------------------------------
-# Dispatch tests
-# ---------------------------------------------------------------------------
-
-class TestCallLlmDispatch:
-
-    @patch("anki_short_story.llm._call_openai")
-    def test_dispatches_to_openai(self, mock_fn):
-        mock_fn.return_value = ("openai response", None)
-        result = call_llm("hello", {"provider": "openai"})
-        mock_fn.assert_called_once()
-        assert result == "openai response"
-
-    @patch("anki_short_story.llm._call_gemini")
-    def test_dispatches_to_gemini(self, mock_fn):
-        mock_fn.return_value = ("gemini response", None)
-        result = call_llm("hello", {"provider": "gemini"})
-        mock_fn.assert_called_once()
-        assert result == "gemini response"
-
-    @patch("anki_short_story.llm._call_anthropic")
-    def test_dispatches_to_anthropic(self, mock_fn):
-        mock_fn.return_value = ("anthropic response", None)
-        result = call_llm("hello", {"provider": "anthropic"})
-        mock_fn.assert_called_once()
-        assert result == "anthropic response"
-
-    @patch("anki_short_story.llm._call_grok")
-    def test_dispatches_to_grok(self, mock_fn):
-        mock_fn.return_value = ("grok response", None)
-        result = call_llm("hello", {"provider": "grok"})
-        mock_fn.assert_called_once()
-        assert result == "grok response"
-
-    @patch("anki_short_story.llm._call_deepseek")
-    def test_dispatches_to_deepseek(self, mock_fn):
-        mock_fn.return_value = ("deepseek response", None)
-        result = call_llm("hello", {"provider": "deepseek"})
-        mock_fn.assert_called_once()
-        assert result == "deepseek response"
-
-    @patch("anki_short_story.llm._call_qwen")
-    def test_dispatches_to_qwen(self, mock_fn):
-        mock_fn.return_value = ("qwen response", None)
-        result = call_llm("hello", {"provider": "qwen"})
-        mock_fn.assert_called_once()
-        assert result == "qwen response"
-
-    @patch("anki_short_story.llm._call_gigachat")
-    def test_dispatches_to_gigachat(self, mock_fn):
-        mock_fn.return_value = ("gigachat response", None)
-        result = call_llm("hello", {"provider": "gigachat"})
-        mock_fn.assert_called_once()
-        assert result == "gigachat response"
-
-    def test_unknown_provider_returns_none(self):
-        result = call_llm("hello", {"provider": "unknown"})
-        assert result is None
-
-    @patch("anki_short_story.llm._call_openai")
-    def test_defaults_to_openai(self, mock_fn):
-        mock_fn.return_value = ("default", None)
-        result = call_llm("hello", {})
-        mock_fn.assert_called_once()
-        assert result == "default"
 
 
 # ---------------------------------------------------------------------------

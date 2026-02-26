@@ -352,7 +352,7 @@ class StoryWebDialog(QDialog):
         from .card_strategies import is_fsrs_enabled
         from .story_service import (
             DEFAULT_PROMPT,
-            _build_variable_context,
+            build_variable_context,
             render_story_prompt,
         )
 
@@ -374,7 +374,7 @@ class StoryWebDialog(QDialog):
                 # Fallback to default prompt if empty
                 template_str = DEFAULT_PROMPT
 
-            variable_context = _build_variable_context(config)
+            variable_context = build_variable_context(config)
             rendered_prompt = render_story_prompt(self.cards, template_str, extra_context=variable_context)
 
             if not rendered_prompt:

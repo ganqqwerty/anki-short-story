@@ -218,37 +218,37 @@ class TestLLMProviderSettingRespected:
     @patch("anki_short_story.llm._call_openai")
     def test_provider_openai_calls_openai(self, mock_openai):
         """When provider='openai', should call OpenAI API."""
-        from anki_short_story.llm import call_llm
+        from anki_short_story.llm import call_llm_v2
 
         mock_openai.return_value = ("story from openai", None)
 
         config = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o", "max_tokens": 1000}
         messages = [{"role": "user", "content": "test"}]
 
-        result = call_llm(messages, config)
+        result = call_llm_v2(messages, config)
 
-        assert result == "story from openai"
+        assert result.content == "story from openai"
         mock_openai.assert_called_once()
 
     @patch("anki_short_story.llm._call_gemini")
     def test_provider_gemini_calls_gemini(self, mock_gemini):
         """When provider='gemini', should call Gemini API."""
-        from anki_short_story.llm import call_llm
+        from anki_short_story.llm import call_llm_v2
 
         mock_gemini.return_value = ("story from gemini", None)
 
         config = {"provider": "gemini", "api_key": "test-key", "model": "gemini-pro", "max_tokens": 1000}
         messages = [{"role": "user", "content": "test"}]
 
-        result = call_llm(messages, config)
+        result = call_llm_v2(messages, config)
 
-        assert result == "story from gemini"
+        assert result.content == "story from gemini"
         mock_gemini.assert_called_once()
 
     @patch("anki_short_story.llm._call_anthropic")
     def test_provider_anthropic_calls_anthropic(self, mock_anthropic):
         """When provider='anthropic', should call Anthropic API."""
-        from anki_short_story.llm import call_llm
+        from anki_short_story.llm import call_llm_v2
 
         mock_anthropic.return_value = ("story from claude", None)
 
@@ -260,9 +260,9 @@ class TestLLMProviderSettingRespected:
         }
         messages = [{"role": "user", "content": "test"}]
 
-        result = call_llm(messages, config)
+        result = call_llm_v2(messages, config)
 
-        assert result == "story from claude"
+        assert result.content == "story from claude"
         mock_anthropic.assert_called_once()
 
 
@@ -277,14 +277,14 @@ class TestMaxTokensRespected:
     @patch("anki_short_story.llm._call_openai")
     def test_openai_receives_max_tokens(self, mock_openai):
         """OpenAI should receive max_tokens from config."""
-        from anki_short_story.llm import call_llm
+        from anki_short_story.llm import call_llm_v2
 
         mock_openai.return_value = ("story", None)
 
         config = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o", "max_tokens": 3000}
         messages = [{"role": "user", "content": "test"}]
 
-        call_llm(messages, config)
+        call_llm_v2(messages, config)
 
         # Verify max_tokens was passed via config
         call_args = mock_openai.call_args
@@ -293,14 +293,14 @@ class TestMaxTokensRespected:
     @patch("anki_short_story.llm._call_gemini")
     def test_gemini_receives_max_tokens(self, mock_gemini):
         """Gemini should receive max_tokens from config."""
-        from anki_short_story.llm import call_llm
+        from anki_short_story.llm import call_llm_v2
 
         mock_gemini.return_value = ("story", None)
 
         config = {"provider": "gemini", "api_key": "test-key", "model": "gemini-pro", "max_tokens": 2500}
         messages = [{"role": "user", "content": "test"}]
 
-        call_llm(messages, config)
+        call_llm_v2(messages, config)
 
         # Verify max_tokens was passed via config
         call_args = mock_gemini.call_args
@@ -309,7 +309,7 @@ class TestMaxTokensRespected:
     @patch("anki_short_story.llm._call_anthropic")
     def test_anthropic_receives_max_tokens(self, mock_anthropic):
         """Anthropic should receive max_tokens from config."""
-        from anki_short_story.llm import call_llm
+        from anki_short_story.llm import call_llm_v2
 
         mock_anthropic.return_value = ("story", None)
 
@@ -321,7 +321,7 @@ class TestMaxTokensRespected:
         }
         messages = [{"role": "user", "content": "test"}]
 
-        call_llm(messages, config)
+        call_llm_v2(messages, config)
 
         # Verify max_tokens was passed via config
         call_args = mock_anthropic.call_args

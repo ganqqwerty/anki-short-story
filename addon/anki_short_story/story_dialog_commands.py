@@ -207,7 +207,7 @@ def _handle_generate(
         def _update_ui():
             if error:
                 eval_fn(
-                    f"document.getElementById('story-status').innerText = 'Error: {error}';"
+                    f"document.getElementById('story-status').innerText = {json.dumps('Error: ' + error)};"
                     "onStoryComplete(false);"
                 )
             elif story:
@@ -259,7 +259,7 @@ def _handle_tweak(
         def _update_ui():
             if error:
                 eval_fn(
-                    f"document.getElementById('story-status').innerText = 'Error: {error}';"
+                    f"document.getElementById('story-status').innerText = {json.dumps('Error: ' + error)};"
                     "onStoryComplete(false);"
                 )
             elif story:
@@ -404,8 +404,8 @@ def _handle_tts_play(
 
         def _update_tts_ui():
             if error or audio_bytes is None:
-                safe_error = (error or "No audio data received").replace("'", "\\'").replace("\n", " ")
-                eval_fn(f"onTTSError('{safe_error}');")
+                safe_error = error or "No audio data received"
+                eval_fn(f"onTTSError({json.dumps(safe_error)});")
                 return
 
             provider = tts_config.get("provider", "")
@@ -426,11 +426,8 @@ def _handle_tts_play(
             file_path = save_tts_audio(audio_bytes, temp_dir, voice_name, is_wav=is_wav)
             b64_audio = base64.b64encode(audio_bytes).decode("ascii")
 
-            # Escape file path for JS string
-            safe_path = file_path.replace("\\", "\\\\").replace("'", "\\'")
-
             eval_fn(
-                f"onTTSReady('{b64_audio}', '{mime_type}', '{safe_path}');"
+                f"onTTSReady({json.dumps(b64_audio)}, {json.dumps(mime_type)}, {json.dumps(file_path)});"
             )
 
         mw.taskman.run_on_main(_update_tts_ui)
@@ -467,5 +464,4 @@ def _handle_tts_download(
             logger.debug("TTS audio saved to %s", save_path)
         except OSError as e:
             logger.debug("Failed to save TTS audio: %s", e)
-            safe_error = str(e).replace("'", "\\'")
-            eval_fn(f"onTTSError('Save failed: {safe_error}');")
+            eval_fn(f"onTTSError({json.dumps('Save failed: ' + str(e))});")

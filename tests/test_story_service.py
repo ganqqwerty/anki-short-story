@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from anki_short_story.errors import LLMResult, auth_error
 from anki_short_story.story_service import (
-    _build_variable_context,
+    build_variable_context,
     generate_story,
     get_card_data_by_ids,
     refine_story,
@@ -394,12 +394,12 @@ class TestRefineStory:
 
 
 # ---------------------------------------------------------------------------
-# _build_variable_context — random variable value selection
+# build_variable_context — random variable value selection
 # ---------------------------------------------------------------------------
 
 
 class TestBuildVariableContext:
-    """Tests for _build_variable_context()."""
+    """Tests for build_variable_context()."""
 
     def test_returns_one_value_per_variable(self):
         config = {
@@ -408,7 +408,7 @@ class TestBuildVariableContext:
                 {"name": "Protagonist", "values": ["Anna"]},
             ]
         }
-        ctx = _build_variable_context(config)
+        ctx = build_variable_context(config)
         assert "Genre" in ctx
         assert ctx["Genre"] in ("comedy", "drama")
         assert "Protagonist" in ctx
@@ -421,18 +421,18 @@ class TestBuildVariableContext:
                 {"name": "Genre", "values": ["comedy"]},
             ]
         }
-        ctx = _build_variable_context(config)
+        ctx = build_variable_context(config)
         assert "Empty" not in ctx
         assert "Genre" in ctx
 
     def test_returns_empty_dict_when_no_variables(self):
         config = {"prompt_variables": []}
-        ctx = _build_variable_context(config)
+        ctx = build_variable_context(config)
         assert ctx == {}
 
     def test_returns_empty_dict_when_key_missing(self):
         config = {}
-        ctx = _build_variable_context(config)
+        ctx = build_variable_context(config)
         assert ctx == {}
 
     def test_randomness_across_calls(self):
@@ -444,7 +444,7 @@ class TestBuildVariableContext:
         }
         values_seen = set()
         for _ in range(50):
-            ctx = _build_variable_context(config)
+            ctx = build_variable_context(config)
             values_seen.add(ctx["Mood"])
         assert len(values_seen) > 1, "Expected different values to be chosen randomly"
 
@@ -460,26 +460,37 @@ class TestRenderPromptPreview:
     def test_renders_with_variable_values(self):
         template = "Genre: {{ Genre }}. Words: {% for card in cards %}{{ card.word }}{% endfor %}"
         variables = [{"name": "Genre", "values": ["comedy"]}]
-        result = render_prompt_preview(template, variables)
-        assert result is not None
-        assert "comedy" in result
+        rendered, choices = render_prompt_preview(template, variables)
+        assert rendered is not None
+        assert "comedy" in rendered
+        assert choices == {"Genre": "comedy"}
 
     def test_returns_none_for_invalid_template(self):
         template = "{% for card in cards %}"  # missing endfor
         variables = []
-        result = render_prompt_preview(template, variables)
-        assert result is None
+        rendered, choices = render_prompt_preview(template, variables)
+        assert rendered is None
 
     def test_empty_variables_works(self):
         template = "{% for card in cards %}{{ card.word }}{% endfor %}"
-        result = render_prompt_preview(template, [])
-        assert result is not None  # no cards, but valid template
+        rendered, choices = render_prompt_preview(template, [])
+        assert rendered is not None  # no cards, but valid template
+        assert choices == {}
 
     def test_variable_with_single_value_always_chosen(self):
         template = "{{ Protagonist }}"
         variables = [{"name": "Protagonist", "values": ["Helga"]}]
-        result = render_prompt_preview(template, variables)
-        assert result == "Helga"
+        rendered, choices = render_prompt_preview(template, variables)
+        assert rendered == "Helga"
+        assert choices == {"Protagonist": "Helga"}
+
+    def test_choices_match_rendered_text(self):
+        """The choices returned must be the same values used in rendering."""
+        template = "{{ Mood }}"
+        variables = [{"name": "Mood", "values": ["happy", "sad", "tense"]}]
+        rendered, choices = render_prompt_preview(template, variables)
+        assert rendered is not None
+        assert rendered == choices["Mood"]
 
 
 # ---------------------------------------------------------------------------

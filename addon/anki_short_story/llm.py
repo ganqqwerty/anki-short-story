@@ -89,51 +89,6 @@ def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInf
         )
 
 
-def call_llm(
-    prompt: Union[str, list[dict[str, str]]],
-    config: dict,
-) -> Union[str, None]:
-    """Call LLM API based on provider in config.
-
-    Args:
-        prompt: Either a string (converted to single user message) or a messages list
-        config: LLM config dict with keys: provider, api_key, model, max_tokens
-
-    Returns:
-        Assistant's message content, or None on error (backward compatible).
-
-    Note:
-        This function is backward compatible and returns str | None. For structured
-        error information, use call_llm_v2() instead.
-    """
-    provider = config.get("provider", "openai")
-    model = config.get("model", "")
-    prompt_length = len(prompt) if isinstance(prompt, str) else sum(len(m.get("content", "")) for m in prompt)
-    logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
-
-    if provider == "openai":
-        content, error = _call_openai(prompt, config)
-    elif provider == "gemini":
-        content, error = _call_gemini(prompt, config)
-    elif provider == "anthropic":
-        content, error = _call_anthropic(prompt, config)
-    elif provider == "grok":
-        content, error = _call_grok(prompt, config)
-    elif provider == "deepseek":
-        content, error = _call_deepseek(prompt, config)
-    elif provider == "qwen":
-        content, error = _call_qwen(prompt, config)
-    elif provider == "gigachat":
-        content, error = _call_gigachat(prompt, config)
-    else:
-        content, error = None, None
-
-    if error:
-        logger.debug("call_llm: %s", error.debug_message)
-    if content:
-        logger.debug("call_llm: response length=%d", len(content))
-    return content
-
 
 def call_llm_v2(
     prompt: Union[str, list[dict[str, str]]],
