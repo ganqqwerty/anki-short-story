@@ -27,11 +27,11 @@ on first run, and caches everything.  Subsequent runs are fast.
 | Module / function | What's verified |
 |---|---|
 | **problematic_cards.py** ||
-| `_strip_html` | Tag removal, whitespace collapsing, edge cases |
+| `strip_html` | Tag removal, whitespace collapsing, edge cases |
 | **prompt.py** ||
 | `render_prompt` | Jinja2 template rendering, loops, conditionals, loop variables (loop.last, loop.index), invalid syntax handling |
 | **story_service.py** ||
-| `filter_cards_by_ids` | Card filtering for interactive word removal, None handling, empty list, order preservation, field preservation |
+| `get_card_data_by_ids` | Card filtering for interactive word removal, None handling, empty list, order preservation, field preservation |
 | `generate_story` | API key validation, card extraction, filtering, prompt rendering, LLM call, error handling |
 | **story_dialog_commands.py** ||
 | Bridge command parsing | generate_story: and open_browser: command formats, JSON parsing, large IDs |
@@ -51,6 +51,7 @@ normal Python process — no running Anki required.
 - `test_story_dialog_rendering.py` - Tests for story dialog HTML rendering
 - `test_prompt_enhancer.py` - Tests for LLM-based prompt enhancement
 - `test_prompt_validator.py` - Tests for prompt template validation
+- `test_prompt_tab.py` - Tests for prompt bridge handlers in settings/commands.py
 - `test_auto_mapping_mapper.py` - Tests for auto-mapping orchestration
 - `test_auto_mapping_parser.py` - Tests for LLM response parsing
 - `test_auto_mapping_prompt.py` - Tests for auto-mapping prompt construction
@@ -134,6 +135,37 @@ Coverage is configured in `pyproject.toml` under `[tool.coverage.*]`:
 - Omits: `vendor/` (bundled dependencies)
 
 Use the `/coverage` slash command in Claude Code for an AI-assisted analysis that classifies uncovered lines as either actionable (needs tests) or acceptable (UI/Anki integration glue).
+
+---
+
+## SonarQube (static analysis + coverage)
+
+`sonar-project.properties` configures a local SonarQube instance at `http://localhost:9000`.
+
+**Prerequisites**: SonarQube server running locally and `sonar-scanner` CLI installed (`brew install sonar-scanner`).
+
+**Step 1 — generate the XML coverage report** (SonarQube requires this format):
+
+```bash
+$UV run pytest --cov --cov-report=xml   # writes coverage.xml
+```
+
+**Step 2 — run the scanner:**
+
+```bash
+sonar-scanner
+```
+
+Results appear at **http://localhost:9000/dashboard?id=anki-short-story**.
+
+Key settings from `sonar-project.properties`:
+
+| Setting | Value |
+|---------|-------|
+| `sonar.sources` | `addon/anki_short_story` |
+| `sonar.tests` | `tests` |
+| `sonar.exclusions` | `**/vendor/**`, `__pycache__`, `.pyc`, `.pytest_cache`, `.venv` |
+| `sonar.python.coverage.reportPaths` | `coverage.xml` |
 
 ---
 

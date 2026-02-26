@@ -56,17 +56,33 @@ addon/
       markupsafe/                — Jinja2 dependency
 tests/
   conftest.py                    — mocks aqt/anki so tests run outside Anki
-  test_problematic_cards.py      — tests fo
+  test_problematic_cards.py      — tests for strip_html and field extraction utilities
   test_prompt.py                 — tests for Jinja2 prompt rendering
-  test_bridge_commands.py        — tests for bridge command parsing
   test_story_service.py          — tests for story generation logic
+  test_story_dialog_commands.py  — tests for story dialog pycmd() dispatcher
+  test_settings_commands.py      — tests for settings pycmd() dispatcher
+  test_story_dialog_rendering.py — tests for story dialog HTML rendering
   test_prompt_enhancer.py        — tests for LLM-based prompt enhancement
   test_prompt_validator.py       — tests for prompt template validation
+  test_prompt_tab.py             — tests for prompt bridge handlers in settings/commands.py
   test_auto_mapping_mapper.py    — tests for auto-mapping orchestration
   test_auto_mapping_parser.py    — tests for LLM response parsing
   test_auto_mapping_prompt.py    — tests for auto-mapping prompt construction
   test_auto_mapping_sampler.py   — tests for sample card fetching
   test_config_migration.py       — tests for config migration
+  test_card_strategies.py        — tests for card selection strategies
+  test_llm.py                    — tests for LLM API integration (provider dispatch, HTTP parsing)
+  test_templates.py              — tests for HTML template rendering
+  test_tts.py                    — tests for TTS API integration (3 providers)
+  test_hobo_mode.py              — tests for Hobo Mode detection and URL generation
+  test_db_helpers.py             — living API contract for all col.* methods used by the add-on
+  test_errors.py                 — tests for structured error types
+  test_settings_defaults.py      — tests for settings default values
+  test_settings_respected.py     — tests for settings being respected in logic
+  test_settings_bridge_ops.py    — tests for settings bridge command operations
+  test_settings_orphans.py       — tests for orphaned settings detection
+  test_reset_defaults.py         — tests for resetting config to defaults
+  test_integration_story_generation.py — integration tests against real anki.Collection
   test_architecture/             — architecture boundary enforcement (14 active rules: 1, 4–7, 9–14)
     conftest.py                  — layer defs, AST helpers, shared functions
     test_rule1_no_anki_at_module_level.py
@@ -242,6 +258,11 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
             "model": "gemini-2.5-flash-preview-tts"
         }
     },
+    "prompt_variables": [            # user-defined variables for the prompt template
+        {"name": "Story_Genre", "values": ["short story", "mystery story"]},
+        # On each generation, one value per variable is chosen randomly
+        # and injected into the Jinja2 template context (e.g. {{ Story_Genre }})
+    ],
     "show_story_on_congrats": true,  # auto-open story dialog after review
     "always_show_hobo_mode": false,  # show Hobo Mode even when API key is set
     "clickable_words_in_story": true, # make target words in story clickable
@@ -259,6 +280,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 - Field mappings: `config.get("mappings", {})`
 - LLM settings: `config.get("llm", {})`
 - Card selection: `config.get("card_selection", {})`
+- Prompt variables: `config.get("prompt_variables", [])`
 - Show story on congrats: `config.get("show_story_on_congrats", True)`
 - Tweaks: `config.get("tweaks", [])`
 - Debug logging: `config.get("debug_logging", False)`

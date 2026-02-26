@@ -129,7 +129,7 @@ templates/
 
 **Why**: API calls can take 2-10 seconds. Blocking the main thread would freeze Anki's UI.
 
-**Implementation**: `story_dialog_commands.py` spawns `threading.Thread` for `call_llm()`.
+**Implementation**: `story_dialog_commands.py` spawns `threading.Thread` for `call_llm_v2()` (via `story_service.generate_story()`).
 
 **Benefits**:
 - UI remains responsive during API calls
@@ -256,9 +256,9 @@ templates/
 **`llm.py`**
 - `strip_llm_fences(text)` - Removes markdown code fences from LLM responses
   - Shared utility used by `prompt_enhancer` and `auto_mapping/parser`
-- `call_llm(prompt, config)` - Dispatcher function
+- `call_llm_v2(prompt, config)` - Dispatcher function
   - Routes to provider-specific function based on `config["provider"]`
-  - Returns: LLM response text or None
+  - Returns: `LLMResult` (content on success, error on failure)
 - `_call_openai(...)` - OpenAI Chat Completions API
 - `_call_gemini(...)` - Google Gemini API
 - `_call_anthropic(...)` - Anthropic Messages API
@@ -535,6 +535,8 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         # and injected into the Jinja2 template context (e.g. {{ Genre }})
     ],
     "show_story_on_congrats": true,  # auto-open story dialog after review
+    "always_show_hobo_mode": false,  # show Hobo Mode even when API key is set
+    "clickable_words_in_story": true, # make target words in story clickable
     "tweaks": [              # tweak buttons shown after story generation
         {"label": "Shorter", "prompt": "Make the story shorter"},
         {"label": "Simpler", "prompt": "Use simpler vocabulary"}
@@ -549,6 +551,8 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 - Card selection: `config.get("card_selection", {})`
 - Prompt variables: `config.get("prompt_variables", [])`
 - Show story on congrats: `config.get("show_story_on_congrats", True)`
+- Always show hobo mode: `config.get("always_show_hobo_mode", False)`
+- Clickable words: `config.get("clickable_words_in_story", True)`
 - Tweaks: `config.get("tweaks", [])`
 - Debug logging: `config.get("debug_logging", False)`
 
@@ -582,7 +586,7 @@ There are ~26 Python test files covering pure logic, service orchestration, brid
 - **Card selection**: `test_card_strategies.py` — SQL and FSRS strategy correctness
 - **Field extraction**: `test_problematic_cards.py` — `strip_html()`, field extraction edge cases
 - **Story generation**: `test_story_service.py` — story generation, card filtering, error handling
-- **Bridge commands**: `test_bridge_commands.py`, `test_story_dialog_commands.py` — command parsing, dispatch
+- **Bridge commands**: `test_story_dialog_commands.py`, `test_settings_commands.py` — command parsing, dispatch
 - **Prompt rendering**: `test_prompt.py`, `test_prompt_validator.py`, `test_prompt_tab.py` — Jinja2 templates, validation, preview
 - **LLM integration**: `test_llm.py` — provider dispatch, error handling (mocked HTTP)
 - **TTS integration**: `test_tts.py` — provider dispatch (mocked HTTP)
