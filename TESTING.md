@@ -45,34 +45,66 @@ normal Python process — no running Anki required.
 **Test files**:
 - `test_problematic_cards.py` - Tests for strip_html utility
 - `test_prompt.py` - Tests for Jinja2 prompt rendering
-- `test_bridge_commands.py` - Tests for bridge command parsing
-- `test_story_service.py` - Tests for pure story generation logic
-- `test_story_dialog_commands.py` - Tests for story dialog command dispatcher
+- `test_story_service.py` - Tests for pure story generation logic (incl. build_variable_context, render_prompt_preview, get_cards_for_story_with_strategy)
+- `test_story_dialog_commands.py` - Tests for story dialog pycmd dispatcher (handle_story_command)
+- `test_settings_commands.py` - Tests for settings pycmd dispatcher (handle_settings_command)
 - `test_story_dialog_rendering.py` - Tests for story dialog HTML rendering
 - `test_prompt_enhancer.py` - Tests for LLM-based prompt enhancement
 - `test_prompt_validator.py` - Tests for prompt template validation
-- `test_prompt_tab.py` - Tests for prompt tab bridge commands
 - `test_auto_mapping_mapper.py` - Tests for auto-mapping orchestration
 - `test_auto_mapping_parser.py` - Tests for LLM response parsing
 - `test_auto_mapping_prompt.py` - Tests for auto-mapping prompt construction
 - `test_auto_mapping_sampler.py` - Tests for sample card fetching
 - `test_config_migration.py` - Tests for config migration
 - `test_card_strategies.py` - Tests for card selection strategies
-- `test_llm.py` - Tests for LLM API integration
+- `test_llm.py` - Tests for LLM API integration (provider dispatch, HTTP parsing)
 - `test_templates.py` - Tests for HTML template rendering
-- `test_tts.py` - Tests for text-to-speech API integration
+- `test_tts.py` - Tests for text-to-speech API integration (3 providers, WAV conversion)
 - `test_hobo_mode.py` - Tests for Hobo Mode detection and URL generation
+- `test_db_helpers.py` - Living API contract for all col.* methods used by the add-on
 - `test_errors.py` - Tests for structured error types
 - `test_settings_defaults.py` - Tests for settings default values
 - `test_settings_respected.py` - Tests for settings being respected in logic
 - `test_settings_bridge_ops.py` - Tests for settings bridge command operations
 - `test_settings_orphans.py` - Tests for orphaned settings detection
 - `test_reset_defaults.py` - Tests for resetting config to defaults
+- `test_integration_story_generation.py` - Integration tests against real anki.Collection (skip outside Anki uv)
 - `test_architecture/` - Architecture boundary enforcement (14 active rules: 1, 4–7, 9–14)
 
 Pure functions in `problematic_cards.py`, `prompt.py`, and `story_dialog_commands.py` are tested directly.
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
 testable. UI modules (`congrats_page.py`, `reviewer_menu.py`, settings) require Anki and are verified manually.
+
+### Integration tests (require Anki runtime)
+
+`tests/test_integration_story_generation.py` opens a real `anki.Collection` on a temp
+SQLite file and exercises the full path from SQL queries through field extraction to story
+rendering (LLM call mocked). These tests skip automatically when `anki.collection` is not
+importable, but run inside Anki's uv:
+
+```bash
+/Applications/Anki.app/Contents/MacOS/uv run pytest tests/test_integration_story_generation.py -v
+```
+
+If any test breaks after an Anki upgrade, the failure pinpoints which `col.*` API changed.
+
+### Surviving Anki API changes
+
+`db_helpers.py` wraps every `col.*` API call. `tests/test_db_helpers.py` is a living
+contract for that surface — run it after any Anki upgrade:
+
+```bash
+$UV run pytest tests/test_db_helpers.py tests/test_integration_story_generation.py -v
+```
+
+Additional protection layers:
+1. **Integration tests** (`test_integration_story_generation.py`) run real SQL against a real
+   collection — schema or API changes surface here first.
+2. **mypy + anki-stubs** — the `anki` package ships its own type stubs; `$UV run mypy` uses
+   them and catches API signature changes before runtime.
+3. **col methods used** — `db_helpers.py` has a comment block listing the exact col methods
+   used: `models.all_names_and_ids`, `models.get`, `decks.all_names_and_ids`,
+   `decks.get_current_id`, `decks.name`, `sched._is_finished`.
 
 ### What tests can't catch (manual checks after an Anki update)
 
@@ -209,6 +241,28 @@ $UV run pytest tests/test_architecture/ -v   # run architecture tests only
 ```
 
 When adding a new module, add its name to the appropriate layer set in `tests/test_architecture/conftest.py`. The completeness test (rule 5) will fail until you do.
+
+**Visualizing the import graph (pydeps):**
+
+`pydeps` generates interactive SVG graphs from bytecode and highlights import cycles:
+
+```bash
+$UV run pip install pydeps  # needs graphviz (brew install graphviz)
+
+# Generate SVG of the addon's import graph (3 levels deep)
+$UV run pydeps addon/anki_short_story \
+    --max-module-depth=3 \
+    --no-show \
+    --output /tmp/addon_imports.svg
+
+open /tmp/addon_imports.svg
+```
+
+This complements the automated Rule 4 cycle detection with a human-readable picture.
+
+**Rule 4 note:** The cycle detector uses `get_all_imports` (not just module-level imports), so
+lazy function-level circular imports (e.g. A lazily imports B inside a function, B lazily imports A)
+are also caught.
 
 ---
 
