@@ -217,8 +217,12 @@ def _imports_addon_modules(imports: list[str], forbidden: set[str], source_path:
 
 
 def _get_relative_deps(filepath: Path) -> set[str]:
-    """Return set of addon module names imported at module level (relative imports only)."""
-    imports = get_module_level_imports(filepath)
+    """Return set of addon module names imported anywhere (relative imports only).
+
+    Uses get_all_imports so that lazy function-level circular imports are
+    detected, not just module-level ones.
+    """
+    imports = get_all_imports(filepath)
     deps: set[str] = set()
     for m in imports:
         if m.startswith("."):

@@ -206,10 +206,11 @@ class TestGenerateStoryRandomizeOrder:
         for i in range(10)
     ]
 
+    @patch("random.shuffle")
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
-    def test_shuffles_when_enabled(self, mock_render, mock_llm):
-        """When randomize_order is true, card_data order should be shuffled."""
+    def test_shuffles_when_enabled(self, mock_render, mock_llm, mock_shuffle):
+        """When randomize_order is true, random.shuffle is called on the card list."""
         mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
         config = {
@@ -217,15 +218,13 @@ class TestGenerateStoryRandomizeOrder:
             "card_selection": {"randomize_order": True},
         }
         col = MagicMock()
+        card_data = list(self._CARD_DATA)
 
-        # Run many times — with 10 cards the chance of same order is 1/10! ≈ 0
-        orders = set()
-        for _ in range(5):
-            generate_story(col, config, card_data=list(self._CARD_DATA))
-            rendered_cards = mock_render.call_args[0][0]
-            orders.add(tuple(c["card_id"] for c in rendered_cards))
+        generate_story(col, config, card_data=card_data)
 
-        assert len(orders) > 1, "Expected different card orders across runs"
+        mock_shuffle.assert_called_once()
+        # The argument passed to shuffle must be the card list
+        assert mock_shuffle.call_args[0][0] == card_data
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")

@@ -225,15 +225,18 @@ class TestAutoMapNoteType:
 class TestAutoMapAll:
     @patch("anki_short_story.settings.auto_mapping.mapper.auto_map_note_type")
     def test_maps_all_types(self, mock_single):
-        mock_single.return_value = AutoMappingResult(
-            model_id=0, model_name="", mapping=None, not_language=False, error=None,
-        )
+        mock_single.side_effect = [
+            AutoMappingResult(model_id=100, model_name="German", mapping=None, not_language=False, error=None),
+            AutoMappingResult(model_id=200, model_name="French", mapping=None, not_language=False, error=None),
+        ]
         col = _col(
             models={100: ("German", ["A", "B", "C"]), 200: ("French", ["X", "Y", "Z"])},
         )
         results = auto_map_all_note_types(col, {"api_key": "test"})
-        assert mock_single.call_count == 2
         assert len(results) == 2
+        returned_model_ids = {r.model_id for r in results}
+        assert 100 in returned_model_ids
+        assert 200 in returned_model_ids
 
     @patch("anki_short_story.settings.auto_mapping.mapper.auto_map_note_type")
     def test_skips_specified_ids(self, mock_single):
