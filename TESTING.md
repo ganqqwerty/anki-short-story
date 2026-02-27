@@ -2,18 +2,23 @@
 
 ## Quick start
 
+Use the `/test` skill in Claude Code to run the full QC suite (tests, linter, mypy, architecture contracts, complexity, coverage) with a single command.
+
 ```bash
 # Two environments — use the right one for each task:
 export UV=/Applications/Anki.app/Contents/MacOS/uv
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+```
 
+Individual commands (when you want to run just one tool):
+
+```bash
 "$ANKI_PYTHON" -m pytest tests/             # unit + architecture tests
 "$ANKI_PYTHON" -m pytest e2e/ -v            # e2e tests (requires Anki runtime)
 $UV run ruff check                          # linter (pyflakes + mccabe)
 $UV run mypy                                # static type checking
 PYTHONPATH=addon $UV run lint-imports       # declarative architecture contracts
 $UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
-$UV run python -m mccabe --min 10 addon/anki_short_story/<file>.py  # standalone mccabe per file
 ```
 
 ## Two Pythons — why and when
@@ -194,7 +199,7 @@ Coverage is configured in `pyproject.toml` under `[tool.coverage.*]`:
 - Source: `addon/anki_short_story/`
 - Omits: `vendor/` (bundled dependencies)
 
-Use the `/coverage` slash command in Claude Code for an AI-assisted analysis that classifies uncovered lines as either actionable (needs tests) or acceptable (UI/Anki integration glue).
+Use the `/test` skill in Claude Code for an AI-assisted analysis that classifies uncovered lines as either actionable (needs tests) or acceptable (UI/Anki integration glue).
 
 ---
 

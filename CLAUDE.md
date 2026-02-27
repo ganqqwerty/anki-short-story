@@ -295,33 +295,16 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 ## Running tests and linter
 
-Two Python environments are in play — use the right one for each task:
-
-| Task | Command |
-|------|---------|
-| Unit tests (`tests/`) | `"$ANKI_PYTHON" -m pytest tests/` |
-| E2E tests (`e2e/`) | `"$ANKI_PYTHON" -m pytest e2e/ -v` |
-| Linter | `$UV run ruff check` |
-| Type checker | `$UV run mypy` |
-| Architecture contracts | `PYTHONPATH=addon $UV run lint-imports` |
-| Coverage | `"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=term-missing` |
+Use `/test` to run the full QC suite (tests, linter, mypy, architecture contracts, complexity, coverage). See `TESTING.md` for details on what's covered and what isn't.
 
 ```bash
 export UV=/Applications/Anki.app/Contents/MacOS/uv   # uv is bundled with Anki
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
 ```
 
-**Why two Pythons?**
-- **`$UV run`** creates `.venv` from `pyproject.toml`. It installs `pytest-qt` (a project
-  dependency) but **does not include Qt** (PyQt6 lives only in Anki's venv). Since
-  `pytest-qt` requires Qt at plugin init time, `$UV run pytest` always fails with
-  `"pytest-qt requires PyQt6"`. Use it only for tools that don't need Qt: `ruff`,
-  `mypy`, `lint-imports`.
-- **`$ANKI_PYTHON`** is Anki's bundled Python venv. It has `pytest`, `PyQt6`, `aqt`,
-  and `anki` — everything needed for both unit tests and e2e tests. Use it for all
-  `pytest` invocations.
+**Why two Pythons?** `$UV run pytest` always fails (`pytest-qt` needs Qt, which only lives in Anki's venv). Use `$ANKI_PYTHON` for all `pytest` invocations; use `$UV run` only for non-Qt tools (`ruff`, `mypy`, `lint-imports`).
 
-See `TESTING.md` for details on what's covered and what isn't.
+**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring).
 
 ## Building a release
 
