@@ -114,23 +114,32 @@ Queries Anki's review log for cards you pressed "Again" on today, filters to cur
 
 ## Development
 
-See additional documentation for developers:
+**Prerequisites:**
+- [Anki 25.x](https://apps.ankiweb.net/) installed and launched once
+- [Node.js 18+](https://nodejs.org/) (for settings UI; optional for backend-only work)
 
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** - Architectural decisions, module responsibilities, and data flow
-- **[DEBUGGING.md](DEBUGGING.md)** - How to debug the add-on (error popups, showInfo, print, VS Code + debugpy)
-- **[TESTING.md](TESTING.md)** - How to run tests and linter
-
-### Quick Start for Developers
+**First-time setup:**
 
 ```bash
-export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-
-# Run tests
-"$ANKI_PYTHON" -m pytest tests/
-
-# Run linter
-"$ANKI_PYTHON" -m ruff check
+git clone https://github.com/ganqqwerty/anki-short-story.git
+cd anki-short-story
+python3 scripts/dev.py setup
 ```
+
+This auto-detects Anki's Python, installs dev tools (ruff, mypy, radon, pytest-cov,
+import-linter), creates the add-on symlink, and installs npm dependencies. If Anki
+isn't found, it tells you how to set the path via a `.env` file (see `.env.example`).
+
+**Day-to-day:**
+
+```bash
+python3 scripts/dev.py test     # unit + architecture tests
+python3 scripts/dev.py lint     # ruff linter
+python3 scripts/dev.py check    # full QC suite
+python3 scripts/dev.py help     # show all commands
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md), [TESTING.md](TESTING.md), [DEBUGGING.md](DEBUGGING.md).
 
 ## Troubleshooting
 

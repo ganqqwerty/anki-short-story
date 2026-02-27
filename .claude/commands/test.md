@@ -2,7 +2,13 @@ Run the full quality-control suite and report results with coverage analysis.
 
 ## Setup
 
-Everything runs on Anki's bundled Python (has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, pytest-cov):
+`scripts/dev.py` discovers Anki's Python automatically. To find the path:
+
+```bash
+python3 scripts/dev.py info
+```
+
+For the raw commands below, set these variables:
 
 ```bash
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"

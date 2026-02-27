@@ -13,7 +13,6 @@ whose root contains the add-on files (no enclosing folder).
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
@@ -37,7 +36,9 @@ EXCLUDE_PATTERNS = {
     ".c",
 }
 
-UV = os.environ.get("UV", "/Applications/Anki.app/Contents/MacOS/uv")
+# Import Anki Python discovery from dev.py (sibling script)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dev import _find_anki_python  # noqa: E402
 
 
 def _read_pyproject_version() -> str:
@@ -85,11 +86,12 @@ def _verify_versions(version: str) -> None:
 
 
 def _run_checks() -> None:
-    """Run pytest, ruff, and mypy."""
+    """Run pytest, ruff, and mypy using Anki's bundled Python."""
+    anki_python = str(_find_anki_python())
     checks = [
-        ([UV, "run", "pytest"], "pytest"),
-        ([UV, "run", "ruff", "check"], "ruff"),
-        ([UV, "run", "mypy"], "mypy"),
+        ([anki_python, "-m", "pytest", "tests/"], "pytest"),
+        ([anki_python, "-m", "ruff", "check"], "ruff"),
+        ([anki_python, "-m", "mypy"], "mypy"),
     ]
     for cmd, name in checks:
         print(f"  Running {name}...")

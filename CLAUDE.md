@@ -103,7 +103,9 @@ e2e/
   test_settings_dialog.py        — SettingsDialog e2e tests (real QDialog, build_initial_state)
   test_settings_navigation.py    — Settings tab navigation + Test API button e2e tests
 scripts/
+  dev.py                         — cross-platform task runner (auto-discovers Anki Python)
   release.py                     — build validated .ankiaddon packages
+.env.example                     — documented env var template (copy to .env)
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
 README.md                        — user-facing documentation
 ARCHITECTURE.md                  — architectural decisions and module design
@@ -295,9 +297,21 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 ## Running tests and linter
 
-Use `/test` to run the full QC suite (tests, linter, mypy, architecture contracts, complexity, coverage). See `TESTING.md` for details on what's covered and what isn't.
+Use `python3 scripts/dev.py check` for the full QC suite, or `/test` for the Claude Code
+skill version. See `TESTING.md` for details.
 
-All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, and pytest-cov:
+`scripts/dev.py` auto-discovers Anki's Python. Override via `.env` file if needed.
+
+| Task | Command |
+|------|---------|
+| Full QC | `python3 scripts/dev.py check` |
+| Unit tests | `python3 scripts/dev.py test` |
+| Linter | `python3 scripts/dev.py lint` |
+| Type checker | `python3 scripts/dev.py typecheck` |
+| Architecture | `python3 scripts/dev.py arch` |
+| Coverage | `python3 scripts/dev.py coverage` |
+
+For one-off commands, the raw Anki Python paths still work:
 
 ```bash
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"

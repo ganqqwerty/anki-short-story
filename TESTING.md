@@ -2,7 +2,26 @@
 
 ## Quick start
 
-Use the `/test` skill in Claude Code to run the full QC suite (tests, linter, mypy, architecture contracts, complexity, coverage) with a single command.
+```bash
+python3 scripts/dev.py check    # full QC: lint + typecheck + arch + test + svelte
+```
+
+Or run individual tools — `scripts/dev.py` auto-discovers Anki's Python:
+
+```bash
+python3 scripts/dev.py test          # unit + architecture tests
+python3 scripts/dev.py test-e2e      # e2e tests (requires Anki runtime)
+python3 scripts/dev.py lint          # ruff linter
+python3 scripts/dev.py typecheck     # mypy
+python3 scripts/dev.py arch          # import-linter contracts
+python3 scripts/dev.py complexity    # radon
+python3 scripts/dev.py coverage      # tests with coverage
+```
+
+If Anki isn't auto-detected, set `ANKI_PYTHON` in a `.env` file (see `.env.example`).
+
+<details>
+<summary>Raw commands (for reference / CI)</summary>
 
 All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, and pytest-cov:
 
@@ -10,8 +29,6 @@ All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
 export ANKI_BIN="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin"
 ```
-
-Individual commands (when you want to run just one tool):
 
 ```bash
 "$ANKI_PYTHON" -m pytest tests/             # unit + architecture tests
@@ -21,6 +38,8 @@ Individual commands (when you want to run just one tool):
 PYTHONPATH=addon "$ANKI_BIN/lint-imports"    # declarative architecture contracts
 "$ANKI_PYTHON" -m radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 ```
+
+</details>
 
 ---
 

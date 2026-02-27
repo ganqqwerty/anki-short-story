@@ -16,6 +16,7 @@ dist/
 # Environment / secrets
 .env
 .env.*
+!.env.example
 /addon/anki_short_story/anki_short_story.log
 /coverage.json
 /.scannerwork/
