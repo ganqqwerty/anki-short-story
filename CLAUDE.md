@@ -366,7 +366,7 @@ Use **VS Code** for Python/add-on work (has Python extension + debugpy). Intelli
 <!-- gitnexus:start -->
 # GitNexus MCP
 
-This project is indexed by GitNexus as **anki-short-story** (1843 symbols, 6147 relationships, 155 execution flows).
+This project is indexed by GitNexus as **anki-short-story** (1853 symbols, 6151 relationships, 156 execution flows).
 
 GitNexus provides a knowledge graph over this codebase — call chains, blast radius, execution flows, and semantic search.
 
