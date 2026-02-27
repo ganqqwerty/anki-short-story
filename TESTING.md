@@ -98,24 +98,23 @@ everything without entering the Qt event loop.
 | `test_initial_state_injected_into_webview` | HTML contains `window.__INITIAL_STATE__` |
 | `test_initial_state_has_required_keys` | `build_initial_state()` JSON has required keys |
 | `test_save_command_writes_config` | `settings_save` pycmd calls `writeConfig` |
+| `test_all_tabs_are_reachable` | all 6 Svelte tabs clickable in real `AnkiWebView` DOM |
+| `test_test_api_fires_backend` | `async_cmd test_api` bridge → background thread → `story_service` (mocked) |
 
-**Run e2e tests only:**
+**Run e2e tests** — requires Anki's bundled Python (has `aqt`, `anki`, `PyQt6`):
 
 ```bash
-export UV=/Applications/Anki.app/Contents/MacOS/uv
-$UV run pytest e2e/ -v
+# Use Anki's Python directly — Anki's uv picks up the local .venv and loses aqt
+ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+
+"$ANKI_PYTHON" -m pytest e2e/ -v                              # all 13 e2e tests
+"$ANKI_PYTHON" -m pytest e2e/test_settings_navigation.py -v  # navigation tests only
 ```
 
-**Run full suite (unit + arch + e2e):**
+**Outside Anki's Python:** e2e tests skip automatically with `"No module named 'aqt'"`.
 
 ```bash
-$UV run pytest
-```
-
-**Outside Anki's uv:** e2e tests skip automatically with `"No module named 'aqt'"`.
-
-```bash
-python -m pytest e2e/ -v   # SKIPPED (No module named 'aqt')
+uv run pytest e2e/ -v   # SKIPPED: could not import 'aqt'
 ```
 
 The `e2e/conftest.py` creates an isolated temp `ANKI_BASE` directory per session,

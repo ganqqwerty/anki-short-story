@@ -101,6 +101,7 @@ e2e/
   conftest.py                    — Anki session setup (anki_base, anki_app, anki_mw, collection_with_cards fixtures)
   test_story_dialog.py           — StoryWebDialog e2e tests (real Qt widgets, QTest clicks)
   test_settings_dialog.py        — SettingsDialog e2e tests (real QDialog, build_initial_state)
+  test_settings_navigation.py    — Settings tab navigation + Test API button e2e tests
 scripts/
   release.py                     — build validated .ankiaddon packages
 pyproject.toml                   — pytest config, ruff (bug-only linter) config
@@ -297,7 +298,7 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 ```bash
 export UV=/Applications/Anki.app/Contents/MacOS/uv   # uv is bundled with Anki
 
-$UV run pytest          # tests (no Anki needed)
+$UV run pytest          # unit + architecture tests (no Anki needed)
 $UV run pytest --cov --cov-report=term-missing   # tests + coverage report
 $UV run ruff check      # bug-only linter (pyflakes + bugbear + mccabe)
 $UV run mypy            # static type checking
@@ -305,7 +306,18 @@ PYTHONPATH=addon $UV run lint-imports   # declarative architecture contracts
 $UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 ```
 
-See `TESTING.md` for details on what's covered and what isn't.
+**E2E tests** require Anki's bundled Python (not the project's uv env):
+
+```bash
+# Anki's Python has aqt, anki, PyQt6 — required by the e2e suite
+ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+
+"$ANKI_PYTHON" -m pytest e2e/ -v                                    # all 13 e2e tests
+"$ANKI_PYTHON" -m pytest e2e/test_settings_navigation.py -v         # navigation tests only
+"$ANKI_PYTHON" -m pytest e2e/test_story_dialog.py -v               # story dialog tests only
+```
+
+See `TESTING.md` and `E2E_TESTING.md` for details on what's covered and what isn't.
 
 ## Building a release
 
