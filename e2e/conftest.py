@@ -129,7 +129,7 @@ def anki_app(anki_base, qapp):
     # below sets sys.modules["anki_short_story.X"] = sys.modules["1000000001.X"]
     # (same object, __name__ stays numeric).  Subsequent test imports hit the
     # sys.modules cache and never go through the regular importer.
-    for _suffix in ("", ".settings", ".story_dialog", ".errors", ".llm"):
+    for _suffix in ("", ".settings", ".story_dialog", ".errors", ".llm", ".story_service"):
         try:
             importlib.import_module(f"{ADDON_NUMERIC_ID}{_suffix}")
         except Exception:

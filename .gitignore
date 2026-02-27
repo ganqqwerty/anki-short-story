@@ -9070,3 +9070,4 @@ dist/
 /settings_ui/node_modules/zimmerframe/package.json
 /settings_ui/node_modules/zimmerframe/README.md
 /settings_ui/node_modules/.package-lock.json
+.gitnexus
