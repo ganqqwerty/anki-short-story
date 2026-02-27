@@ -297,12 +297,12 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 Use `/test` to run the full QC suite (tests, linter, mypy, architecture contracts, complexity, coverage). See `TESTING.md` for details on what's covered and what isn't.
 
-```bash
-export UV=/Applications/Anki.app/Contents/MacOS/uv   # uv is bundled with Anki
-export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-```
+All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, and pytest-cov:
 
-**Why two Pythons?** `$UV run pytest` always fails (`pytest-qt` needs Qt, which only lives in Anki's venv). Use `$ANKI_PYTHON` for all `pytest` invocations; use `$UV run` only for non-Qt tools (`ruff`, `mypy`, `lint-imports`).
+```bash
+export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+export ANKI_BIN="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin"
+```
 
 **Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring).
 

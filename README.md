@@ -123,12 +123,13 @@ See additional documentation for developers:
 ### Quick Start for Developers
 
 ```bash
+export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+
 # Run tests
-export UV=/Applications/Anki.app/Contents/MacOS/uv
-$UV run pytest
+"$ANKI_PYTHON" -m pytest tests/
 
 # Run linter
-$UV run ruff check
+"$ANKI_PYTHON" -m ruff check
 ```
 
 ## Troubleshooting

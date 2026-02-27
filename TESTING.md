@@ -4,10 +4,11 @@
 
 Use the `/test` skill in Claude Code to run the full QC suite (tests, linter, mypy, architecture contracts, complexity, coverage) with a single command.
 
+All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, and pytest-cov:
+
 ```bash
-# Two environments — use the right one for each task:
-export UV=/Applications/Anki.app/Contents/MacOS/uv
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+export ANKI_BIN="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin"
 ```
 
 Individual commands (when you want to run just one tool):
@@ -15,30 +16,11 @@ Individual commands (when you want to run just one tool):
 ```bash
 "$ANKI_PYTHON" -m pytest tests/             # unit + architecture tests
 "$ANKI_PYTHON" -m pytest e2e/ -v            # e2e tests (requires Anki runtime)
-$UV run ruff check                          # linter (pyflakes + mccabe)
-$UV run mypy                                # static type checking
-PYTHONPATH=addon $UV run lint-imports       # declarative architecture contracts
-$UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
+"$ANKI_PYTHON" -m ruff check                # linter (pyflakes + mccabe)
+"$ANKI_PYTHON" -m mypy                      # static type checking
+PYTHONPATH=addon "$ANKI_BIN/lint-imports"    # declarative architecture contracts
+"$ANKI_PYTHON" -m radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 ```
-
-## Two Pythons — why and when
-
-The project has **two Python environments** that serve different purposes:
-
-| Environment | Path | Has Qt? | Has aqt/anki? | Use for |
-|-------------|------|---------|---------------|---------|
-| **`$UV run`** (project venv) | `.venv/bin/python3` | No | No | `ruff`, `mypy`, `lint-imports` |
-| **`$ANKI_PYTHON`** (Anki venv) | `AnkiProgramFiles/.venv/bin/python3` | Yes (PyQt6) | Yes | All `pytest` invocations |
-
-**Why `$UV run pytest` doesn't work:** `pyproject.toml` lists `pytest-qt` as a project
-dependency, so `uv` installs it into `.venv`. But `pytest-qt` requires Qt (PyQt6/PyQt5/PySide6)
-at plugin initialisation — before any test runs. Qt lives only in Anki's Python venv, not in
-the project venv. The result is an immediate `"pytest-qt requires PyQt6"` error even for
-pure-Python unit tests that never touch Qt.
-
-**Solution:** Use `$ANKI_PYTHON` for all `pytest` invocations (it has Qt, aqt, anki, and
-pytest installed). Use `$UV run` only for linting tools (ruff, mypy, lint-imports) that
-don't need Qt.
 
 ---
 
@@ -166,8 +148,8 @@ contract for that surface — run it after any Anki upgrade:
 Additional protection layers:
 1. **Integration tests** (`test_integration_story_generation.py`) run real SQL against a real
    collection — schema or API changes surface here first.
-2. **mypy + anki-stubs** — the `anki` package ships its own type stubs; `$UV run mypy` uses
-   them and catches API signature changes before runtime.
+2. **mypy + anki-stubs** — the `anki` package ships its own type stubs; `"$ANKI_PYTHON" -m mypy`
+   uses them and catches API signature changes before runtime.
 3. **col methods used** — `db_helpers.py` has a comment block listing the exact col methods
    used: `models.all_names_and_ids`, `models.get`, `decks.all_names_and_ids`,
    `decks.get_current_id`, `decks.name`, `sched._is_finished`.
@@ -286,8 +268,8 @@ Architecture boundary enforcement uses **two complementary tools**:
 It checks **direct (non-transitive) imports** between module groups.
 
 ```bash
-PYTHONPATH=addon $UV run lint-imports          # check all contracts
-PYTHONPATH=addon $UV run lint-imports --verbose # verbose output with chain details
+PYTHONPATH=addon "$ANKI_BIN/lint-imports"            # check all contracts
+PYTHONPATH=addon "$ANKI_BIN/lint-imports" --verbose  # verbose output with chain details
 ```
 
 > **Note:** `import-linter 2.x` adds only the current working directory to `sys.path`, so
@@ -344,10 +326,10 @@ When adding a new module, add its name to the appropriate layer set in `tests/te
 `pydeps` generates interactive SVG graphs from bytecode and highlights import cycles:
 
 ```bash
-$UV run pip install pydeps  # needs graphviz (brew install graphviz)
+"$ANKI_PYTHON" -m pip install pydeps  # needs graphviz (brew install graphviz)
 
 # Generate SVG of the addon's import graph (3 levels deep)
-$UV run pydeps addon/anki_short_story \
+"$ANKI_PYTHON" -m pydeps addon/anki_short_story \
     --max-module-depth=3 \
     --no-show \
     --output /tmp/addon_imports.svg

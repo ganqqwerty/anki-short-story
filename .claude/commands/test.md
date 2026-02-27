@@ -2,10 +2,16 @@ Run the full quality-control suite and report results with coverage analysis.
 
 ## Setup
 
+Everything runs on Anki's bundled Python (has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, pytest-cov):
+
 ```bash
-export UV=/Applications/Anki.app/Contents/MacOS/uv
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
+export ANKI_BIN="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin"
 ```
+
+**Gotcha — spaces in path:** Always inline-quote the full path (e.g. `"/Users/.../python3" -m pytest`). Assigning to a variable and expanding it can produce `(eval):1: permission denied:` in zsh.
+
+**Gotcha — sonar-scanner after pytest failure:** If pytest exits non-zero, a `&&`-chained sonar-scanner won't run. Use `;` or run them as separate commands.
 
 ## Steps
 
@@ -20,25 +26,27 @@ Run all checks below in sequence. Collect output from each step. If a step produ
 ### 2. Linter (ruff)
 
 ```bash
-$UV run ruff check 2>&1
+"$ANKI_PYTHON" -m ruff check 2>&1
 ```
 
 ### 3. Type checker (mypy)
 
 ```bash
-$UV run mypy 2>&1
+"$ANKI_PYTHON" -m mypy 2>&1
 ```
 
 ### 4. Architecture contracts (import-linter)
 
+Use the bin entry point (`-m importlinter` doesn't support `__main__`):
+
 ```bash
-PYTHONPATH=addon $UV run lint-imports 2>&1
+PYTHONPATH=addon "$ANKI_BIN/lint-imports" 2>&1
 ```
 
 ### 5. Complexity (radon)
 
 ```bash
-$UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity 2>&1
+"$ANKI_PYTHON" -m radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity 2>&1
 ```
 
 If radon produces no output, all functions are grade A or B — that is a pass.
