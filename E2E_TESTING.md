@@ -32,9 +32,10 @@ widgets (`QTest.mouseClick`, `waitUntil`) and inspect live HTML served by
 ```
 e2e/
   __init__.py
-  conftest.py              — session setup: Anki init + shared fixtures
-  test_story_dialog.py     — StoryWebDialog tests (7 tests)
-  test_settings_dialog.py  — SettingsDialog tests (4 tests)
+  conftest.py                  — session setup: Anki init + shared fixtures
+  test_story_dialog.py         — StoryWebDialog tests (7 tests)
+  test_settings_dialog.py      — SettingsDialog lifecycle tests (4 tests)
+  test_settings_navigation.py  — Settings tab navigation + Test API tests (2 tests)
 ```
 
 ---
@@ -113,7 +114,7 @@ causes `FileNotFoundError` on any config read/write.
    are cached in `sys.modules["1000000001.*"]` with correct `__name__`:
 
 ```python
-for suffix in ("", ".settings", ".story_dialog", ".errors", ".llm"):
+for suffix in ("", ".settings", ".story_dialog", ".errors", ".llm", ".story_service"):
     importlib.import_module(f"1000000001{suffix}")
 ```
 
@@ -183,7 +184,7 @@ qapp (pytest-qt)
 ```
 
 All fixtures are `scope="session"`: Anki starts once, the add-on loads once,
-and all 11 tests share the same `mw` and collection.
+and all 13 tests share the same `mw` and collection.
 
 ---
 
@@ -231,6 +232,8 @@ ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin
 | `test_initial_state_injected_into_webview` | `_render_settings_html` produces `__INITIAL_STATE__` |
 | `test_initial_state_has_required_keys` | `build_initial_state` JSON has required keys |
 | `test_save_command_writes_config` | `settings_save` pycmd calls `addonManager.writeConfig` |
+| `test_all_tabs_are_reachable` | all 6 Svelte tabs clickable in real `AnkiWebView` DOM |
+| `test_test_api_fires_backend` | `async_cmd test_api` bridge → background thread → `story_service` (mocked) |
 
 ---
 
