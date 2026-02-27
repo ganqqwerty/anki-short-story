@@ -99,5 +99,7 @@ def is_review_session_finished(col: "Collection") -> bool:
     Returns:
         True if session is complete, False otherwise
     """
-    # Wraps private API - only place in codebase that should use it
+    # Wraps private API - only place in codebase that should use it.
+    # Confirmed working in Anki 25.09 (Python 3.13). If this breaks after
+    # an upgrade, check anki/scheduler/*.py for a public equivalent.
     return cast(bool, col.sched._is_finished())

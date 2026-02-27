@@ -191,13 +191,18 @@ def _score_by_fsrs(
     limit: int,
 ) -> list[tuple[int, str]]:
     """Score candidate cards using FSRS memory state, return top N."""
+    from anki.errors import NotFoundError
+
     scored: list[tuple[int, str, float]] = []
 
     for cid in candidates:
         try:
             card = col.get_card(cid)
+        except NotFoundError:
+            logger.debug("card %s not found (deleted?)", cid)
+            continue
         except Exception as e:
-            logger.debug("failed to score card %s: %s", cid, e)
+            logger.warning("unexpected error fetching card %s: %s", cid, e)
             continue
 
         score_result = None
@@ -322,6 +327,8 @@ def extract_card_data_by_strategy(
           The again_count field contains the strategy-specific metric string.
         - unmapped_note_types: List of note type names that were skipped due to missing mappings.
     """
+    from anki.errors import NotFoundError
+
     from .problematic_cards import extract_single_card
 
     mappings: dict[str, dict[str, str]] = (config or {}).get("mappings", {})
@@ -355,9 +362,10 @@ def extract_card_data_by_strategy(
                     mapping.get("target_sentence")
                 ]):
                     unmapped_note_types.add(note_type_name)
+            except NotFoundError:
+                pass  # Card deleted between query and extraction
             except Exception:
-                # Card/note may have been deleted, ignore
-                pass
+                pass  # Unexpected error, ignore
 
     logger.debug(
         "extract_card_data_by_strategy: %d cards extracted, %d unmapped note types",

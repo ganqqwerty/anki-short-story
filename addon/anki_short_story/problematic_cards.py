@@ -45,13 +45,18 @@ def extract_single_card(
     mappings: dict[str, dict[str, str]],
 ) -> Union[dict[str, Union[str, int]], None]:
     """Extract data for one card, or None if the card should be skipped."""
+    from anki.errors import NotFoundError
+
     try:
         card = col.get_card(cid)
         note = card.note()
         mid_str = str(note.mid)
+    except NotFoundError:
+        logger.debug("card %s not found (deleted?)", cid)
+        return None
     except Exception as e:
-        logger.debug("failed to extract card %s: %s", cid, e)
-        return None  # card may have been deleted
+        logger.warning("unexpected error extracting card %s: %s", cid, e)
+        return None
 
     mapping = mappings.get(mid_str)
     if not mapping:

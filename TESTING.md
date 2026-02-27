@@ -3,20 +3,37 @@
 ## Quick start
 
 ```bash
-# uv is bundled with Anki — use its copy (or install uv independently)
+# Two environments — use the right one for each task:
 export UV=/Applications/Anki.app/Contents/MacOS/uv
+export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
 
-$UV run pytest                              # run tests (includes AST architecture tests)
-$UV run ruff check                          # run linter (pyflakes + mccabe)
+"$ANKI_PYTHON" -m pytest tests/             # unit + architecture tests
+"$ANKI_PYTHON" -m pytest e2e/ -v            # e2e tests (requires Anki runtime)
+$UV run ruff check                          # linter (pyflakes + mccabe)
 $UV run mypy                                # static type checking
 PYTHONPATH=addon $UV run lint-imports       # declarative architecture contracts
-$UV run pyflakes addon/anki_short_story/*.py  # standalone pyflakes
 $UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
 $UV run python -m mccabe --min 10 addon/anki_short_story/<file>.py  # standalone mccabe per file
 ```
 
-`uv` reads `pyproject.toml`, auto-creates a venv, installs `pytest` and `ruff`
-on first run, and caches everything.  Subsequent runs are fast.
+## Two Pythons — why and when
+
+The project has **two Python environments** that serve different purposes:
+
+| Environment | Path | Has Qt? | Has aqt/anki? | Use for |
+|-------------|------|---------|---------------|---------|
+| **`$UV run`** (project venv) | `.venv/bin/python3` | No | No | `ruff`, `mypy`, `lint-imports` |
+| **`$ANKI_PYTHON`** (Anki venv) | `AnkiProgramFiles/.venv/bin/python3` | Yes (PyQt6) | Yes | All `pytest` invocations |
+
+**Why `$UV run pytest` doesn't work:** `pyproject.toml` lists `pytest-qt` as a project
+dependency, so `uv` installs it into `.venv`. But `pytest-qt` requires Qt (PyQt6/PyQt5/PySide6)
+at plugin initialisation — before any test runs. Qt lives only in Anki's Python venv, not in
+the project venv. The result is an immediate `"pytest-qt requires PyQt6"` error even for
+pure-Python unit tests that never touch Qt.
+
+**Solution:** Use `$ANKI_PYTHON` for all `pytest` invocations (it has Qt, aqt, anki, and
+pytest installed). Use `$UV run` only for linting tools (ruff, mypy, lint-imports) that
+don't need Qt.
 
 ---
 
@@ -104,9 +121,7 @@ everything without entering the Qt event loop.
 **Run e2e tests** — requires Anki's bundled Python (has `aqt`, `anki`, `PyQt6`):
 
 ```bash
-# Use Anki's Python directly — Anki's uv picks up the local .venv and loses aqt
-ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-
+# $ANKI_PYTHON defined in Quick start above
 "$ANKI_PYTHON" -m pytest e2e/ -v                              # all 13 e2e tests
 "$ANKI_PYTHON" -m pytest e2e/test_settings_navigation.py -v  # navigation tests only
 ```
@@ -129,7 +144,7 @@ rendering (LLM call mocked). These tests skip automatically when `anki.collectio
 importable, but run inside Anki's uv:
 
 ```bash
-/Applications/Anki.app/Contents/MacOS/uv run pytest tests/test_integration_story_generation.py -v
+"$ANKI_PYTHON" -m pytest tests/test_integration_story_generation.py -v
 ```
 
 If any test breaks after an Anki upgrade, the failure pinpoints which `col.*` API changed.
@@ -140,7 +155,7 @@ If any test breaks after an Anki upgrade, the failure pinpoints which `col.*` AP
 contract for that surface — run it after any Anki upgrade:
 
 ```bash
-$UV run pytest tests/test_db_helpers.py tests/test_integration_story_generation.py -v
+"$ANKI_PYTHON" -m pytest tests/test_db_helpers.py tests/test_integration_story_generation.py -v
 ```
 
 Additional protection layers:
@@ -171,8 +186,8 @@ Anki's site-packages path (for reading source):
 Measure test coverage using `pytest-cov`:
 
 ```bash
-$UV run pytest --cov --cov-report=term-missing          # terminal report with missing lines
-$UV run pytest --cov --cov-report=html                   # HTML report in htmlcov/
+"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=term-missing   # terminal report with missing lines
+"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=html           # HTML report in htmlcov/
 ```
 
 Coverage is configured in `pyproject.toml` under `[tool.coverage.*]`:
@@ -192,7 +207,7 @@ Use the `/coverage` slash command in Claude Code for an AI-assisted analysis tha
 **Step 1 — generate the XML coverage report** (SonarQube requires this format):
 
 ```bash
-$UV run pytest --cov --cov-report=xml   # writes coverage.xml
+"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=xml   # writes coverage.xml
 ```
 
 **Step 2 — run the scanner:**
@@ -314,7 +329,7 @@ module boundary rules that import-linter cannot express. No new dependencies —
 Rule 1 checks module-level imports only (TYPE_CHECKING guards and function-level imports are allowed). Rules 6, 7, 13 check ALL imports including lazy/function-level ones.
 
 ```bash
-$UV run pytest tests/test_architecture/ -v   # run architecture tests only
+"$ANKI_PYTHON" -m pytest tests/test_architecture/ -v   # run architecture tests only
 ```
 
 When adding a new module, add its name to the appropriate layer set in `tests/test_architecture/conftest.py`. The completeness test (rule 5) will fail until you do.
@@ -397,4 +412,4 @@ Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versio
    `problematic_cards.py`).  Avoid putting logic in `__init__.py`.
 2. Write tests in `tests/`.  The `_col()` helper in `test_problematic_cards.py`
    shows the mocking pattern — replicate it for new collection-dependent code.
-3. Run `$UV run pytest` before pushing.
+3. Run `"$ANKI_PYTHON" -m pytest tests/` before pushing.

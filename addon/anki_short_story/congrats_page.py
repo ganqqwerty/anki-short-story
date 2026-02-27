@@ -26,6 +26,9 @@ def on_overview_did_refresh(overview) -> None:
     """Hook callback: show story dialog when review session ends."""
     global _shown_this_session
 
+    if not overview.mw.col:
+        return
+
     is_finished = is_review_session_finished(overview.mw.col)
     logger.debug("on_overview_did_refresh: is_finished=%s", is_finished)
     if is_finished:

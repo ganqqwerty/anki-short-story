@@ -39,12 +39,17 @@ def fetch_sample_cards(
         logger.debug("fetch_sample_cards: no notes found")
         return []
 
+    from anki.errors import NotFoundError
+
     samples: list[dict[str, str]] = []
     for (nid,) in rows:
         try:
             note = col.get_note(nid)
+        except NotFoundError:
+            logger.debug("note %s not found (deleted?)", nid)
+            continue
         except Exception as e:
-            logger.debug("failed to fetch sample for note %s: %s", nid, e)
+            logger.warning("unexpected error fetching note %s: %s", nid, e)
             continue
         card: dict[str, str] = {}
         for i, name in enumerate(field_names):

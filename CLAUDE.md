@@ -295,29 +295,33 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
 
 ## Running tests and linter
 
+Two Python environments are in play — use the right one for each task:
+
+| Task | Command |
+|------|---------|
+| Unit tests (`tests/`) | `"$ANKI_PYTHON" -m pytest tests/` |
+| E2E tests (`e2e/`) | `"$ANKI_PYTHON" -m pytest e2e/ -v` |
+| Linter | `$UV run ruff check` |
+| Type checker | `$UV run mypy` |
+| Architecture contracts | `PYTHONPATH=addon $UV run lint-imports` |
+| Coverage | `"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=term-missing` |
+
 ```bash
 export UV=/Applications/Anki.app/Contents/MacOS/uv   # uv is bundled with Anki
-
-$UV run pytest          # unit + architecture tests (no Anki needed)
-$UV run pytest --cov --cov-report=term-missing   # tests + coverage report
-$UV run ruff check      # bug-only linter (pyflakes + bugbear + mccabe)
-$UV run mypy            # static type checking
-PYTHONPATH=addon $UV run lint-imports   # declarative architecture contracts
-$UV run radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity  # complexity
+export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
 ```
 
-**E2E tests** require Anki's bundled Python (not the project's uv env):
+**Why two Pythons?**
+- **`$UV run`** creates `.venv` from `pyproject.toml`. It installs `pytest-qt` (a project
+  dependency) but **does not include Qt** (PyQt6 lives only in Anki's venv). Since
+  `pytest-qt` requires Qt at plugin init time, `$UV run pytest` always fails with
+  `"pytest-qt requires PyQt6"`. Use it only for tools that don't need Qt: `ruff`,
+  `mypy`, `lint-imports`.
+- **`$ANKI_PYTHON`** is Anki's bundled Python venv. It has `pytest`, `PyQt6`, `aqt`,
+  and `anki` — everything needed for both unit tests and e2e tests. Use it for all
+  `pytest` invocations.
 
-```bash
-# Anki's Python has aqt, anki, PyQt6 — required by the e2e suite
-ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-
-"$ANKI_PYTHON" -m pytest e2e/ -v                                    # all 13 e2e tests
-"$ANKI_PYTHON" -m pytest e2e/test_settings_navigation.py -v         # navigation tests only
-"$ANKI_PYTHON" -m pytest e2e/test_story_dialog.py -v               # story dialog tests only
-```
-
-See `TESTING.md` and `E2E_TESTING.md` for details on what's covered and what isn't.
+See `TESTING.md` for details on what's covered and what isn't.
 
 ## Building a release
 
