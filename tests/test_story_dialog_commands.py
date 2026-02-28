@@ -1,7 +1,19 @@
 """Tests for story_dialog_commands.py - story dialog pycmd command handling."""
 
 import json
+import os
+import sys
 from unittest.mock import MagicMock, patch
+
+
+class _ImmediateThread:
+    """Drop-in for threading.Thread that runs the target synchronously in start()."""
+
+    def __init__(self, target, daemon=True):
+        self._target = target
+
+    def start(self):
+        self._target()
 
 from anki_short_story.story_dialog_commands import (
     _parse_json_command,
@@ -285,3 +297,536 @@ class TestRegenerateHoboPrompt:
             MockThread.return_value.start.assert_called_once()
 
 
+# ---------------------------------------------------------------------------
+# Thread-body execution tests
+# ---------------------------------------------------------------------------
+
+
+class TestHandleGenerateExecution:
+    """Test _handle_generate thread body runs correctly."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+        self._mw.col = MagicMock()
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+        self._mw.addonManager.getConfig.return_value = {}
+
+    def test_success_story_updates_dom(self):
+        from anki_short_story.story_dialog_commands import _handle_generate
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=("my story", "the prompt", None)),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+        ):
+            _handle_generate([1, 2], eval_fn, deck_id=123)
+
+        joined = " ".join(eval_calls)
+        assert "story-result" in joined
+        assert "onStoryComplete(true)" in joined
+
+    def test_error_updates_dom(self):
+        from anki_short_story.story_dialog_commands import _handle_generate
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=(None, None, "API failed")),
+        ):
+            _handle_generate(None, eval_fn, deck_id=None)
+
+        joined = " ".join(eval_calls)
+        assert "Error: API failed" in joined
+        assert "onStoryComplete(false)" in joined
+
+    def test_story_html_is_escaped(self):
+        from anki_short_story.story_dialog_commands import _handle_generate
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=("<script>alert(1)</script>", "p", None)),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+        ):
+            _handle_generate([1], eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        # The story is HTML-escaped for safe innerHTML injection
+        assert "&lt;script&gt;" in joined
+        # The innerHTML assignment must not contain the raw unescaped tag
+        assert 'innerHTML = "&lt;script&gt;' in joined
+
+    def test_sets_window_conversation(self):
+        from anki_short_story.story_dialog_commands import _handle_generate
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=("story text", "the prompt", None)),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+        ):
+            _handle_generate([1], eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        assert "window.storyConversation" in joined
+
+    def test_skips_get_card_data_when_card_ids_is_none(self):
+        from anki_short_story.story_dialog_commands import _handle_generate
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=("story", "p", None)),
+            patch("anki_short_story.story_service.get_card_data_by_ids") as mock_get,
+        ):
+            _handle_generate(None, MagicMock(), deck_id=1)
+            mock_get.assert_not_called()
+
+    def test_missing_both_story_and_error_no_eval(self):
+        from anki_short_story.story_dialog_commands import _handle_generate
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=(None, None, None)),
+        ):
+            _handle_generate(None, eval_fn, deck_id=None)
+
+        assert eval_calls == []
+
+
+class TestHandleTweakExecution:
+    """Test _handle_tweak thread body runs correctly."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+
+    def test_missing_conversation_returns_early(self):
+        from anki_short_story.story_dialog_commands import _handle_tweak
+
+        with patch("anki_short_story.story_dialog_commands.threading.Thread") as mock_thread:
+            _handle_tweak({"tweak_prompt": "shorter"}, MagicMock())
+            mock_thread.assert_not_called()
+
+    def test_missing_tweak_prompt_returns_early(self):
+        from anki_short_story.story_dialog_commands import _handle_tweak
+
+        with patch("anki_short_story.story_dialog_commands.threading.Thread") as mock_thread:
+            _handle_tweak({"conversation": [{"role": "user", "content": "hi"}]}, MagicMock())
+            mock_thread.assert_not_called()
+
+    def test_success_updates_dom(self):
+        from anki_short_story.story_dialog_commands import _handle_tweak
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        payload = {
+            "conversation": [{"role": "user", "content": "hello"}],
+            "tweak_prompt": "Make it shorter",
+        }
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.refine_story", return_value=("tweaked story", [], None)),
+        ):
+            _handle_tweak(payload, eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "story-result" in joined
+        assert "onStoryComplete(true)" in joined
+
+    def test_error_updates_dom(self):
+        from anki_short_story.story_dialog_commands import _handle_tweak
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        payload = {
+            "conversation": [{"role": "user", "content": "hello"}],
+            "tweak_prompt": "Make it shorter",
+        }
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.refine_story", return_value=(None, None, "refine error")),
+        ):
+            _handle_tweak(payload, eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "Error:" in joined
+        assert "onStoryComplete(false)" in joined
+
+    def test_tweak_html_is_escaped(self):
+        from anki_short_story.story_dialog_commands import _handle_tweak
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        payload = {
+            "conversation": [{"role": "user", "content": "hello"}],
+            "tweak_prompt": "Make it shorter",
+        }
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.refine_story", return_value=("<b>bold story</b>", [], None)),
+        ):
+            _handle_tweak(payload, eval_fn)
+
+        joined = " ".join(eval_calls)
+        # Story is HTML-escaped for safe innerHTML injection
+        assert "&lt;b&gt;" in joined
+        assert 'innerHTML = "&lt;b&gt;' in joined
+
+
+class TestHandleRefreshCardsExecution:
+    """Test _handle_refresh_cards thread body runs correctly."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+        self._mw.col = MagicMock()
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+
+    def test_success_calls_on_cards_refreshed(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=([], [])),
+        ):
+            _handle_refresh_cards({}, eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        assert "window.onCardsRefreshed(" in joined
+
+    def test_passes_strategy_and_days_back(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        payload = {"strategy": "hardest", "days_back": 3, "suspended": "include"}
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=([], [])) as mock_get,
+        ):
+            _handle_refresh_cards(payload, MagicMock(), deck_id=1)
+
+        call_kwargs = mock_get.call_args[1]
+        assert call_kwargs["strategy"] == "hardest"
+        assert call_kwargs["days_back"] == 3
+
+    def test_uses_defaults_when_payload_empty(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=([], [])) as mock_get,
+        ):
+            _handle_refresh_cards({}, MagicMock(), deck_id=None)
+
+        call_kwargs = mock_get.call_args[1]
+        assert call_kwargs["strategy"] == "most_fails"
+        assert call_kwargs["days_back"] == 0
+
+
+class TestHandleRegenerateHoboPromptExecution:
+    """Test _handle_regenerate_hobo_prompt thread body runs correctly."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+        self._mw.col = MagicMock()
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+        self._mw.addonManager.getConfig.return_value = {}
+
+    def test_success_calls_on_hobo_prompt_regenerated(self):
+        from anki_short_story.story_dialog_commands import (
+            _handle_regenerate_hobo_prompt,
+        )
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+            patch("anki_short_story.story_service.render_story_prompt", return_value="my prompt"),
+        ):
+            _handle_regenerate_hobo_prompt([1, 2], eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "window.onHoboPromptRegenerated(" in joined
+
+    def test_fallback_when_render_returns_none(self):
+        from anki_short_story.story_dialog_commands import (
+            _handle_regenerate_hobo_prompt,
+        )
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+            patch("anki_short_story.story_service.render_story_prompt", return_value=None),
+        ):
+            _handle_regenerate_hobo_prompt([1], eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "Error:" in joined
+
+    def test_uses_default_prompt_when_config_missing(self):
+        from anki_short_story.story_dialog_commands import (
+            _handle_regenerate_hobo_prompt,
+        )
+        from anki_short_story.story_service import DEFAULT_PROMPT
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+            patch("anki_short_story.story_service.render_story_prompt", return_value="ok") as mock_render,
+        ):
+            _handle_regenerate_hobo_prompt([1], MagicMock())
+
+        assert mock_render.call_args[0][1] == DEFAULT_PROMPT
+
+
+class TestHandleTtsPlayExecution:
+    """Test _handle_tts_play thread body runs correctly."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+        self._mw.addonManager.getConfig.return_value = {}
+
+    def test_success_calls_on_tts_ready(self):
+        import base64
+
+        from anki_short_story.story_dialog_commands import _handle_tts_play
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        audio_data = b"audio bytes"
+        expected_b64 = base64.b64encode(audio_data).decode("ascii")
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.tts.generate_speech", return_value=(audio_data, None)),
+            patch("anki_short_story.tts.save_tts_audio", return_value="/tmp/audio.mp3"),
+            patch("anki_short_story.tts.cleanup_tts_files"),
+            patch("anki_short_story.tts.get_audio_mime_type", return_value="audio/mpeg"),
+            patch("anki_short_story.story_dialog_commands._get_tts_temp_dir", return_value="/tmp"),
+        ):
+            _handle_tts_play("hello world", eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "onTTSReady(" in joined
+        assert expected_b64 in joined
+
+    def test_elevenlabs_uses_voice_name(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_play
+
+        self._mw.addonManager.getConfig.return_value = {
+            "tts": {
+                "provider": "elevenlabs",
+                "elevenlabs": {"voice_id": "v123", "voice_name": "Rachel"},
+            }
+        }
+        mock_save = MagicMock(return_value="/tmp/r.mp3")
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.tts.generate_speech", return_value=(b"data", None)),
+            patch("anki_short_story.tts.save_tts_audio", mock_save),
+            patch("anki_short_story.tts.cleanup_tts_files"),
+            patch("anki_short_story.tts.get_audio_mime_type", return_value="audio/mpeg"),
+            patch("anki_short_story.story_dialog_commands._get_tts_temp_dir", return_value="/tmp"),
+        ):
+            _handle_tts_play("text", MagicMock())
+
+        mock_save.assert_called_once()
+        assert mock_save.call_args[0][2] == "Rachel"
+
+    def test_gemini_saves_as_wav(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_play
+
+        self._mw.addonManager.getConfig.return_value = {
+            "tts": {
+                "provider": "gemini",
+                "gemini": {"voice": "Kore", "api_key": "key", "model": "gemini-2.5-flash"},
+            }
+        }
+        mock_save = MagicMock(return_value="/tmp/a.wav")
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.tts.generate_speech", return_value=(b"data", None)),
+            patch("anki_short_story.tts.save_tts_audio", mock_save),
+            patch("anki_short_story.tts.cleanup_tts_files"),
+            patch("anki_short_story.tts.get_audio_mime_type", return_value="audio/wav"),
+            patch("anki_short_story.story_dialog_commands._get_tts_temp_dir", return_value="/tmp"),
+        ):
+            _handle_tts_play("text", MagicMock())
+
+        mock_save.assert_called_once()
+        assert mock_save.call_args[1]["is_wav"] is True
+
+    def test_error_calls_on_tts_error(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_play
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.tts.generate_speech", return_value=(None, "TTS failed")),
+        ):
+            _handle_tts_play("text", eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "onTTSError(" in joined
+
+    def test_none_audio_no_error_uses_default_message(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_play
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.tts.generate_speech", return_value=(None, None)),
+        ):
+            _handle_tts_play("text", eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "onTTSError(" in joined
+        assert "No audio" in joined
+
+
+class TestHandleTtsDownload:
+    """Test _handle_tts_download directly (no background thread)."""
+
+    def test_file_not_found_calls_on_tts_error(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_download
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with patch("os.path.isfile", return_value=False):
+            _handle_tts_download("/no/such/file.mp3", eval_fn)
+
+        assert any("onTTSError('Audio file not found.')" in c for c in eval_calls)
+
+    def test_user_cancels_dialog_no_copy(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_download
+
+        with (
+            patch("os.path.isfile", return_value=True),
+            patch("aqt.qt.QFileDialog") as mock_qfd,
+            patch("shutil.copy2") as mock_copy,
+        ):
+            mock_qfd.getSaveFileName.return_value = ("", "")
+            _handle_tts_download("/audio.mp3", MagicMock())
+
+        mock_copy.assert_not_called()
+
+    def test_successful_copy(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_download
+
+        with (
+            patch("os.path.isfile", return_value=True),
+            patch("aqt.qt.QFileDialog") as mock_qfd,
+            patch("shutil.copy2") as mock_copy,
+        ):
+            mock_qfd.getSaveFileName.return_value = ("/out.mp3", "")
+            _handle_tts_download("/audio.mp3", MagicMock())
+
+        mock_copy.assert_called_once_with("/audio.mp3", "/out.mp3")
+
+    def test_os_error_on_copy_calls_on_tts_error(self):
+        from anki_short_story.story_dialog_commands import _handle_tts_download
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("os.path.isfile", return_value=True),
+            patch("aqt.qt.QFileDialog") as mock_qfd,
+            patch("shutil.copy2", side_effect=OSError("disk full")),
+        ):
+            mock_qfd.getSaveFileName.return_value = ("/out.mp3", "")
+            _handle_tts_download("/audio.mp3", eval_fn)
+
+        joined = " ".join(eval_calls)
+        assert "onTTSError(" in joined
+        assert "Save failed" in joined
+
+
+class TestOpenBrowserAndSettings:
+    """Test open_browser and _handle_open_settings."""
+
+    def test_open_browser_calls_browser_show(self):
+        from anki_short_story.story_dialog_commands import open_browser
+
+        mock_browser_instance = MagicMock()
+        sys.modules["aqt.browser"].Browser = MagicMock(return_value=mock_browser_instance)
+
+        open_browser(12345)
+
+        sys.modules["aqt.browser"].Browser.assert_called_once()
+        mock_browser_instance.show.assert_called_once()
+
+    def test_handle_open_settings_instantiates_and_executes(self):
+        from anki_short_story.story_dialog_commands import _handle_open_settings
+
+        with patch("anki_short_story.settings.SettingsDialog") as mock_dialog_cls:
+            _handle_open_settings()
+
+        mock_dialog_cls.assert_called_once()
+        mock_dialog_cls.return_value.exec.assert_called_once()
+
+
+class TestGetTtsTempDir:
+    """Test _get_tts_temp_dir."""
+
+    def test_returns_profile_subfolder_and_creates_dir(self):
+        from anki_short_story.story_dialog_commands import _get_tts_temp_dir
+
+        mw = sys.modules["aqt"].mw
+        mw.pm.profileFolder.return_value = "/profile"
+
+        with patch("os.makedirs") as mock_makedirs:
+            result = _get_tts_temp_dir()
+
+        assert result == os.path.join("/profile", "temp", "anki_short_story")
+        mock_makedirs.assert_called_once_with(result, exist_ok=True)

@@ -38,6 +38,7 @@ _qt.QCheckBox = MagicMock()
 _qt.QMessageBox = MagicMock()
 _qt.QMenu = MagicMock()
 _qt.Qt = MagicMock()
+_qt.QFileDialog = MagicMock()
 sys.modules.setdefault("aqt.qt", _qt)
 
 # ---------------------------------------------------------------------------
@@ -51,7 +52,7 @@ sys.modules.setdefault("aqt.webview", _webview)
 # Everything else: MagicMock auto-creates any accessed attribute, so
 # ``from aqt import mw`` and ``from aqt.utils import showInfo`` just work.
 # ---------------------------------------------------------------------------
-for _name in ("aqt", "aqt.utils", "aqt.gui_hooks"):
+for _name in ("aqt", "aqt.utils", "aqt.gui_hooks", "aqt.browser", "aqt.sound"):
     sys.modules.setdefault(_name, MagicMock())
 
 # ---------------------------------------------------------------------------

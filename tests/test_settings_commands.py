@@ -10,6 +10,16 @@ from unittest.mock import MagicMock, patch
 from anki_short_story.settings.commands import handle_settings_command
 
 
+class _ImmediateThread:
+    """Drop-in for threading.Thread that runs the target synchronously in start()."""
+
+    def __init__(self, target, daemon=True):
+        self._target = target
+
+    def start(self):
+        self._target()
+
+
 def _make_dialog():
     """Return a fake QDialog with accept/reject tracking."""
     dialog = MagicMock()
@@ -284,3 +294,65 @@ class TestDispatchOp:
 
         with pytest.raises(ValueError, match="Unknown async op"):
             _dispatch_op("nonexistent_op", {}, lambda pct, msg: None)
+
+
+# ---------------------------------------------------------------------------
+# Async cmd error handling
+# ---------------------------------------------------------------------------
+
+
+class TestHandleAsyncCmdErrors:
+    """Test _handle_async_cmd error and success paths via the thread body."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+
+    def test_invalid_json_payload_returns_true_no_thread(self):
+        dialog = _make_dialog()
+        _, eval_fn = _capture_eval()
+
+        with patch("threading.Thread") as mock_thread:
+            result = handle_settings_command("async_cmd:{{{bad", eval_fn, dialog)
+
+        assert result is True
+        mock_thread.assert_not_called()
+
+    def test_op_exception_sends_error_to_frontend(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({"id": "job-x", "op": "test_api", "payload": {}})
+
+        with (
+            patch("threading.Thread", _ImmediateThread),
+            patch("anki_short_story.settings.commands._dispatch_op", side_effect=ValueError("crash")),
+        ):
+            handle_settings_command(f"async_cmd:{payload}", eval_fn, dialog)
+
+        joined = " ".join(calls)
+        assert "window.onAsyncDone" in joined
+        data_str = joined.split("window.onAsyncDone(")[1].rstrip(")")
+        data = json.loads(data_str)
+        assert data["ok"] is False
+        assert "crash" in data["error"]
+
+    def test_op_success_sends_result_to_frontend(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({"id": "job-y", "op": "test_api", "payload": {}})
+
+        with (
+            patch("threading.Thread", _ImmediateThread),
+            patch("anki_short_story.settings.commands._dispatch_op", return_value={"pong": 1}),
+        ):
+            handle_settings_command(f"async_cmd:{payload}", eval_fn, dialog)
+
+        joined = " ".join(calls)
+        assert "window.onAsyncDone" in joined
+        data_str = joined.split("window.onAsyncDone(")[1].rstrip(")")
+        data = json.loads(data_str)
+        assert data["ok"] is True
+        assert data["result"] == {"pong": 1}

@@ -3,9 +3,12 @@
 Tests use mocked urllib.request.urlopen — no real API calls are made.
 """
 
+import io
 import json
+import urllib.error
 from unittest.mock import MagicMock, patch
 
+from anki_short_story.errors import ErrorCategory
 from anki_short_story.llm import (
     _call_anthropic,
     _call_deepseek,
@@ -14,6 +17,7 @@ from anki_short_story.llm import (
     _call_grok,
     _call_openai,
     _call_qwen,
+    _categorize_http_error,
 )
 
 
@@ -25,6 +29,77 @@ def _mock_response(data: dict):
     mock.__exit__ = MagicMock(return_value=False)
     return mock
 
+
+def _make_http_error(
+    code: int,
+    body: bytes = b"",
+    headers: dict | None = None,
+) -> urllib.error.HTTPError:
+    """Create a urllib.error.HTTPError with controllable status code and headers."""
+    h = headers or {}
+    mock_hdrs = MagicMock()
+    mock_hdrs.__contains__ = MagicMock(side_effect=lambda k: k in h)
+    mock_hdrs.__getitem__ = MagicMock(side_effect=lambda k: h[k])
+    return urllib.error.HTTPError("http://x", code, "test", mock_hdrs, io.BytesIO(body))
+
+
+# ---------------------------------------------------------------------------
+# _categorize_http_error tests
+# ---------------------------------------------------------------------------
+
+
+class TestCategorizeHttpError:
+
+    def test_401_auth_error(self):
+        e = _make_http_error(401)
+        result = _categorize_http_error("openai", e)
+        assert result.category == ErrorCategory.AUTH
+        assert result.retryable is False
+
+    def test_429_no_retry_after(self):
+        e = _make_http_error(429)
+        result = _categorize_http_error("openai", e)
+        assert result.category == ErrorCategory.RATE_LIMIT
+        assert result.retryable is True
+
+    def test_429_with_retry_after_includes_seconds(self):
+        e = _make_http_error(429, headers={"Retry-After": "30"})
+        result = _categorize_http_error("openai", e)
+        assert "30 seconds" in result.user_message
+
+    def test_429_non_integer_retry_after_ignored(self):
+        e = _make_http_error(429, headers={"Retry-After": "soon"})
+        result = _categorize_http_error("openai", e)
+        assert "30 seconds" not in result.user_message
+
+    def test_400_returns_provider_error(self):
+        e = _make_http_error(400, body=b"bad request")
+        result = _categorize_http_error("openai", e)
+        assert result.category == ErrorCategory.PROVIDER
+        assert result.http_status == 400
+
+    def test_403_returns_provider_error(self):
+        e = _make_http_error(403)
+        result = _categorize_http_error("openai", e)
+        assert result.category == ErrorCategory.PROVIDER
+
+    def test_500_returns_server_error(self):
+        e = _make_http_error(500)
+        result = _categorize_http_error("openai", e)
+        assert result.category == ErrorCategory.PROVIDER
+        assert result.http_status == 500
+
+    def test_unknown_code_returns_unknown(self):
+        # 601 is outside all handled ranges (401, 429, 400-499, 500-599)
+        e = _make_http_error(601)
+        result = _categorize_http_error("openai", e)
+        assert result.category == ErrorCategory.UNKNOWN
+
+    def test_body_read_exception_does_not_raise(self):
+        # fp=None causes e.read() to fail; the try/except in the code handles it
+        e = urllib.error.HTTPError("http://x", 400, "test", MagicMock(), None)
+        result = _categorize_http_error("openai", e)
+        assert result is not None
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +182,15 @@ class TestCallGemini:
         assert content is None
         assert error is not None
 
+    @patch("urllib.request.urlopen")
+    def test_timeout_returns_network_error(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError("timed out")
+        config = {"api_key": "k", "model": "gemini-2.0-flash", "max_tokens": 100}
+        content, error = _call_gemini("hi", config)
+        assert content is None
+        assert error is not None
+        assert error.category == ErrorCategory.NETWORK
+
 
 # ---------------------------------------------------------------------------
 # Anthropic tests
@@ -168,6 +252,39 @@ class TestCallAnthropic:
         assert content is None
         assert error is not None
 
+    @patch("urllib.request.urlopen")
+    def test_timeout_returns_network_error(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError("timed out")
+        config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
+        content, error = _call_anthropic("hi", config)
+        assert content is None
+        assert error is not None
+        assert error.category == ErrorCategory.NETWORK
+
+    @patch("urllib.request.urlopen")
+    def test_http_401_returns_auth_error(self, mock_urlopen):
+        mock_urlopen.side_effect = _make_http_error(401)
+        config = {"api_key": "bad", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
+        content, error = _call_anthropic("hi", config)
+        assert content is None
+        assert error.category == ErrorCategory.AUTH
+
+    @patch("urllib.request.urlopen")
+    def test_http_429_returns_rate_limit_error(self, mock_urlopen):
+        mock_urlopen.side_effect = _make_http_error(429)
+        config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
+        content, error = _call_anthropic("hi", config)
+        assert content is None
+        assert error.category == ErrorCategory.RATE_LIMIT
+
+    @patch("urllib.request.urlopen")
+    def test_http_500_returns_server_error(self, mock_urlopen):
+        mock_urlopen.side_effect = _make_http_error(500)
+        config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
+        content, error = _call_anthropic("hi", config)
+        assert content is None
+        assert error.category == ErrorCategory.PROVIDER
+
 
 # ---------------------------------------------------------------------------
 # OpenAI IndexError resilience (added with this change)
@@ -207,6 +324,15 @@ class TestCallOpenai:
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://custom.api.com/v1/chat/completions"
+
+    @patch("urllib.request.urlopen")
+    def test_timeout_returns_network_error(self, mock_urlopen):
+        mock_urlopen.side_effect = TimeoutError("timed out")
+        config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
+        content, error = _call_openai("hi", config)
+        assert content is None
+        assert error is not None
+        assert error.category == ErrorCategory.NETWORK
 
 
 # ---------------------------------------------------------------------------
@@ -397,3 +523,62 @@ class TestCallGigachat:
         assert body["model"] == "GigaChat"
         assert body["max_tokens"] == 600
         assert body["messages"] == [{"role": "user", "content": "test prompt"}]
+
+    @patch("urllib.request.urlopen")
+    def test_oauth_http_error_returns_auth_error(self, mock_urlopen):
+        mock_urlopen.side_effect = _make_http_error(401)
+        config = {"api_key": "bad", "model": "GigaChat", "max_tokens": 500}
+        content, error = _call_gigachat("hello", config)
+        assert content is None
+        assert error.category == ErrorCategory.AUTH
+
+    @patch("urllib.request.urlopen")
+    def test_oauth_missing_access_token_returns_error(self, mock_urlopen):
+        mock_urlopen.return_value = _mock_response({})  # no access_token key
+        config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
+        content, error = _call_gigachat("hello", config)
+        assert content is None
+        assert error is not None
+
+    @patch("urllib.request.urlopen")
+    def test_chat_http_error_after_successful_oauth(self, mock_urlopen):
+        oauth_response = _mock_response({"access_token": "token"})
+        mock_urlopen.side_effect = [oauth_response, _make_http_error(429)]
+        config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
+        content, error = _call_gigachat("hello", config)
+        assert content is None
+        assert error.category == ErrorCategory.RATE_LIMIT
+
+    @patch("urllib.request.urlopen")
+    def test_chat_url_error_returns_network_error(self, mock_urlopen):
+        oauth_response = _mock_response({"access_token": "token"})
+        mock_urlopen.side_effect = [oauth_response, urllib.error.URLError("network error")]
+        config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
+        content, error = _call_gigachat("hello", config)
+        assert content is None
+        assert error.category == ErrorCategory.NETWORK
+
+    @patch("urllib.request.urlopen")
+    def test_chat_timeout_returns_network_error(self, mock_urlopen):
+        oauth_response = _mock_response({"access_token": "token"})
+        mock_urlopen.side_effect = [oauth_response, TimeoutError("timed out")]
+        config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
+        content, error = _call_gigachat("hello", config)
+        assert content is None
+        assert error.category == ErrorCategory.NETWORK
+
+
+# ---------------------------------------------------------------------------
+# call_llm_v2 dispatch tests
+# ---------------------------------------------------------------------------
+
+
+class TestCallLlmV2:
+
+    def test_unsupported_provider_returns_config_error(self):
+        from anki_short_story.llm import call_llm_v2
+
+        result = call_llm_v2("hello", {"provider": "nonexistent", "api_key": "k", "model": "m"})
+        assert result.content is None
+        assert result.error is not None
+        assert result.error.category == ErrorCategory.CONFIG
