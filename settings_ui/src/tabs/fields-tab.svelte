@@ -21,6 +21,7 @@
 
   let localMappings = $state<Record<string, FieldMapping>>(untrack(() => ({ ...mappings })));
   let mapAllPending = $state(false);
+  let mapAllErrors = $state<string[]>([]);
 
   function handleMappingChange(modelId: number, mapping: FieldMapping | null): void {
     const key = String(modelId);
@@ -35,21 +36,28 @@
 
   async function handleMapAll(): Promise<void> {
     mapAllPending = true;
+    mapAllErrors = [];
     const results = await Promise.allSettled(
       noteTypes.map((nt) =>
         startAsyncOp("auto_map_field", { model_id: nt.id, llm_config: llm }),
       ),
     );
+    const errors: string[] = [];
     results.forEach((r, i) => {
       if (r.status === "fulfilled") {
-        const fulfilled = r as PromiseFulfilledResult<unknown>;
-        const result = fulfilled.value as AutoMapResult;
-        if (result.mapping) {
+        const result = (r as PromiseFulfilledResult<unknown>).value as AutoMapResult;
+        if (result.error) {
+          errors.push(result.error);
+        } else if (result.mapping) {
           const key = String(noteTypes[i]!.id);
           localMappings = { ...localMappings, [key]: result.mapping };
         }
+      } else {
+        errors.push((r as PromiseRejectedResult).reason?.message ?? "Unknown error");
       }
     });
+    // Deduplicate — all note types typically fail with the same error (e.g., bad API key)
+    mapAllErrors = [...new Set(errors)];
     onchange({ ...localMappings });
     mapAllPending = false;
   }
@@ -64,6 +72,10 @@
   <button class="btn-map-all" disabled={mapAllPending} onclick={handleMapAll}>
     Map all fields automatically
   </button>
+
+  {#if mapAllErrors.length > 0}
+    <p class="map-all-error">{mapAllErrors[0]}</p>
+  {/if}
 
   <div class="note-types">
     {#each noteTypes as nt (nt.id)}
@@ -107,6 +119,12 @@
   .btn-map-all:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+  }
+
+  .map-all-error {
+    margin: 0;
+    font-size: 12px;
+    color: #c0392b;
   }
 
   .note-types {

@@ -26,6 +26,15 @@
   let definition = $state(untrack(() => mapping?.definition ?? NOT_MAPPED));
   let targetSentence = $state(untrack(() => mapping?.target_sentence ?? NOT_MAPPED));
 
+  // Sync from prop when a complete mapping is provided externally (e.g. map-all in parent)
+  $effect(() => {
+    if (mapping !== null) {
+      targetWord = mapping.target_word ?? NOT_MAPPED;
+      definition = mapping.definition ?? NOT_MAPPED;
+      targetSentence = mapping.target_sentence ?? NOT_MAPPED;
+    }
+  });
+
   let detectStatus = $state<AsyncJobStatus>("idle");
   let detectMessage = $state("");
   let detectResult = $state("");

@@ -149,6 +149,87 @@ describe("FieldsTab", () => {
     expect(asyncCalls).toHaveLength(NOTE_TYPES.length);
   });
 
+  it("map-all shows error when result has error field", async () => {
+    render(FieldsTab, {
+      noteTypes: NOTE_TYPES,
+      mappings: {},
+      llm: DEFAULT_LLM,
+      onchange: vi.fn(),
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /map all/i }));
+
+    const asyncCalls = pycmd.mock.calls.filter((c) =>
+      (c[0] as string).startsWith("async_cmd:"),
+    );
+    const ids = asyncCalls.map((c) => {
+      const { id } = JSON.parse((c[0] as string).slice("async_cmd:".length)) as { id: string };
+      return id;
+    });
+
+    ids.forEach((id) => {
+      handleAsyncDone({
+        id,
+        ok: true,
+        result: { mapping: null, not_language: false, error: "Authentication failed for openai." },
+      });
+    });
+    // Promise.allSettled needs an extra microtask hop beyond individual promise resolution
+    await Promise.resolve();
+    await Promise.resolve();
+    await tick();
+
+    expect(screen.getByText(/Authentication failed for openai\./)).toBeInTheDocument();
+  });
+
+  it("map-all applies mappings to selects for all note types", async () => {
+    render(FieldsTab, {
+      noteTypes: NOTE_TYPES,
+      mappings: {},
+      llm: DEFAULT_LLM,
+      onchange: vi.fn(),
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /map all/i }));
+
+    const asyncCalls = pycmd.mock.calls.filter((c) =>
+      (c[0] as string).startsWith("async_cmd:"),
+    );
+    const parsedCalls = asyncCalls.map((c) => {
+      return JSON.parse((c[0] as string).slice("async_cmd:".length)) as {
+        id: string;
+        payload: { model_id: number };
+      };
+    });
+
+    const mappings: Record<number, { target_word: string; definition: string; target_sentence: string }> = {
+      [NT1.id]: { target_word: "Front", definition: "Back", target_sentence: "Notes" },
+      [NT2.id]: { target_word: "Word", definition: "Definition", target_sentence: "Example" },
+    };
+
+    parsedCalls.forEach(({ id, payload }) => {
+      handleAsyncDone({
+        id,
+        ok: true,
+        result: { mapping: mappings[payload.model_id], not_language: false, error: null },
+      });
+    });
+    // Promise.allSettled needs extra microtask hops; $effect in child needs extra tick
+    await Promise.resolve();
+    await Promise.resolve();
+    await tick();
+    await tick();
+
+    const twSelects = screen.getAllByRole("combobox", { name: /target word/i });
+    const defSelects = screen.getAllByRole("combobox", { name: /definition/i });
+    const sentSelects = screen.getAllByRole("combobox", { name: /sentence/i });
+
+    expect(twSelects[0]).toHaveValue("Front");
+    expect(defSelects[0]).toHaveValue("Back");
+    expect(sentSelects[0]).toHaveValue("Notes");
+    expect(twSelects[1]).toHaveValue("Word");
+    expect(defSelects[1]).toHaveValue("Definition");
+    expect(sentSelects[1]).toHaveValue("Example");
+  });
+
   it("propagates complete mapping via onchange", async () => {
     const onchange = vi.fn();
     render(FieldsTab, {

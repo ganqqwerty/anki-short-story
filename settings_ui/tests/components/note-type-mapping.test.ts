@@ -7,6 +7,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { handleAsyncDone, _clearPendingForTest } from "../../src/lib/async-jobs.js";
 import type { FieldMapping, LlmConfig, NoteType } from "../../src/lib/types.js";
 import NoteTypeMapping from "../../src/components/note-type-mapping.svelte";
@@ -91,5 +92,30 @@ describe("NoteTypeMapping", () => {
       target: { value: "Notes" },
     });
     expect(onMappingChange).toHaveBeenLastCalledWith(NOTE_TYPE.id, COMPLETE_MAPPING);
+  });
+
+  it("updates dropdowns when mapping prop changes from null to complete mapping", async () => {
+    const { rerender } = render(NoteTypeMapping, {
+      noteType: NOTE_TYPE,
+      mapping: null,
+      llm: DEFAULT_LLM,
+      onMappingChange: vi.fn(),
+    });
+
+    expect(screen.getByRole("combobox", { name: /target word/i })).toHaveValue("(not mapped)");
+    expect(screen.getByRole("combobox", { name: /definition/i })).toHaveValue("(not mapped)");
+    expect(screen.getByRole("combobox", { name: /sentence/i })).toHaveValue("(not mapped)");
+
+    await rerender({
+      noteType: NOTE_TYPE,
+      mapping: COMPLETE_MAPPING,
+      llm: DEFAULT_LLM,
+      onMappingChange: vi.fn(),
+    });
+    await tick();
+
+    expect(screen.getByRole("combobox", { name: /target word/i })).toHaveValue("Front");
+    expect(screen.getByRole("combobox", { name: /definition/i })).toHaveValue("Back");
+    expect(screen.getByRole("combobox", { name: /sentence/i })).toHaveValue("Notes");
   });
 });
