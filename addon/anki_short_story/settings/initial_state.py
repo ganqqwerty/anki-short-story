@@ -69,6 +69,13 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "api_key_url": "https://developers.sber.ru/studio/workspaces",
         "pricing_url": "https://developers.sber.ru/portal/products/gigachat-api",
     },
+    "local": {
+        "label": "Local (test server)",
+        "api_key_label": "API Key (any value):",
+        "default_model": "local",
+        "api_key_url": "",
+        "pricing_url": "",
+    },
 }
 PROVIDER_KEYS: list[str] = list(PROVIDERS.keys())
 

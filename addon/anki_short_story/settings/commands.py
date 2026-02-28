@@ -179,14 +179,18 @@ def _handle_async_cmd(payload_str: str, eval_fn: Callable[[str], None]) -> None:
 
 def _op_test_api(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
     from ..story_service import test_api_connection
-    llm_cfg = {
+    llm_cfg: dict[str, Any] = {
         "provider": payload.get("provider", ""),
         "api_key": payload.get("api_key", ""),
         "model": payload.get("model", ""),
     }
+    if "base_url" in payload:
+        llm_cfg["base_url"] = payload["base_url"]
     progress_fn(10, "Connecting…")
     response = test_api_connection(llm_cfg)
     progress_fn(100, "Done")
+    if response is None:
+        raise RuntimeError("API connection failed — check your API key and model settings.")
     return {"response": response}
 
 

@@ -215,3 +215,47 @@ def collection_with_cards(anki_mw):
     )
 
     yield {"card_ids": card_ids, "deck_id": deck_id, "model_id": model_id}
+
+
+@pytest.fixture(scope="session")
+def local_llm_server():
+    """Start one LocalLLMServer for the entire test session."""
+    from e2e.local_llm_server import LocalLLMServer
+
+    server = LocalLLMServer()
+    server.start()
+    yield server
+    server.stop()
+
+
+@pytest.fixture
+def local_llm_config(anki_mw, local_llm_server, collection_with_cards):
+    """Configure the add-on to use the local test server for one test.
+
+    Writes 'local' provider settings before the test and restores 'openai'
+    settings afterward.  Yields the LocalLLMServer so tests can call
+    set_response() / set_error().
+    """
+    cfg = anki_mw.addonManager.getConfig(ADDON_NUMERIC_ID) or {}
+    cfg["llm"].update(
+        {
+            "provider": "local",
+            "base_url": local_llm_server.base_url,
+            "api_key": "local-test",
+            "model": "local",
+        }
+    )
+    anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, cfg)
+    local_llm_server.reset()
+
+    yield local_llm_server
+
+    cfg["llm"].update(
+        {
+            "provider": "openai",
+            "api_key": "e2e-test-key",
+            "model": "gpt-4o-mini",
+        }
+    )
+    cfg["llm"].pop("base_url", None)
+    anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, cfg)

@@ -123,6 +123,9 @@ def call_llm_v2(
         content, error = _call_qwen(prompt, config)
     elif provider == "gigachat":
         content, error = _call_gigachat(prompt, config)
+    elif provider == "local":
+        base_url = config.get("base_url", "http://127.0.0.1:8765/v1")
+        content, error = _call_openai(prompt, config, base_url=base_url)
     else:
         from .errors import config_error
         content, error = None, config_error(f"Unsupported LLM provider: {provider}")
