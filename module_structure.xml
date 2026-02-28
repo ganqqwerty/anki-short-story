@@ -48,6 +48,14 @@
     <!-- Entry -->
     <module name="__init__" file="__init__.py" layer="entry"
             description="Entry point, hook registration, menu setup">
+      <public_api>
+        <item>Vendor path setup for Jinja2/MarkupSafe</item>
+        <item>Optional debugger hook (DEBUG_ANKI environment variable)</item>
+        <item>Hook registration: overview_did_refresh, overview_will_render_bottom, main_window_did_init</item>
+        <item>main_window_did_init registers 5 callbacks: _migrate_config, _setup_file_logging, _apply_log_level, _setup_menu, _cleanup_tts_temp</item>
+        <item>Menu setup: Tools → Anki Short Story → Short Story Settings</item>
+        <item>Config action handler (Add-ons → Config button)</item>
+      </public_api>
       <imports>
         <import module="_version"
                 reason="Re-exports __version__ string for external callers (e.g. Anki add-on manager)"/>
@@ -73,6 +81,11 @@
     <!-- UI layer -->
     <module name="story_dialog" file="story_dialog.py" layer="ui"
             description="StoryWebDialog (non-modal dialog with open_if_cards)">
+      <public_api>
+        <class name="StoryWebDialog">Non-modal QDialog with AnkiWebView for story generation (setModal(False))</class>
+        <method name="StoryWebDialog.open_if_cards(parent, deck_id)">Class method: fetches cards, opens dialog if any exist, returns True/False</method>
+        <item>_render_story_generator(cards, tweaks, ...): renders standalone story generator HTML document with CSS variables for dark/light mode</item>
+      </public_api>
       <imports>
         <import module="_version"
                 reason="Uses __version__ to display the add-on version label in the dialog footer"/>
@@ -95,6 +108,18 @@
 
     <module name="story_dialog_commands" file="story_dialog_commands.py" layer="ui"
             description="Story dialog pycmd() command dispatcher">
+      <public_api>
+        <function name="handle_story_command(cmd, eval_fn, deck_id)">Single dispatch point for all pycmd() commands from the story UI</function>
+        <function name="open_browser(card_id)">Opens the Anki Browser filtered to a specific card</function>
+        <item>generate_story:[ids] — spawns background thread, calls generate_story() from story_service</item>
+        <item>tweak_story:{json} — spawns background thread, calls refine_story() from story_service</item>
+        <item>refresh_cards:{json} — re-queries cards with updated strategy/days_back/suspended</item>
+        <item>regenerate_hobo_prompt:[ids] — regenerates Hobo Mode prompt for given card IDs</item>
+        <item>tts_play:{text} — generates and plays TTS audio via tts.py</item>
+        <item>tts_download:{path} — opens save dialog for TTS audio file</item>
+        <item>open_browser:{card_id} — opens the Anki Browser filtered to the card</item>
+        <item>open_settings — opens the settings dialog</item>
+      </public_api>
       <imports>
         <import module="settings"
                 reason="Lazily imports SettingsDialog in _handle_open_settings() to open the settings dialog when user clicks the Settings button in the story UI"/>
@@ -107,6 +132,10 @@
 
     <module name="congrats_page" file="congrats_page.py" layer="ui"
             description="Congrats page hook (opens StoryWebDialog on session end)">
+      <public_api>
+        <function name="on_overview_did_refresh(overview)">Hook callback: checks show_story_on_congrats setting, gets current deck ID, opens StoryWebDialog once per session</function>
+        <function name="on_overview_will_render_bottom(link_handler, links)">Filter hook: adds 'Generate Short Story' button to overview bottom bar</function>
+      </public_api>
       <imports>
         <import module="db_helpers"
                 reason="Imports get_current_deck_id() and is_review_session_finished() at module level to detect when a review session ends and determine which deck was being reviewed"/>
@@ -117,6 +146,10 @@
 
     <module name="reviewer_menu" file="reviewer_menu.py" layer="ui"
             description="Reviewer More menu entry">
+      <public_api>
+        <function name="setup_reviewer_menu()">Registers hook for reviewer context menu — adds 'Generate Short Story' to More menu</function>
+        <function name="on_reviewer_context_menu(reviewer, menu)">Hook callback: adds 'Generate Short Story' action to reviewer's context menu</function>
+      </public_api>
       <imports>
         <import module="story_dialog"
                 reason="Lazily imports StoryWebDialog in _generate_from_reviewer() to open the story dialog for the current deck when user selects Generate Short Story from the reviewer's More menu"/>
@@ -125,6 +158,9 @@
 
     <module name="deck_browser_menu" file="deck_browser_menu.py" layer="ui"
             description="Deck browser context menu (Generate Short Story entry)">
+      <public_api>
+        <function name="setup_deck_browser_menu()">Registers hook for deck browser context menu — adds 'Generate Short Story' to deck right-click menu</function>
+      </public_api>
       <imports>
         <import module="story_dialog"
                 reason="Lazily imports StoryWebDialog in _generate_for_deck() to open the story dialog for a specific deck when user right-clicks a deck and selects Generate Short Story"/>
@@ -134,6 +170,9 @@
     <!-- Settings layer -->
     <module name="settings/__init__" file="settings/__init__.py" layer="settings"
             description="SettingsDialog (pure QDialog + AnkiWebView Svelte shell)">
+      <public_api>
+        <class name="SettingsDialog">Pure QDialog + AnkiWebView shell (Svelte bundle renders all 6 tabs). Lazy-loaded, loads settings_bundle.{js,css} from templates/settings/</class>
+      </public_api>
       <imports>
         <import module="settings/commands"
                 reason="Imports handle_settings_command() at module level to wire it as the bridge command handler for the settings AnkiWebView, dispatching all pycmd() calls from the Svelte frontend"/>
@@ -144,6 +183,18 @@
 
     <module name="settings/commands" file="settings/commands.py" layer="settings"
             description="Settings pycmd() command dispatcher">
+      <public_api>
+        <function name="handle_settings_command(cmd, eval_fn, dialog)">Single dispatch point for all pycmd() commands from the settings Svelte UI. Imports from PURE layer only (no UI or sibling settings modules)</function>
+        <item>settings_save:{json} — writes config and accepts dialog</item>
+        <item>settings_cancel — rejects dialog</item>
+        <item>settings_reset_defaults — Qt confirmation, writes defaults, closes dialog</item>
+        <item>async_cmd:{json} — dispatches async operations (test_api, fetch_voices, test_voice, auto_map_field, suggest_tweak, open_log_folder) in background threads</item>
+        <item>prompt_validate:{json} — validates Jinja2 prompt template</item>
+        <item>prompt_preview:{json} — renders prompt preview with sample variables</item>
+        <item>prompt_save_state:{json} — fire-and-forget state sync (validates reserved names)</item>
+        <item>prompt_reset_defaults — returns shipped default template and variables</item>
+        <item>frontend_log:{json} — maps frontend log messages to Python logger</item>
+      </public_api>
       <imports>
         <import module="prompt_enhancer"
                 reason="Lazily imports suggest_tweak() in _op_suggest_tweak() to generate creative tweak button ideas via LLM when user clicks 'Suggest' in the Tweaks tab"/>
@@ -160,6 +211,13 @@
 
     <module name="settings/initial_state" file="settings/initial_state.py" layer="settings"
             description="Builds window.__INITIAL_STATE__ JSON for Svelte UI">
+      <public_api>
+        <function name="build_initial_state(config)">Returns JSON string with keys: config, note_types, providers, tts_providers, addon_dir, log_file_path, version</function>
+        <constant name="PROVIDERS">Dict of LLM provider metadata (openai, gemini, anthropic, grok, deepseek, qwen, gigachat, local)</constant>
+        <constant name="PROVIDER_KEYS">Ordered list of LLM provider keys</constant>
+        <constant name="TTS_PROVIDERS">Dict of TTS provider metadata (disabled, openai, elevenlabs, gemini)</constant>
+        <constant name="TTS_PROVIDER_KEYS">Ordered list of TTS provider keys</constant>
+      </public_api>
       <imports>
         <import module="_version"
                 reason="Lazily imports __version__ in build_initial_state() to include the add-on version string in the initial state JSON displayed in the settings UI footer"/>
@@ -171,6 +229,17 @@
     <!-- Pure logic layer -->
     <module name="story_service" file="story_service.py" layer="pure"
             description="Pure story generation logic (no UI)">
+      <public_api>
+        <function name="get_cards_for_story_with_strategy(col, config, strategy, days_back, suspended, deck_id)">Get cards using configurable strategy. Returns (card_data, unmapped_note_types)</function>
+        <function name="get_card_data_by_ids(col, config, card_ids)">Extract field data for specific card IDs (used when user selects cards in UI)</function>
+        <function name="generate_story(col, config, deck_id, card_data)">Core story generation. Accepts pre-fetched card_data or queries using config defaults. Returns (story, prompt, error)</function>
+        <function name="refine_story(config, conversation, tweak_prompt)">Refine story via conversation history. Returns (story, updated_conversation, error)</function>
+        <function name="render_story_prompt(cards, template, extra_context)">Wrapper around prompt.render_prompt() for UI modules</function>
+        <function name="build_variable_context(config)">Build dict of randomly-chosen values from prompt_variables config</function>
+        <function name="render_prompt_preview(template, variables)">Render prompt preview with sample variable values. Returns (rendered, choices)</function>
+        <function name="test_api_connection(config)">Test API connection with minimal prompt. Returns response string or None</function>
+        <constant name="DEFAULT_PROMPT">Default prompt template used when user hasn't configured a custom one</constant>
+      </public_api>
       <imports>
         <import module="card_strategies"
                 reason="Lazily imports extract_card_data_by_strategy(), is_fsrs_enabled(), has_cards_by_strategy(), and FSRS_STRATEGIES in get_cards_for_story_with_strategy() to select problematic cards using the user's chosen strategy (SQL or FSRS) and log diagnostic info when no cards are found"/>
@@ -185,6 +254,23 @@
 
     <module name="card_strategies" file="card_strategies.py" layer="pure"
             description="Card selection strategies (SQL: most_fails; FSRS: hardest, fragile, forgotten)">
+      <public_api>
+        <function name="get_cards_by_strategy(col, strategy, limit, days_back, suspended, deck_id)">Unified card selection. SQL: most_fails (ease=1), most_fails_hards (ease=1,2). FSRS: hardest (difficulty), fragile (stability), forgotten (retrievability). Returns [(card_id, metric_display), ...]</function>
+        <function name="extract_card_data_by_strategy(col, config, strategy, limit, days_back, suspended, deck_id)">Combines strategy selection with field extraction. Returns (card_data, unmapped_note_types)</function>
+        <function name="has_cards_by_strategy(col, days_back, suspended, deck_id)">Lightweight existence check (LIMIT 1)</function>
+        <function name="is_fsrs_enabled(col, deck_id)">Check FSRS status for a deck</function>
+        <constant name="STRATEGY_MOST_FAILS">Strategy name constant: "most_fails"</constant>
+        <constant name="STRATEGY_MOST_FAILS_HARDS">Strategy name constant: "most_fails_hards"</constant>
+        <constant name="STRATEGY_HARDEST">Strategy name constant: "hardest"</constant>
+        <constant name="STRATEGY_FRAGILE">Strategy name constant: "fragile"</constant>
+        <constant name="STRATEGY_FORGOTTEN">Strategy name constant: "forgotten"</constant>
+        <constant name="SQL_STRATEGIES">Set: {most_fails, most_fails_hards}</constant>
+        <constant name="FSRS_STRATEGIES">Set: {hardest, fragile, forgotten}</constant>
+        <constant name="ALL_STRATEGIES">Union of SQL_STRATEGIES and FSRS_STRATEGIES</constant>
+        <constant name="SUSPENDED_EXCLUDE">Suspended filter constant: "exclude"</constant>
+        <constant name="SUSPENDED_INCLUDE">Suspended filter constant: "include"</constant>
+        <constant name="SUSPENDED_ONLY">Suspended filter constant: "only"</constant>
+      </public_api>
       <imports>
         <import module="problematic_cards"
                 reason="Lazily imports extract_single_card() in extract_card_data_by_strategy() to convert raw (card_id, metric) tuples from SQL/FSRS scoring into full card data dicts with word/definition/sentence fields"/>
@@ -193,6 +279,9 @@
 
     <module name="prompt_enhancer" file="prompt_enhancer.py" layer="pure"
             description="LLM-based prompt and tweak improvement">
+      <public_api>
+        <function name="suggest_tweak(existing_tweaks, llm_config)">Generate a new tweak idea via LLM. Returns (label, prompt, error)</function>
+      </public_api>
       <imports>
         <import module="llm"
                 reason="Imports call_llm_v2() and strip_llm_fences() at module level to send the tweak suggestion prompt to the LLM and clean markdown fences from the response before parsing LABEL:/PROMPT: lines"/>
@@ -201,6 +290,11 @@
 
     <module name="prompt_validator" file="prompt_validator.py" layer="pure"
             description="Prompt template syntax/variable validation">
+      <public_api>
+        <function name="validate_template(template_str, known_fields, prompt_variable_names)">Two-step validation: syntax check then variable check with StrictUndefined. Returns ValidationResult</function>
+        <class name="ValidationResult">Dataclass: valid, error_message, error_line, warnings</class>
+        <constant name="DEFAULT_TEMPLATE">Default prompt template shipped with the add-on</constant>
+      </public_api>
       <imports>
         <import module="problematic_cards"
                 reason="Imports CARD_FIELDS constant at module level to use as the default known_fields parameter in validate_template(), ensuring that references to card.word, card.definition, etc. in templates are recognized as valid"/>
@@ -209,6 +303,11 @@
 
     <module name="llm" file="llm.py" layer="pure"
             description="LLM API integration, strip_llm_fences utility">
+      <public_api>
+        <function name="call_llm_v2(prompt, config)">Dispatcher: routes to provider-specific function based on config['provider']. Returns LLMResult (content or error)</function>
+        <function name="strip_llm_fences(text)">Removes markdown code fences from LLM responses. Shared utility used by prompt_enhancer and auto_mapping/parser</function>
+        <item>Providers: _call_openai, _call_gemini, _call_anthropic, _call_grok, _call_deepseek, _call_qwen, _call_gigachat, local (via _call_openai with custom base_url)</item>
+      </public_api>
       <imports>
         <import module="errors"
                 reason="Imports ErrorCategory, ErrorInfo, LLMResult, and factory functions (auth_error, network_error, parse_error, provider_error) at module level to construct structured error objects for HTTP failures, auth failures, network timeouts, and JSON parse errors across all LLM provider implementations"/>
@@ -216,14 +315,30 @@
     </module>
 
     <module name="config_migration" file="config_migration.py" layer="pure" leaf="true"
-            description="Config deep-merge and versioned schema migration"/>
+            description="Config deep-merge and versioned schema migration">
+      <public_api>
+        <function name="deep_merge(defaults, user)">Recursively merges user config into defaults</function>
+        <function name="migrate_config(user_config, defaults)">Deep-merges and runs versioned migration chain. Returns (migrated, changed)</function>
+        <constant name="CURRENT_CONFIG_VERSION">Current config schema version number</constant>
+      </public_api>
+    </module>
 
     <module name="prompt" file="prompt.py" layer="pure" leaf="true"
-            description="Jinja2 prompt template rendering"/>
+            description="Jinja2 prompt template rendering">
+      <public_api>
+        <function name="render_prompt(card_data, template_str, extra_context=None)">Renders Jinja2 prompt templates. Returns rendered prompt or None if template invalid</function>
+      </public_api>
+    </module>
 
     <!-- Auto-mapping subpackage -->
     <module name="settings/auto_mapping/__init__" file="settings/auto_mapping/__init__.py" layer="pure"
             description="Public API (auto_map_note_type, auto_map_all_note_types)">
+      <public_api>
+        <function name="auto_map_note_type(col, model_id, llm_config)">Auto-detect field mappings for a single note type using LLM. Returns AutoMappingResult</function>
+        <function name="auto_map_all_note_types(col, llm_config, skip_model_ids)">Auto-detect field mappings for all note types. Returns list of AutoMappingResult</function>
+        <class name="FieldMapping">Re-exported from types module</class>
+        <class name="AutoMappingResult">Re-exported from types module</class>
+      </public_api>
       <imports>
         <import module="settings/auto_mapping/mapper"
                 reason="Re-exports auto_map_note_type() and auto_map_all_note_types() as the package's public API, so callers can import from settings.auto_mapping directly"/>
@@ -234,6 +349,11 @@
 
     <module name="settings/auto_mapping/mapper" file="settings/auto_mapping/mapper.py" layer="pure"
             description="Mapping orchestration logic">
+      <public_api>
+        <function name="call_llm_with_retry(messages, llm_config, valid_field_names, max_retries)">Call LLM and retry on malformed JSON responses. Returns (FieldMapping, not_language, error)</function>
+        <function name="auto_map_note_type(col, model_id, llm_config)">Orchestrates: fetch samples → build prompt → call LLM with retry → return AutoMappingResult</function>
+        <function name="auto_map_all_note_types(col, llm_config, skip_model_ids)">Maps all note types, skipping specified IDs</function>
+      </public_api>
       <imports>
         <import module="llm"
                 reason="Imports call_llm_v2() at module level to send field-detection prompts to the LLM and receive mapping suggestions in call_llm_with_retry()"/>
@@ -250,6 +370,9 @@
 
     <module name="settings/auto_mapping/parser" file="settings/auto_mapping/parser.py" layer="pure"
             description="LLM response parsing and validation">
+      <public_api>
+        <function name="parse_llm_response(response, valid_field_names)">Parse and validate LLM response JSON. Returns (FieldMapping, not_language, error)</function>
+      </public_api>
       <imports>
         <import module="llm"
                 reason="Imports strip_llm_fences() at module level to remove markdown code fences (```json...```) from the LLM response before JSON parsing in parse_llm_response()"/>
@@ -260,6 +383,11 @@
 
     <module name="settings/auto_mapping/sampler" file="settings/auto_mapping/sampler.py" layer="pure"
             description="Sample card fetching">
+      <public_api>
+        <function name="fetch_sample_cards(col, model_id, field_names, limit)">Fetch sample cards for a note type, returning field name-value dicts. HTML-stripped and capped at 100 chars</function>
+        <function name="cap(text)">Truncate text to FIELD_CAP characters</function>
+        <constant name="FIELD_CAP">Maximum character length for sample field values (100)</constant>
+      </public_api>
       <imports>
         <import module="problematic_cards"
                 reason="Imports strip_html() at module level to clean HTML markup from Anki note field values before including them as plain-text samples in the LLM prompt"/>
@@ -267,34 +395,118 @@
     </module>
 
     <module name="settings/auto_mapping/prompt" file="settings/auto_mapping/prompt.py" layer="pure" leaf="true"
-            description="Prompt construction for field detection"/>
+            description="Prompt construction for field detection">
+      <public_api>
+        <function name="build_prompt(model_name, field_names, sample_cards)">Constructs system+user message list for LLM field-detection request</function>
+        <constant name="SYSTEM_PROMPT">System prompt text for LLM field mapping detection</constant>
+      </public_api>
+    </module>
 
     <module name="settings/auto_mapping/types" file="settings/auto_mapping/types.py" layer="pure" leaf="true"
-            description="FieldMapping, AutoMappingResult types"/>
+            description="FieldMapping, AutoMappingResult types">
+      <public_api>
+        <class name="FieldMapping">Dataclass: target_word, definition, target_sentence (all str)</class>
+        <class name="AutoMappingResult">Dataclass: model_id, model_name, mapping (FieldMapping|None), not_language, error</class>
+      </public_api>
+    </module>
 
     <!-- Leaf modules -->
     <module name="errors" file="errors.py" layer="leaf" leaf="true"
-            description="Structured error types"/>
+            description="Structured error types">
+      <public_api>
+        <class name="ErrorCategory">Enum: NETWORK, AUTH, RATE_LIMIT, PROVIDER, CONFIG, PARSE, UNKNOWN</class>
+        <class name="ErrorInfo">Dataclass: category, user_message, debug_message, retryable, http_status, provider</class>
+        <class name="LLMResult">Dataclass: content (str|None), error (ErrorInfo|None)</class>
+        <function name="auth_error(provider, status, body)">Factory for auth errors</function>
+        <function name="network_error(provider, exc, message)">Factory for network errors</function>
+        <function name="parse_error(provider, exc)">Factory for JSON parse errors</function>
+        <function name="provider_error(provider, message, status)">Factory for provider API errors</function>
+        <function name="rate_limit_error(provider, status, retry_after)">Factory for rate limit errors</function>
+        <function name="config_error(message, debug)">Factory for config errors</function>
+        <function name="success(content)">Factory for successful LLMResult</function>
+      </public_api>
+    </module>
 
     <module name="_version" file="_version.py" layer="leaf" leaf="true"
-            description="Add-on version string"/>
+            description="Add-on version string">
+      <public_api>
+        <constant name="__version__">Version string, re-exported by __init__.py for external callers</constant>
+      </public_api>
+    </module>
 
     <module name="templates" file="templates.py" layer="leaf" leaf="true"
-            description="Generic HTML template rendering utilities"/>
+            description="Generic HTML template rendering utilities">
+      <public_api>
+        <function name="render_template(template_name, **context)">Renders HTML from template files in templates/ dir. Jinja2 env cached after first call</function>
+        <function name="safe_json_for_html(data)">JSON encode data safe for embedding in HTML script tags</function>
+        <constant name="TEMPLATE_DIR">Path to templates/ directory</constant>
+      </public_api>
+    </module>
 
     <module name="tts" file="tts.py" layer="leaf" leaf="true"
-            description="Text-to-speech API integration (OpenAI, ElevenLabs, Gemini)"/>
+            description="Text-to-speech API integration (OpenAI, ElevenLabs, Gemini)">
+      <public_api>
+        <function name="generate_speech(text, tts_config)">Dispatcher: routes to provider-specific TTS function. Returns (audio_bytes, error)</function>
+        <function name="list_voices(provider, config)">Returns available voices for a provider. Returns (voices, error)</function>
+        <function name="save_tts_audio(audio_bytes, temp_dir, voice_name, is_wav)">Saves audio bytes to temp file, returns file path</function>
+        <function name="get_audio_mime_type(provider)">Returns MIME type string for provider's audio format</function>
+        <function name="cleanup_tts_files(temp_dir)">Removes stale temp audio files</function>
+        <constant name="OPENAI_VOICES">List of available OpenAI TTS voice names</constant>
+        <constant name="GEMINI_VOICES">List of available Gemini TTS voice names</constant>
+      </public_api>
+    </module>
 
     <module name="hobo_mode" file="hobo_mode.py" layer="leaf" leaf="true"
-            description="Fallback UI for external LLM providers without API keys"/>
+            description="Fallback UI for external LLM providers without API keys">
+      <public_api>
+        <class name="HoboModeState">NamedTuple: active (bool), reason (str)</class>
+        <class name="ProviderURL">NamedTuple: name, url, supports_prefill, prefilled_url</class>
+        <function name="is_hobo_mode_active(config)">Returns HoboModeState(active, reason) — active if no API key set or always_show_hobo_mode forced</function>
+        <function name="generate_provider_urls(prompt)">Returns list of ProviderURL with pre-filled prompt for manual pasting</function>
+        <function name="is_prompt_too_long(prompt)">Returns (too_long, length) — checks if prompt exceeds URL-safe limits</function>
+        <function name="encode_prompt_for_url(prompt)">URL-encodes prompt text for embedding in provider URLs</function>
+      </public_api>
+    </module>
 
     <module name="db_helpers" file="db_helpers.py" layer="leaf" leaf="true"
-            description="Anki Collection API wrappers for UI/settings layers"/>
+            description="Anki Collection API wrappers for UI/settings layers">
+      <public_api>
+        <function name="get_all_models(col)">Returns all note type (id, name) tuples</function>
+        <function name="get_model_fields(col, model_id)">Returns field names for a note type</function>
+        <function name="get_all_decks(col)">Returns all deck (id, name) tuples</function>
+        <function name="get_deck_name(col, deck_id)">Returns deck name string</function>
+        <function name="get_current_deck_id(col)">Returns current deck ID</function>
+        <function name="is_review_session_finished(col)">Checks if a review session just completed</function>
+      </public_api>
+    </module>
 
     <module name="problematic_cards" file="problematic_cards.py" layer="leaf" leaf="true"
-            description="SQL queries, card data extraction (pure data)"/>
+            description="SQL queries, card data extraction (pure data)">
+      <public_api>
+        <function name="extract_single_card(col, cid, metric, mappings)">Extract word/definition/sentence fields for one card using config mappings. Returns dict or None</function>
+        <function name="strip_html(text)">Removes HTML tags with regex, collapses whitespace</function>
+        <constant name="CARD_FIELDS">Frozenset of known card field names (word, definition, sentence, again_count)</constant>
+        <constant name="CARD_FIELD_DESCRIPTIONS">Dict mapping field names to human-readable descriptions</constant>
+      </public_api>
+    </module>
 
   </modules>
+
+  <templates>
+    <template file="templates/story/story_generator.html"
+              description="Self-contained story generator UI (used by both congrats page and reviewer dialog)">
+      <item>Word tags with click-to-browse and remove functionality</item>
+      <item>'Generate Story' button with loading state</item>
+      <item>#story-status div (for 'Generating...' messages)</item>
+      <item>#story-result div (for LLM response)</item>
+      <item>All JavaScript embedded (handles card selection, pycmd bridge calls)</item>
+    </template>
+    <template file="templates/components/card_tag.html"
+              description="Interactive word tag with count badge">
+      <item>Click to open card in Browser (via pycmd('open_browser:...'))</item>
+      <item>X button to remove from selection</item>
+    </template>
+  </templates>
 
   <dependencies>
     <!-- All directed edges: source depends on target -->
@@ -403,9 +615,9 @@
   </dependencies>
 
   <statistics>
-    <total_modules>27</total_modules>
+    <total_modules>29</total_modules>
     <leaf_modules>11</leaf_modules>
-    <total_dependencies>43</total_dependencies>
+    <total_dependencies>51</total_dependencies>
     <max_fan_out module="__init__">9</max_fan_out>
     <max_fan_out module="story_dialog">8</max_fan_out>
     <max_fan_in module="story_dialog">4</max_fan_in>

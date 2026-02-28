@@ -231,6 +231,8 @@ skill version. See `TESTING.md` for details.
 | Coverage | `python3 scripts/dev.py coverage` |
 | SonarQube | `python3 scripts/dev.py sonar` |
 | Mutation test | `python3 scripts/dev.py muttest` |
+| XML inventory | `python3 scripts/dev.py xml-inventory` |
+| XML validate | `python3 scripts/dev.py xml-validate` |
 
 To discover the raw Anki Python path (for one-off commands not covered by dev.py):
 
@@ -238,7 +240,7 @@ To discover the raw Anki Python path (for one-off commands not covered by dev.py
 python3 scripts/dev.py info
 ```
 
-**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring).
+**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/sync-xml` (sync module_structure.xml with codebase).
 
 ## Building a release
 

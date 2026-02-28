@@ -23,6 +23,8 @@ Usage:
     python3 scripts/dev.py build       # build Svelte settings bundle
     python3 scripts/dev.py build-ui    # same (alias)
     python3 scripts/dev.py test-svelte # Svelte UI tests
+    python3 scripts/dev.py xml-inventory # JSON inventory of addon modules
+    python3 scripts/dev.py xml-validate  # validate module_structure.xml
     python3 scripts/dev.py info        # print discovered paths
     python3 scripts/dev.py help        # list commands
 """
@@ -362,6 +364,24 @@ def cmd_check() -> int:
     return 0
 
 
+def cmd_xml_inventory() -> int:
+    """Output JSON inventory of all addon modules."""
+    anki_python = _find_anki_python()
+    return _run(
+        [str(anki_python), "scripts/xml_inventory.py"],
+        env={"PYTHONPATH": "addon"},
+    )
+
+
+def cmd_xml_validate() -> int:
+    """Validate module_structure.xml against codebase."""
+    anki_python = _find_anki_python()
+    return _run(
+        [str(anki_python), "scripts/xml_validate.py"],
+        env={"PYTHONPATH": "addon"},
+    )
+
+
 def cmd_build_ui() -> int:
     if not SETTINGS_UI_DIR.is_dir():
         _die("settings_ui/ directory not found.")
@@ -435,6 +455,8 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "build":       (cmd_build,       "Build Svelte settings bundle (alias for build-ui)"),
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),
     "test-svelte": (cmd_test_svelte, "Run Svelte UI tests"),
+    "xml-inventory": (cmd_xml_inventory, "Output JSON inventory of all addon modules"),
+    "xml-validate":  (cmd_xml_validate,  "Validate module_structure.xml against codebase"),
     "info":        (cmd_info,        "Print discovered paths and versions"),
 }
 
