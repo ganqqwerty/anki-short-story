@@ -14,7 +14,9 @@ All functions in this module must:
 3. Handle errors gracefully
 """
 
-from typing import TYPE_CHECKING, Union, cast
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from anki.collection import Collection
@@ -73,7 +75,7 @@ def get_current_deck_id(col: "Collection") -> int:
     return cast(int, col.decks.get_current_id())
 
 
-def get_deck_name(col: "Collection", deck_id: Union[int, None]) -> str:
+def get_deck_name(col: "Collection", deck_id: int | None) -> str:
     """Get deck name by ID.
 
     Args:

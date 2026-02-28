@@ -6,7 +6,6 @@ Pure module — no aqt/anki imports. Uses call_llm for LLM interaction.
 from __future__ import annotations
 
 import logging
-from typing import Union
 
 from .llm import call_llm_v2, strip_llm_fences
 
@@ -37,7 +36,7 @@ PROMPT: <the instruction for the LLM>
 
 def suggest_tweak(
     existing_tweaks: list[str], llm_config: dict,
-) -> tuple[Union[str, None], Union[str, None], Union[str, None]]:
+) -> tuple[str | None, str | None, str | None]:
     """Generate a new tweak idea using an LLM.
 
     Args:
@@ -64,14 +63,14 @@ def suggest_tweak(
     return label, tweak_prompt, None
 
 
-def _parse_tweak_response(text: str) -> tuple[Union[str, None], Union[str, None]]:
+def _parse_tweak_response(text: str) -> tuple[str | None, str | None]:
     """Parse a LABEL: / PROMPT: response from the LLM.
 
     Returns:
         (label, prompt) on success, or (None, None) if parsing fails.
     """
-    label: Union[str, None] = None
-    prompt: Union[str, None] = None
+    label: str | None = None
+    prompt: str | None = None
     for line in text.splitlines():
         stripped = line.strip()
         if stripped.upper().startswith("LABEL:"):

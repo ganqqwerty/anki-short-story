@@ -6,8 +6,9 @@ that renders the story generator UI.  Both ``congrats_page.py`` and
 ``StoryWebDialog.open_if_cards(parent, deck_id)``.
 """
 
+from __future__ import annotations
+
 import logging
-from typing import Union
 
 from aqt import mw
 from aqt.qt import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, qconnect
@@ -47,8 +48,8 @@ def _is_dark_theme() -> bool:
 
 
 def _render_story_generator(
-    cards: list[dict],
-    tweaks: Union[list[dict[str, str]], None] = None,
+    cards: list[dict],  # NOSONAR
+    tweaks: list[dict[str, str]] | None = None,
     tts_configured: str = "false",
     fsrs_enabled: bool = False,
     selected_strategy: str = "most_fails",
@@ -58,11 +59,11 @@ def _render_story_generator(
     hobo_mode: bool = False,
     hobo_reason: str = "",
     hobo_prompt: str = "",
-    hobo_provider_urls: Union[list, None] = None,
+    hobo_provider_urls: list | None = None,
     hobo_prompt_too_long: bool = False,
     hobo_prompt_length: int = 0,
     hobo_video_url: str = "",
-    unmapped_note_types: Union[list[str], None] = None,
+    unmapped_note_types: list[str] | None = None,
 ) -> str:
     """Render the complete story generator UI for use in a standalone webview.
 
@@ -309,9 +310,9 @@ class StoryWebDialog(QDialog):
     Singleton tracking ensures only one instance is open at a time.
     """
 
-    _instance: Union["StoryWebDialog", None] = None
+    _instance: "StoryWebDialog" | None = None
 
-    def __init__(self, parent, deck_id: int, cards: list[dict], unmapped_note_types: Union[list[str], None] = None):
+    def __init__(self, parent, deck_id: int, cards: list[dict], unmapped_note_types: list[str] | None = None):
         super().__init__(parent)
         self.cards = cards
         self.deck_id = deck_id
@@ -346,7 +347,7 @@ class StoryWebDialog(QDialog):
         # Load the story generator UI
         self._load_ui()
 
-    def _load_ui(self):
+    def _load_ui(self):  # NOSONAR
         """Render and load the story generator template."""
         from . import hobo_mode
         from .card_strategies import is_fsrs_enabled

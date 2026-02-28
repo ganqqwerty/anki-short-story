@@ -8,7 +8,7 @@ Supports both SQL-based strategies (fail counts) and FSRS-based strategies
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Union, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from anki.cards import CardId
@@ -43,7 +43,7 @@ SUSPENDED_ONLY = "only"
 _DECK_FILTER_CLAUSE = "AND cards.did = ?"
 
 
-def is_fsrs_enabled(col: Collection, deck_id: Union[int, None]) -> bool:
+def is_fsrs_enabled(col: Collection, deck_id: int | None) -> bool:
     """Check whether FSRS is enabled for the given deck."""
     if deck_id is None:
         return False
@@ -74,7 +74,7 @@ def _score_by_sql(
     limit: int,
     days_back: int,
     suspended: str,
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> list[tuple[int, str]]:
     """Run SQL-based strategy, returning [(card_id, metric_display), ...]."""
     cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
@@ -123,7 +123,7 @@ def _get_candidates_sql(
     col: Collection,
     days_back: int,
     suspended: str,
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> list[int]:
     """Return DISTINCT card IDs matching period + suspended + deck filters."""
     cutoff_seconds = col.sched.day_cutoff - 86400 * (days_back + 1)
@@ -153,7 +153,7 @@ def _get_candidates_sql(
     return cids
 
 
-def _score_hardest(card) -> Union[tuple[str, float], None]:
+def _score_hardest(card) -> tuple[str, float] | None:
     """Score card by FSRS difficulty (higher = harder)."""
     if not card.memory_state:
         return None
@@ -163,7 +163,7 @@ def _score_hardest(card) -> Union[tuple[str, float], None]:
     return (metric, sort_key)
 
 
-def _score_fragile(card) -> Union[tuple[str, float], None]:
+def _score_fragile(card) -> tuple[str, float] | None:
     """Score card by FSRS stability (lower = more fragile)."""
     if not card.memory_state:
         return None
@@ -173,7 +173,7 @@ def _score_fragile(card) -> Union[tuple[str, float], None]:
     return (metric, sort_key)
 
 
-def _score_forgotten(col: Collection, cid: int) -> Union[tuple[str, float], None]:
+def _score_forgotten(col: Collection, cid: int) -> tuple[str, float] | None:
     """Score card by FSRS retrievability (lower = more forgotten)."""
     try:
         stats = col.card_stats_data(cast("CardId", cid))
@@ -235,7 +235,7 @@ def has_cards_by_strategy(
     col: Collection,
     days_back: int,
     suspended: str,
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> bool:
     """Check whether any reviewed cards exist for the given filters.
 
@@ -274,7 +274,7 @@ def get_cards_by_strategy(
     limit: int,
     days_back: int,
     suspended: str,
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> list[tuple[int, str]]:
     """Select cards using the specified strategy.
 
@@ -306,15 +306,15 @@ def get_cards_by_strategy(
     return _score_by_sql(col, STRATEGY_MOST_FAILS, limit, days_back, suspended, deck_id)
 
 
-def extract_card_data_by_strategy(
+def extract_card_data_by_strategy(  # NOSONAR
     col: Collection,
-    config: Union[dict, None],
+    config: dict | None,
     strategy: str,
     limit: int,
     days_back: int,
     suspended: str,
-    deck_id: Union[int, None],
-) -> tuple[list[dict[str, Union[str, int]]], list[str]]:
+    deck_id: int | None,
+) -> tuple[list[dict[str, str | int]], list[str]]:
     """Combine strategy-based card selection with field extraction.
 
     Args:
@@ -342,7 +342,7 @@ def extract_card_data_by_strategy(
     if not results:
         return [], []
 
-    card_data: list[dict[str, Union[str, int]]] = []
+    card_data: list[dict[str, str | int]] = []
     unmapped_note_types: set[str] = set()
 
     for cid, metric in results:

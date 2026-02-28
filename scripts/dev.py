@@ -18,6 +18,7 @@ Usage:
     python3 scripts/dev.py deps        # deptry dependency checking
     python3 scripts/dev.py check       # full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte
     python3 scripts/dev.py coverage    # tests with coverage report
+    python3 scripts/dev.py sonar       # SonarQube analysis (needs SONAR_TOKEN)
     python3 scripts/dev.py muttest     # mutation testing (slow, opt-in)
     python3 scripts/dev.py build       # build Svelte settings bundle
     python3 scripts/dev.py build-ui    # same (alias)
@@ -316,6 +317,25 @@ def cmd_coverage() -> int:
     ])
 
 
+def cmd_sonar() -> int:
+    """Generate coverage XML and run sonar-scanner."""
+    anki_python = _find_anki_python()
+    scanner_path = shutil.which("sonar-scanner")
+    if not scanner_path:
+        _die("sonar-scanner not found. Install: brew install sonar-scanner")
+    scanner: str = scanner_path
+    if not os.environ.get("SONAR_TOKEN"):
+        _die("SONAR_TOKEN env var not set. Generate a token at http://localhost:9000.")
+    # Generate coverage XML
+    rc = _run([
+        str(anki_python), "-m", "pytest", "tests/",
+        "--cov", "--cov-report=xml", "-q",
+    ])
+    if rc != 0:
+        return rc
+    return _run([scanner])
+
+
 def cmd_check() -> int:
     """Full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte tests."""
     steps: list[tuple[str, Callable[[], int]]] = [
@@ -410,6 +430,7 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "deps":        (cmd_deps,        "Check dependencies (deptry)"),
     "check":       (cmd_check,       "Full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte"),
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
+    "sonar":       (cmd_sonar,       "SonarQube analysis (needs SONAR_TOKEN)"),
     "muttest":     (cmd_muttest,     "Mutation testing (slow, opt-in)"),
     "build":       (cmd_build,       "Build Svelte settings bundle (alias for build-ui)"),
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),

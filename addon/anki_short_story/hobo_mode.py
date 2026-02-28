@@ -4,7 +4,9 @@ This module provides pure functions for detecting Hobo Mode state and generating
 provider URLs for manual prompt pasting. No Anki dependencies.
 """
 
-from typing import NamedTuple, Union
+from __future__ import annotations
+
+from typing import NamedTuple
 from urllib.parse import quote_plus
 
 
@@ -21,7 +23,7 @@ class ProviderURL(NamedTuple):
     name: str
     url: str
     supports_prefill: bool
-    prefilled_url: Union[str, None]  # None if prompt too long or unsupported
+    prefilled_url: str | None  # None if prompt too long or unsupported
 
 
 def is_hobo_mode_active(config: dict) -> HoboModeState:

@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 _SIMPLE_COMMANDS: dict[str, Callable[..., None]] = {
     "settings_cancel": lambda eval_fn, dialog: dialog.reject(),
-    "settings_reset_defaults": lambda eval_fn, dialog: _handle_reset_defaults(eval_fn, dialog),
+    "settings_reset_defaults": lambda eval_fn, dialog: _handle_reset_defaults(dialog),
     "prompt_reset_defaults": lambda eval_fn, dialog: _handle_prompt_reset_defaults(eval_fn),
 }
 
@@ -100,7 +100,6 @@ def _handle_settings_save(
 
 
 def _handle_reset_defaults(
-    eval_fn: Callable[[str], None],
     dialog: Any,
 ) -> None:
     """Show Qt confirmation; if Yes, write defaults and close dialog."""

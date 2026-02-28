@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Union
 
 from ...llm import strip_llm_fences
 from .types import FieldMapping
@@ -15,7 +14,7 @@ logger = logging.getLogger(__name__)
 def parse_llm_response(
     response: str,
     valid_field_names: list[str],
-) -> tuple[ Union[FieldMapping, None], bool, str | None]:
+) -> tuple[ FieldMapping | None, bool, str | None]:
     """Parse and validate LLM response JSON.
 
     Returns:

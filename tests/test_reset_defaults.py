@@ -22,8 +22,7 @@ class TestResetAllSettings:
         mock_msgbox.warning.return_value = 1
 
         dialog = MagicMock()
-        eval_fn = MagicMock()
-        _handle_reset_defaults(eval_fn, dialog)
+        _handle_reset_defaults(dialog)
 
         write_call = mock_mw.addonManager.writeConfig.call_args
         assert write_call[0][1] == defaults
@@ -39,8 +38,7 @@ class TestResetAllSettings:
         mock_msgbox.warning.return_value = 0
 
         dialog = MagicMock()
-        eval_fn = MagicMock()
-        _handle_reset_defaults(eval_fn, dialog)
+        _handle_reset_defaults(dialog)
 
         mock_mw.addonManager.writeConfig.assert_not_called()
         dialog.reject.assert_not_called()
@@ -51,8 +49,7 @@ class TestResetAllSettings:
         mock_mw.addonManager.addonConfigDefaults.return_value = None
 
         dialog = MagicMock()
-        eval_fn = MagicMock()
-        _handle_reset_defaults(eval_fn, dialog)
+        _handle_reset_defaults(dialog)
 
         mock_msgbox.warning.assert_called_once()
         mock_mw.addonManager.writeConfig.assert_not_called()

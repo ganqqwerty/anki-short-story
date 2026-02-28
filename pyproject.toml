@@ -253,7 +253,7 @@ skips = [
 # deptry — unused / missing / transitive dependency detection
 # ---------------------------------------------------------------------------
 [tool.deptry]
-extend_exclude = ["addon/anki_short_story/vendor", "settings_ui"]
+extend_exclude = ["addon/anki_short_story/vendor", "settings_ui", "scripts"]
 ignore_notebooks = true
 
 [tool.deptry.per_rule_ignores]

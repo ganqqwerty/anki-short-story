@@ -69,36 +69,6 @@ Tests live in `tests/`.  `conftest.py` injects mock modules for `aqt` and
 `anki` into `sys.modules` so that the add-on package can be imported in a
 normal Python process — no running Anki required.
 
-**Test files**:
-- `test_problematic_cards.py` - Tests for strip_html utility
-- `test_prompt.py` - Tests for Jinja2 prompt rendering
-- `test_story_service.py` - Tests for pure story generation logic (incl. build_variable_context, render_prompt_preview, get_cards_for_story_with_strategy)
-- `test_story_dialog_commands.py` - Tests for story dialog pycmd dispatcher (handle_story_command)
-- `test_settings_commands.py` - Tests for settings pycmd dispatcher (handle_settings_command)
-- `test_story_dialog_rendering.py` - Tests for story dialog HTML rendering
-- `test_prompt_enhancer.py` - Tests for LLM-based prompt enhancement
-- `test_prompt_validator.py` - Tests for prompt template validation
-- `test_prompt_tab.py` - Tests for prompt bridge handlers in settings/commands.py
-- `test_auto_mapping_mapper.py` - Tests for auto-mapping orchestration
-- `test_auto_mapping_parser.py` - Tests for LLM response parsing
-- `test_auto_mapping_prompt.py` - Tests for auto-mapping prompt construction
-- `test_auto_mapping_sampler.py` - Tests for sample card fetching
-- `test_config_migration.py` - Tests for config migration
-- `test_card_strategies.py` - Tests for card selection strategies
-- `test_llm.py` - Tests for LLM API integration (provider dispatch, HTTP parsing)
-- `test_templates.py` - Tests for HTML template rendering
-- `test_tts.py` - Tests for text-to-speech API integration (3 providers, WAV conversion)
-- `test_hobo_mode.py` - Tests for Hobo Mode detection and URL generation
-- `test_db_helpers.py` - Living API contract for all col.* methods used by the add-on
-- `test_errors.py` - Tests for structured error types
-- `test_settings_defaults.py` - Tests for settings default values
-- `test_settings_respected.py` - Tests for settings being respected in logic
-- `test_settings_bridge_ops.py` - Tests for settings bridge command operations
-- `test_settings_orphans.py` - Tests for orphaned settings detection
-- `test_reset_defaults.py` - Tests for resetting config to defaults
-- `test_integration_story_generation.py` - Integration tests against real anki.Collection (skip outside Anki uv)
-- `test_architecture/` - Architecture boundary enforcement (14 active rules: 1, 4–7, 9–14)
-
 Pure functions in `problematic_cards.py`, `prompt.py`, and `story_dialog_commands.py` are tested directly.
 `__init__.py` is thin hook-wiring glue; keep it that way so that new logic is automatically
 testable. UI modules (`congrats_page.py`, `reviewer_menu.py`, settings) require Anki and are verified manually.
@@ -210,22 +180,16 @@ Use the `/test` skill in Claude Code for an AI-assisted analysis that classifies
 
 `sonar-project.properties` configures a local SonarQube instance at `http://localhost:9000`.
 
-**Prerequisites**: SonarQube server running locally and `sonar-scanner` CLI installed (`brew install sonar-scanner`).
-
-**Step 1 — generate the XML coverage report** (SonarQube requires this format):
-
 ```bash
-ANKI_PYTHON="$(python3 scripts/dev.py info 2>&1 | grep 'Anki Python:' | sed 's/Anki Python: *//')"
-"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=xml   # writes coverage.xml
+python3 scripts/dev.py sonar    # generates coverage.xml + runs sonar-scanner
 ```
 
-**Step 2 — run the scanner:**
+**Prerequisites**:
+- SonarQube server running locally (`sonar start` or `brew services start sonar`)
+- `sonar-scanner` CLI installed (`brew install sonar-scanner`)
+- `SONAR_TOKEN` environment variable set (generate at http://localhost:9000 → My Account → Security → Generate Token)
 
-```bash
-sonar-scanner
-```
-
-Results appear at **http://localhost:9000/dashboard?id=anki-short-story**.
+Results: **http://localhost:9000/dashboard?id=anki-short-story**
 
 Key settings from `sonar-project.properties`:
 

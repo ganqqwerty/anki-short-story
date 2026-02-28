@@ -5,9 +5,10 @@ This module provides the core story generation functionality that can be
 reused by different UI contexts (congrats page, reviewer menu, etc.).
 """
 
+from __future__ import annotations
+
 import logging
 import random
-from typing import Union
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ def get_cards_for_story_with_strategy(
     strategy: str,
     days_back: int,
     suspended: str,
-    deck_id: Union[int, None] = None,
+    deck_id: int | None = None,
 ) -> tuple[list[dict], list[str]]:
     """Get cards using a specific strategy, days_back, and suspended filter.
 
@@ -127,10 +128,10 @@ def get_card_data_by_ids(
 def generate_story(
     col,
     config: dict,
-    deck_id: Union[int, None] = None,
-    card_ids: Union[list[int], None] = None,
-    card_data: Union[list[dict], None] = None,
-) -> tuple[Union[str, None], Union[str, None], Union[str, None]]:
+    deck_id: int | None = None,
+    card_ids: list[int] | None = None,
+    card_data: list[dict] | None = None,
+) -> tuple[str | None, str | None, str | None]:
     """Generate a story from problematic cards.
 
     This is the core story generation function with no UI dependencies.
@@ -224,7 +225,7 @@ def refine_story(
     config: dict,
     conversation: list[dict[str, str]],
     tweak_prompt: str,
-) -> tuple[Union[str, None], Union[list[dict[str, str]], None], Union[str, None]]:
+) -> tuple[str | None, list[dict[str, str]] | None, str | None]:
     """Refine an existing story by appending a tweak prompt to the conversation.
 
     Args:
@@ -271,8 +272,8 @@ def refine_story(
 def render_story_prompt(
     cards: list[dict],
     template: str,
-    extra_context: Union[dict[str, str], None] = None,
-) -> Union[str, None]:
+    extra_context: dict[str, str] | None = None,
+) -> str | None:
     """Render a prompt template with card data.
 
     This is a wrapper around prompt.render_prompt() that provides a
@@ -318,7 +319,7 @@ def build_variable_context(config: dict) -> dict[str, str]:
 
 def render_prompt_preview(
     template: str, variables: list[dict]
-) -> tuple[Union[str, None], dict[str, str]]:
+) -> tuple[str | None, dict[str, str]]:
     """Render a prompt template with sample variable values for preview.
 
     Used by the settings Prompt tab to show what the prompt will look like
@@ -339,7 +340,7 @@ def render_prompt_preview(
     return render_prompt([], template, extra_context=extra_context), extra_context
 
 
-def test_api_connection(config: dict) -> Union[str, None]:
+def test_api_connection(config: dict) -> str | None:
     """Test API connection with a minimal prompt.
 
     This is a wrapper around llm.call_llm() that provides a service-layer

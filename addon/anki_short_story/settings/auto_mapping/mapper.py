@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Union, cast
+from typing import TYPE_CHECKING, cast
 
 from ...llm import call_llm_v2
 from .parser import parse_llm_response
@@ -23,7 +23,7 @@ def call_llm_with_retry(
     llm_config: dict,
     valid_field_names: list[str],
     max_retries: int = 2,
-) -> tuple[ Union[FieldMapping, None], bool, str | None]:
+) -> tuple[ FieldMapping | None, bool, str | None]:
     """Call LLM and retry on malformed JSON responses.
 
     On each failed parse, appends the bad response and a correction request
@@ -126,7 +126,7 @@ def auto_map_note_type(
 def auto_map_all_note_types(
     col: Collection,
     llm_config: dict,
-    skip_model_ids: Union[set[int], None] = None,
+    skip_model_ids: set[int] | None = None,
 ) -> list[AutoMappingResult]:
     """Auto-detect field mappings for all note types.
 

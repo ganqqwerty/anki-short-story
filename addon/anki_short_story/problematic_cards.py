@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING, Union, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from anki.cards import CardId
@@ -42,9 +42,9 @@ def strip_html(text: str) -> str:
 def extract_single_card(
     col: Collection,
     cid: int,
-    again_count: Union[int, str],
+    again_count: int | str,
     mappings: dict[str, dict[str, str]],
-) -> Union[dict[str, Union[str, int]], None]:
+) -> dict[str, str | int] | None:
     """Extract data for one card, or None if the card should be skipped."""
     from anki.errors import NotFoundError
 

@@ -10,108 +10,24 @@ Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each su
 
 After any major refactoring — adding/removing/renaming modules, changing config schema, adding hooks, changing layer architecture, or completing a migration phase — run `/doc-maintain` to audit and update `CLAUDE.md`, `ARCHITECTURE.md`, and `TESTING.md`. The skill contains the full checklist of what to sync and how to verify.
 
+## Module Structure Index
+
+[`module_structure.xml`](module_structure.xml) is the canonical index of all 27 addon modules. It contains every module's layer, description, imports (with reasons), and all 43 dependency edges. **Consult this file first** when you need to understand the module graph, find where something is imported, or check architectural layering.
+
 ## Layout
 
-```
-addon/
-  anki_short_story/              — the add-on package
-    __init__.py                  — entry point, hook registration, menu setup
-    problematic_cards.py         — SQL queries, card data extraction (pure data)
-    llm.py                       — LLM API integration, strip_llm_fences utility
-    prompt.py                    — Jinja2 prompt template rendering
-    prompt_validator.py          — prompt template syntax/variable validation
-    prompt_enhancer.py           — LLM-based prompt and tweak improvement
-    templates.py                 — generic HTML template rendering utilities
-    story_dialog_commands.py     — story dialog pycmd() command dispatcher (UI layer)
-    congrats_page.py             — congrats page hook (opens StoryWebDialog on session end)
-    story_service.py             — pure story generation logic (no UI)
-    story_dialog.py              — StoryWebDialog (non-modal dialog with open_if_cards)
-    reviewer_menu.py             — reviewer More menu entry (delegates to story_dialog)
-    deck_browser_menu.py         — deck browser context menu (Generate Short Story entry)
-    config_migration.py          — config deep-merge and versioned schema migration
-    card_strategies.py           — card selection strategies (SQL: most_fails; FSRS: hardest, fragile, forgotten)
-    tts.py                       — text-to-speech API integration (OpenAI, ElevenLabs, Gemini)
-    db_helpers.py                — Anki Collection API wrappers for UI/settings layers
-    hobo_mode.py                 — fallback UI for external LLM providers without API keys
-    errors.py                    — structured error types (leaf module, no addon imports)
-    _version.py                  — add-on version string (leaf module, no addon imports)
-    settings/                    — settings dialog package
-      __init__.py                — SettingsDialog (pure QDialog + AnkiWebView Svelte shell)
-      commands.py                — settings pycmd() command dispatcher (SETTINGS_TAB layer)
-      initial_state.py           — builds window.__INITIAL_STATE__ JSON for the Svelte UI
-      auto_mapping/              — LLM-based automatic field mapping
-        __init__.py              — public API (auto_map_note_type, auto_map_all_note_types)
-        mapper.py                — mapping orchestration logic
-        parser.py                — LLM response parsing and validation
-        prompt.py                — prompt construction for field detection
-        sampler.py               — sample card fetching
-        types.py                 — FieldMapping, AutoMappingResult types
-    templates/
-      story/                     — reusable story generator
-        story_generator.html     — complete UI (tags, button, result, JS)
-      components/                — reusable UI components
-        card_tag.html            — interactive word tag (clickable, removable)
-    vendor/                      — bundled dependencies
-      jinja2/                    — template engine
-      markupsafe/                — Jinja2 dependency
-tests/
-  conftest.py                    — mocks aqt/anki so tests run outside Anki
-  test_problematic_cards.py      — tests for strip_html and field extraction utilities
-  test_prompt.py                 — tests for Jinja2 prompt rendering
-  test_story_service.py          — tests for story generation logic
-  test_story_dialog_commands.py  — tests for story dialog pycmd() dispatcher
-  test_settings_commands.py      — tests for settings pycmd() dispatcher
-  test_story_dialog_rendering.py — tests for story dialog HTML rendering
-  test_prompt_enhancer.py        — tests for LLM-based prompt enhancement
-  test_prompt_validator.py       — tests for prompt template validation
-  test_prompt_tab.py             — tests for prompt bridge handlers in settings/commands.py
-  test_auto_mapping_mapper.py    — tests for auto-mapping orchestration
-  test_auto_mapping_parser.py    — tests for LLM response parsing
-  test_auto_mapping_prompt.py    — tests for auto-mapping prompt construction
-  test_auto_mapping_sampler.py   — tests for sample card fetching
-  test_config_migration.py       — tests for config migration
-  test_card_strategies.py        — tests for card selection strategies
-  test_llm.py                    — tests for LLM API integration (provider dispatch, HTTP parsing)
-  test_templates.py              — tests for HTML template rendering
-  test_tts.py                    — tests for TTS API integration (3 providers)
-  test_hobo_mode.py              — tests for Hobo Mode detection and URL generation
-  test_db_helpers.py             — living API contract for all col.* methods used by the add-on
-  test_errors.py                 — tests for structured error types
-  test_settings_defaults.py      — tests for settings default values
-  test_settings_respected.py     — tests for settings being respected in logic
-  test_settings_bridge_ops.py    — tests for settings bridge command operations
-  test_settings_orphans.py       — tests for orphaned settings detection
-  test_reset_defaults.py         — tests for resetting config to defaults
-  test_integration_story_generation.py — integration tests against real anki.Collection
-  test_architecture/             — architecture boundary enforcement (14 active rules: 1, 4–7, 9–14)
-    conftest.py                  — layer defs, AST helpers, shared functions
-    test_rule1_no_anki_at_module_level.py
-    test_rule4_no_circular_deps.py
-    test_rule5_all_modules_classified.py
-    test_rule6_no_direct_core_logic.py
-    test_rule7_settings_no_ui_imports.py
-    test_rule9_settings_coverage.py
-    test_rule10_db_access_restricted.py
-    test_rule11_settings_shell_only.py
-    test_rule12_deleted_tab_files.py
-    test_rule13_settings_commands_pure_only.py
-    test_rule14_leaf_modules.py
-e2e/
-  __init__.py                    — empty package marker
-  conftest.py                    — Anki session setup (anki_base, anki_app, anki_mw, collection_with_cards fixtures)
-  test_story_dialog.py           — StoryWebDialog e2e tests (real Qt widgets, QTest clicks)
-  test_settings_dialog.py        — SettingsDialog e2e tests (real QDialog, build_initial_state)
-  test_settings_navigation.py    — Settings tab navigation + Test API button e2e tests
-scripts/
-  dev.py                         — cross-platform task runner (auto-discovers Anki Python)
-  release.py                     — build validated .ankiaddon packages
-.env.example                     — documented env var template (copy to .env)
-pyproject.toml                   — pytest config, ruff (bug-only linter) config
-README.md                        — user-facing documentation
-ARCHITECTURE.md                  — architectural decisions and module design
-DEBUGGING.md                     — how to connect the add-on to Anki, how to debug
-TESTING.md                       — how to run tests and linter
-```
+| Directory | Contents |
+|-----------|----------|
+| `addon/anki_short_story/` | The add-on package (Python source) |
+| `addon/anki_short_story/settings/` | Settings dialog package (QDialog shell + Svelte bridge) |
+| `addon/anki_short_story/settings/auto_mapping/` | LLM-based automatic field mapping |
+| `addon/anki_short_story/templates/` | Jinja2 HTML templates (story UI, components) |
+| `addon/anki_short_story/vendor/` | Bundled dependencies (Jinja2, MarkupSafe) |
+| `tests/` | Unit + architecture tests |
+| `tests/test_architecture/` | Architecture boundary enforcement (14 active rules) |
+| `e2e/` | End-to-end tests (real Qt widgets, real Anki runtime) |
+| `scripts/` | `dev.py` (task runner), `release.py` (build .ankiaddon) |
+| `settings_ui/` | Svelte 5 + TypeScript source for settings UI |
 
 ## Key facts
 
@@ -313,6 +229,7 @@ skill version. See `TESTING.md` for details.
 | Security | `python3 scripts/dev.py security` |
 | Dependencies | `python3 scripts/dev.py deps` |
 | Coverage | `python3 scripts/dev.py coverage` |
+| SonarQube | `python3 scripts/dev.py sonar` |
 | Mutation test | `python3 scripts/dev.py muttest` |
 
 To discover the raw Anki Python path (for one-off commands not covered by dev.py):

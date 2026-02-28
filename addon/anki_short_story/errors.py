@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Union
 
 
 class ErrorCategory(Enum):
@@ -55,9 +54,9 @@ class ErrorInfo:
     user_message: str
     debug_message: str
     retryable: bool = False
-    http_status: Union[int, None] = None
-    provider: Union[str, None] = None
-    original_exception: Union[Exception, None] = None
+    http_status: int | None = None
+    provider: str | None = None
+    original_exception: Exception | None = None
 
     def __str__(self) -> str:
         """Return user-facing message for display."""
@@ -73,8 +72,8 @@ class LLMResult:
     - New code: `result = call_llm(...); if result.error: ...`
     """
 
-    content: Union[str, None]
-    error: Union[ErrorInfo, None] = None
+    content: str | None
+    error: ErrorInfo | None = None
 
     def __bool__(self) -> bool:
         """Truthy if content exists (backward compatibility)."""
@@ -96,7 +95,7 @@ class LLMResult:
 def network_error(
     provider: str,
     exception: Exception,
-    user_message: Union[str, None] = None,
+    user_message: str | None = None,
 ) -> ErrorInfo:
     """Create a network error."""
     default_message = (
@@ -114,7 +113,7 @@ def network_error(
 
 def auth_error(
     provider: str,
-    http_status: Union[int, None] = None,
+    http_status: int | None = None,
     details: str = "",
 ) -> ErrorInfo:
     """Create an authentication error."""
@@ -130,8 +129,8 @@ def auth_error(
 
 def rate_limit_error(
     provider: str,
-    http_status: Union[int, None] = None,
-    retry_after: Union[int, None] = None,
+    http_status: int | None = None,
+    retry_after: int | None = None,
 ) -> ErrorInfo:
     """Create a rate limit error."""
     msg = f"Rate limit exceeded for {provider}."
@@ -169,7 +168,7 @@ def parse_error(
 
 def config_error(
     message: str,
-    debug_message: Union[str, None] = None,
+    debug_message: str | None = None,
 ) -> ErrorInfo:
     """Create a configuration error."""
     return ErrorInfo(
@@ -183,7 +182,7 @@ def config_error(
 def provider_error(
     provider: str,
     message: str,
-    http_status: Union[int, None] = None,
+    http_status: int | None = None,
 ) -> ErrorInfo:
     """Create a provider-specific error."""
     return ErrorInfo(

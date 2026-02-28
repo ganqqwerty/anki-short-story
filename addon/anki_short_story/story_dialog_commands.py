@@ -6,6 +6,8 @@ refresh, TTS, browser, settings). It is classified as a UI layer module
 because it opens SettingsDialog and the Anki Browser directly.
 """
 
+from __future__ import annotations
+
 import base64
 import html as html_module
 import json
@@ -13,12 +15,12 @@ import logging
 import os
 import threading
 from collections.abc import Callable
-from typing import Union, cast
+from typing import cast
 
 logger = logging.getLogger(__name__)
 
 
-def _parse_json_command(cmd: str, prefix: str) -> tuple[str, Union[object, None]]:
+def _parse_json_command(cmd: str, prefix: str) -> tuple[str, object | None]:
     """Extract and parse JSON payload from a prefixed bridge command.
 
     Returns:
@@ -35,7 +37,7 @@ def _parse_json_command(cmd: str, prefix: str) -> tuple[str, Union[object, None]
 def _dispatch_generate_story(
     cmd: str,
     eval_fn: Callable[[str], None],
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> None:
     """Dispatch generate_story command."""
     _, card_ids_obj = _parse_json_command(cmd, "generate_story:")
@@ -54,7 +56,7 @@ def _dispatch_tweak_story(cmd: str, eval_fn: Callable[[str], None]) -> None:
 def _dispatch_refresh_cards(
     cmd: str,
     eval_fn: Callable[[str], None],
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> None:
     """Dispatch refresh_cards command."""
     _, payload = _parse_json_command(cmd, "refresh_cards:")
@@ -82,7 +84,7 @@ def _dispatch_open_browser(cmd: str) -> None:
         pass
 
 
-def _validate_card_ids(card_ids_obj: Union[object, None]) -> Union[list[int], None]:
+def _validate_card_ids(card_ids_obj: object | None) -> list[int] | None:
     """Validate and cast card_ids object to list[int] or None."""
     if card_ids_obj is None:
         return None
@@ -94,7 +96,7 @@ def _validate_card_ids(card_ids_obj: Union[object, None]) -> Union[list[int], No
 def handle_story_command(
     cmd: str,
     eval_fn: Callable[[str], None],
-    deck_id: Union[int, None] = None,
+    deck_id: int | None = None,
 ) -> bool:
     """Parse a story dialog pycmd command and dispatch to the appropriate handler.
 
@@ -173,9 +175,9 @@ def _handle_open_settings() -> None:
 
 
 def _handle_generate(
-    card_ids: Union[list[int], None],
+    card_ids: list[int] | None,
     eval_fn: Callable[[str], None],
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> None:
     """Generate a story in a background thread and update the UI via eval_fn.
 
@@ -281,7 +283,7 @@ def _handle_tweak(
 def _handle_refresh_cards(
     payload: dict,
     eval_fn: Callable[[str], None],
-    deck_id: Union[int, None],
+    deck_id: int | None,
 ) -> None:
     """Refresh card list based on strategy/days_back/suspended controls.
 

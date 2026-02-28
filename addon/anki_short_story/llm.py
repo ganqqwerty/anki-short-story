@@ -11,7 +11,6 @@ import logging
 import urllib.error
 import urllib.request
 import uuid
-from typing import Union
 
 from .errors import (
     ErrorCategory,
@@ -27,6 +26,13 @@ logger = logging.getLogger(__name__)
 
 # HTTP header constants
 _CONTENT_TYPE_JSON = "application/json"
+_TIMEOUT_MSG = "Request timed out. Try again."
+
+
+def _err(caller: str, error: ErrorInfo) -> tuple[None, ErrorInfo]:
+    """Log a provider error and return the (None, error) tuple."""
+    logger.warning("%s: %s", caller, error.debug_message)
+    return None, error
 
 
 def strip_llm_fences(text: str) -> str:
@@ -91,7 +97,7 @@ def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInf
 
 
 def call_llm_v2(
-    prompt: Union[str, list[dict[str, str]]],
+    prompt: str | list[dict[str, str]],
     config: dict,
 ) -> LLMResult:
     """Call LLM API with structured error handling.
@@ -136,10 +142,10 @@ def call_llm_v2(
 
 
 def _call_openai(
-    prompt: Union[str, list[dict[str, str]]],
+    prompt: str | list[dict[str, str]],
     config: dict,
     base_url: str = "https://api.openai.com/v1"
-) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+) -> tuple[str | None, ErrorInfo | None]:
     """Call OpenAI Chat Completions API (or compatible endpoints).
 
     Args:
@@ -181,25 +187,16 @@ def _call_openai(
             logger.debug("_call_openai: response length=%d", len(content))
             return content, None
     except urllib.error.HTTPError as e:
-        error = _categorize_http_error("openai", e)
-        logger.warning("_call_openai: %s", error.debug_message)
-        return None, error
+        return _err("_call_openai", _categorize_http_error("openai", e))
     except urllib.error.URLError as e:
-        error = network_error("openai", e)
-        logger.warning("_call_openai: %s", error.debug_message)
-        return None, error
+        return _err("_call_openai", network_error("openai", e))
     except (KeyError, IndexError, json.JSONDecodeError) as e:
-        # Try to get response for context (may not be available)
-        error = parse_error("openai", e)
-        logger.warning("_call_openai: %s", error.debug_message)
-        return None, error
+        return _err("_call_openai", parse_error("openai", e))
     except TimeoutError as e:
-        error = network_error("openai", e, "Request timed out. Try again.")
-        logger.warning("_call_openai: %s", error.debug_message)
-        return None, error
+        return _err("_call_openai", network_error("openai", e, _TIMEOUT_MSG))
 
 
-def _call_gemini(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Google Gemini generateContent API.
 
     Args:
@@ -245,24 +242,16 @@ def _call_gemini(prompt: Union[str, list[dict[str, str]]], config: dict) -> tupl
             logger.debug("_call_gemini: response length=%d", len(content))
             return content, None
     except urllib.error.HTTPError as e:
-        error = _categorize_http_error("gemini", e)
-        logger.warning("_call_gemini: %s", error.debug_message)
-        return None, error
+        return _err("_call_gemini", _categorize_http_error("gemini", e))
     except urllib.error.URLError as e:
-        error = network_error("gemini", e)
-        logger.warning("_call_gemini: %s", error.debug_message)
-        return None, error
+        return _err("_call_gemini", network_error("gemini", e))
     except (KeyError, IndexError, json.JSONDecodeError) as e:
-        error = parse_error("gemini", e)
-        logger.warning("_call_gemini: %s", error.debug_message)
-        return None, error
+        return _err("_call_gemini", parse_error("gemini", e))
     except TimeoutError as e:
-        error = network_error("gemini", e, "Request timed out. Try again.")
-        logger.warning("_call_gemini: %s", error.debug_message)
-        return None, error
+        return _err("_call_gemini", network_error("gemini", e, _TIMEOUT_MSG))
 
 
-def _call_anthropic(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Anthropic Messages API.
 
     Args:
@@ -303,24 +292,16 @@ def _call_anthropic(prompt: Union[str, list[dict[str, str]]], config: dict) -> t
             logger.debug("_call_anthropic: response length=%d", len(content))
             return content, None
     except urllib.error.HTTPError as e:
-        error = _categorize_http_error("anthropic", e)
-        logger.warning("_call_anthropic: %s", error.debug_message)
-        return None, error
+        return _err("_call_anthropic", _categorize_http_error("anthropic", e))
     except urllib.error.URLError as e:
-        error = network_error("anthropic", e)
-        logger.warning("_call_anthropic: %s", error.debug_message)
-        return None, error
+        return _err("_call_anthropic", network_error("anthropic", e))
     except (KeyError, IndexError, json.JSONDecodeError) as e:
-        error = parse_error("anthropic", e)
-        logger.warning("_call_anthropic: %s", error.debug_message)
-        return None, error
+        return _err("_call_anthropic", parse_error("anthropic", e))
     except TimeoutError as e:
-        error = network_error("anthropic", e, "Request timed out. Try again.")
-        logger.warning("_call_anthropic: %s", error.debug_message)
-        return None, error
+        return _err("_call_anthropic", network_error("anthropic", e, _TIMEOUT_MSG))
 
 
-def _call_grok(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Grok API (xAI) — OpenAI-compatible endpoint.
 
     Args:
@@ -333,7 +314,7 @@ def _call_grok(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[
     return _call_openai(prompt, config, base_url="https://api.x.ai/v1")
 
 
-def _call_deepseek(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call DeepSeek API — OpenAI-compatible endpoint.
 
     Args:
@@ -346,7 +327,7 @@ def _call_deepseek(prompt: Union[str, list[dict[str, str]]], config: dict) -> tu
     return _call_openai(prompt, config, base_url="https://api.deepseek.com/v1")
 
 
-def _call_qwen(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call Qwen API (Alibaba Cloud DashScope) — OpenAI-compatible endpoint.
 
     Args:
@@ -359,7 +340,7 @@ def _call_qwen(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[
     return _call_openai(prompt, config, base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
 
 
-def _get_gigachat_token(api_key: str) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
     """Exchange client credentials for GigaChat OAuth access token.
 
     Args:
@@ -393,23 +374,16 @@ def _get_gigachat_token(api_key: str) -> tuple[Union[str, None], Union[ErrorInfo
                     "GigaChat token response missing access_token",
                     f"OAuth response: {data}"
                 )
-                logger.warning("_get_gigachat_token: %s", error.debug_message)
-                return None, error
+                return _err("_get_gigachat_token", error)
     except urllib.error.HTTPError as e:
-        error = _categorize_http_error("gigachat", e)
-        logger.warning("_get_gigachat_token: %s", error.debug_message)
-        return None, error
+        return _err("_get_gigachat_token", _categorize_http_error("gigachat", e))
     except urllib.error.URLError as e:
-        error = network_error("gigachat", e)
-        logger.warning("_get_gigachat_token: %s", error.debug_message)
-        return None, error
+        return _err("_get_gigachat_token", network_error("gigachat", e))
     except (KeyError, json.JSONDecodeError) as e:
-        error = parse_error("gigachat", e)
-        logger.warning("_get_gigachat_token: %s", error.debug_message)
-        return None, error
+        return _err("_get_gigachat_token", parse_error("gigachat", e))
 
 
-def _call_gigachat(prompt: Union[str, list[dict[str, str]]], config: dict) -> tuple[Union[str, None], Union[ErrorInfo, None]]:
+def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None]:
     """Call GigaChat Chat Completions API with OAuth authentication.
 
     Args:
@@ -454,18 +428,10 @@ def _call_gigachat(prompt: Union[str, list[dict[str, str]]], config: dict) -> tu
             logger.debug("_call_gigachat: response length=%d", len(content))
             return content, None
     except urllib.error.HTTPError as e:
-        error = _categorize_http_error("gigachat", e)
-        logger.warning("_call_gigachat: %s", error.debug_message)
-        return None, error
+        return _err("_call_gigachat", _categorize_http_error("gigachat", e))
     except urllib.error.URLError as e:
-        error = network_error("gigachat", e)
-        logger.warning("_call_gigachat: %s", error.debug_message)
-        return None, error
+        return _err("_call_gigachat", network_error("gigachat", e))
     except (KeyError, IndexError, json.JSONDecodeError) as e:
-        error = parse_error("gigachat", e)
-        logger.warning("_call_gigachat: %s", error.debug_message)
-        return None, error
+        return _err("_call_gigachat", parse_error("gigachat", e))
     except TimeoutError as e:
-        error = network_error("gigachat", e, "Request timed out. Try again.")
-        logger.warning("_call_gigachat: %s", error.debug_message)
-        return None, error
+        return _err("_call_gigachat", network_error("gigachat", e, _TIMEOUT_MSG))
