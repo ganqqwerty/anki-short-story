@@ -311,11 +311,10 @@ skill version. See `TESTING.md` for details.
 | Architecture | `python3 scripts/dev.py arch` |
 | Coverage | `python3 scripts/dev.py coverage` |
 
-For one-off commands, the raw Anki Python paths still work:
+To discover the raw Anki Python path (for one-off commands not covered by dev.py):
 
 ```bash
-export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-export ANKI_BIN="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin"
+python3 scripts/dev.py info
 ```
 
 **Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring).

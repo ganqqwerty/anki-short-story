@@ -2,22 +2,12 @@ Run the full quality-control suite and report results with coverage analysis.
 
 ## Setup
 
-`scripts/dev.py` discovers Anki's Python automatically. To find the path:
+`scripts/dev.py` discovers Anki's Python automatically. No manual path setup needed.
 
 ```bash
-python3 scripts/dev.py info
+python3 scripts/dev.py info    # show discovered paths and versions
+python3 scripts/dev.py setup   # one-time: install dev deps, symlink, npm install
 ```
-
-For the raw commands below, set these variables:
-
-```bash
-export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-export ANKI_BIN="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin"
-```
-
-**Gotcha — spaces in path:** Always inline-quote the full path (e.g. `"/Users/.../python3" -m pytest`). Assigning to a variable and expanding it can produce `(eval):1: permission denied:` in zsh.
-
-**Gotcha — sonar-scanner after pytest failure:** If pytest exits non-zero, a `&&`-chained sonar-scanner won't run. Use `;` or run them as separate commands.
 
 ## Steps
 
@@ -26,60 +16,55 @@ Run all checks below in sequence. Collect output from each step. If a step produ
 ### 1. Unit + architecture tests
 
 ```bash
-"$ANKI_PYTHON" -m pytest tests/ -v 2>&1
+python3 scripts/dev.py test 2>&1
 ```
 
 ### 2. Linter (ruff)
 
 ```bash
-"$ANKI_PYTHON" -m ruff check 2>&1
+python3 scripts/dev.py lint 2>&1
 ```
 
 ### 3. Type checker (mypy)
 
 ```bash
-"$ANKI_PYTHON" -m mypy 2>&1
+python3 scripts/dev.py typecheck 2>&1
 ```
 
 ### 4. Architecture contracts (import-linter)
 
-Use the bin entry point (`-m importlinter` doesn't support `__main__`):
-
 ```bash
-PYTHONPATH=addon "$ANKI_BIN/lint-imports" 2>&1
+python3 scripts/dev.py arch 2>&1
 ```
 
 ### 5. Complexity (radon)
 
 ```bash
-"$ANKI_PYTHON" -m radon cc addon/anki_short_story/ --min C --ignore vendor --show-complexity 2>&1
+python3 scripts/dev.py complexity 2>&1
 ```
 
 If radon produces no output, all functions are grade A or B — that is a pass.
 
 ### 6. Svelte UI tests (conditional)
 
-Only run if `settings_ui/node_modules` exists:
-
 ```bash
-if [ -d settings_ui/node_modules ]; then
-  (cd settings_ui && npm test) 2>&1
-else
-  echo "settings_ui/node_modules not found — skipping Svelte tests"
-fi
+python3 scripts/dev.py test-svelte 2>&1
 ```
+
+The script auto-skips if `settings_ui/node_modules` is missing.
 
 ### 7. Coverage
 
 ```bash
-"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=term-missing 2>&1
+python3 scripts/dev.py coverage 2>&1
 ```
 
 ### 8. SonarQube
 
-Generate the XML coverage report and run the scanner:
+SonarQube needs a coverage XML report and has no dev.py command yet. Use the raw Anki Python path from `python3 scripts/dev.py info`:
 
 ```bash
+ANKI_PYTHON="$(python3 scripts/dev.py info 2>&1 | grep 'Anki Python:' | sed 's/Anki Python: *//')"
 "$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=xml -q 2>&1
 sonar-scanner 2>&1
 ```
@@ -157,4 +142,4 @@ If all checks pass, say so clearly at the top.
 ## Note
 
 E2E tests are excluded (they need the full Anki runtime with Qt event loop, ~4s startup).
-Run separately: `"$ANKI_PYTHON" -m pytest e2e/ -v`
+Run separately: `python3 scripts/dev.py test-e2e`

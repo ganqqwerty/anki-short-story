@@ -713,7 +713,7 @@ that declare which modules must not directly import which other modules. It uses
 (no imports executed) and operates on direct, non-transitive import relationships.
 
 ```bash
-PYTHONPATH=addon "$ANKI_BIN/lint-imports"
+python3 scripts/dev.py arch
 ```
 
 | Contract | Rule | What it catches |
@@ -752,7 +752,7 @@ Additional rules:
 
 Note: Rules 2, 3, 8 were active before the Svelte migration and have been removed (their enforcement was dissolved with the BRIDGE layer and tab module cleanup).
 
-Run with `"$ANKI_PYTHON" -m pytest tests/test_architecture/ -v`. When adding a new module, classify it into a layer set in `tests/test_architecture/conftest.py` — the completeness test will fail until you do. Also update the relevant import-linter contracts in `pyproject.toml`.
+Run with `python3 scripts/dev.py test` (architecture tests are included in the test suite). When adding a new module, classify it into a layer set in `tests/test_architecture/conftest.py` — the completeness test will fail until you do. Also update the relevant import-linter contracts in `pyproject.toml`.
 
 ## References
 

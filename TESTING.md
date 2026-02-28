@@ -124,12 +124,10 @@ everything without entering the Qt event loop.
 | `test_all_tabs_are_reachable` | all 6 Svelte tabs clickable in real `AnkiWebView` DOM |
 | `test_test_api_fires_backend` | `async_cmd test_api` bridge → background thread → `story_service` (mocked) |
 
-**Run e2e tests** — requires Anki's bundled Python (has `aqt`, `anki`, `PyQt6`):
+**Run e2e tests**:
 
 ```bash
-# $ANKI_PYTHON defined in Quick start above
-"$ANKI_PYTHON" -m pytest e2e/ -v                              # all 13 e2e tests
-"$ANKI_PYTHON" -m pytest e2e/test_settings_navigation.py -v  # navigation tests only
+python3 scripts/dev.py test-e2e    # all 13 e2e tests
 ```
 
 **Outside Anki's Python:** e2e tests skip automatically with `"No module named 'aqt'"`.
@@ -147,10 +145,11 @@ session-scoped Anki instance to avoid the ~4s startup cost per test.
 `tests/test_integration_story_generation.py` opens a real `anki.Collection` on a temp
 SQLite file and exercises the full path from SQL queries through field extraction to story
 rendering (LLM call mocked). These tests skip automatically when `anki.collection` is not
-importable, but run inside Anki's uv:
+importable, but run inside Anki's uv (use path from `python3 scripts/dev.py info`):
 
 ```bash
-"$ANKI_PYTHON" -m pytest tests/test_integration_story_generation.py -v
+"$(python3 scripts/dev.py info 2>&1 | grep 'Anki Python:' | sed 's/Anki Python: *//')" \
+    -m pytest tests/test_integration_story_generation.py -v
 ```
 
 If any test breaks after an Anki upgrade, the failure pinpoints which `col.*` API changed.
@@ -161,13 +160,13 @@ If any test breaks after an Anki upgrade, the failure pinpoints which `col.*` AP
 contract for that surface — run it after any Anki upgrade:
 
 ```bash
-"$ANKI_PYTHON" -m pytest tests/test_db_helpers.py tests/test_integration_story_generation.py -v
+python3 scripts/dev.py test    # includes db_helpers and integration tests
 ```
 
 Additional protection layers:
 1. **Integration tests** (`test_integration_story_generation.py`) run real SQL against a real
    collection — schema or API changes surface here first.
-2. **mypy + anki-stubs** — the `anki` package ships its own type stubs; `"$ANKI_PYTHON" -m mypy`
+2. **mypy + anki-stubs** — the `anki` package ships its own type stubs; `python3 scripts/dev.py typecheck`
    uses them and catches API signature changes before runtime.
 3. **col methods used** — `db_helpers.py` has a comment block listing the exact col methods
    used: `models.all_names_and_ids`, `models.get`, `decks.all_names_and_ids`,
@@ -192,8 +191,7 @@ Anki's site-packages path (for reading source):
 Measure test coverage using `pytest-cov`:
 
 ```bash
-"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=term-missing   # terminal report with missing lines
-"$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=html           # HTML report in htmlcov/
+python3 scripts/dev.py coverage    # terminal report with missing lines
 ```
 
 Coverage is configured in `pyproject.toml` under `[tool.coverage.*]`:
@@ -213,6 +211,7 @@ Use the `/test` skill in Claude Code for an AI-assisted analysis that classifies
 **Step 1 — generate the XML coverage report** (SonarQube requires this format):
 
 ```bash
+ANKI_PYTHON="$(python3 scripts/dev.py info 2>&1 | grep 'Anki Python:' | sed 's/Anki Python: *//')"
 "$ANKI_PYTHON" -m pytest tests/ --cov --cov-report=xml   # writes coverage.xml
 ```
 
@@ -287,8 +286,7 @@ Architecture boundary enforcement uses **two complementary tools**:
 It checks **direct (non-transitive) imports** between module groups.
 
 ```bash
-PYTHONPATH=addon "$ANKI_BIN/lint-imports"            # check all contracts
-PYTHONPATH=addon "$ANKI_BIN/lint-imports" --verbose  # verbose output with chain details
+python3 scripts/dev.py arch    # check all contracts
 ```
 
 > **Note:** `import-linter 2.x` adds only the current working directory to `sys.path`, so
@@ -335,7 +333,7 @@ module boundary rules that import-linter cannot express. No new dependencies —
 Rule 1 checks module-level imports only (TYPE_CHECKING guards and function-level imports are allowed). Rules 6, 7, 13 check ALL imports including lazy/function-level ones.
 
 ```bash
-"$ANKI_PYTHON" -m pytest tests/test_architecture/ -v   # run architecture tests only
+python3 scripts/dev.py test    # includes architecture tests (tests/test_architecture/)
 ```
 
 When adding a new module, add its name to the appropriate layer set in `tests/test_architecture/conftest.py`. The completeness test (rule 5) will fail until you do.
@@ -345,7 +343,10 @@ When adding a new module, add its name to the appropriate layer set in `tests/te
 `pydeps` generates interactive SVG graphs from bytecode and highlights import cycles:
 
 ```bash
-"$ANKI_PYTHON" -m pip install pydeps  # needs graphviz (brew install graphviz)
+# pydeps needs graphviz: brew install graphviz
+# Install into Anki's Python (use path from: python3 scripts/dev.py info)
+ANKI_PYTHON="$(python3 scripts/dev.py info 2>&1 | grep 'Anki Python:' | sed 's/Anki Python: *//')"
+"$ANKI_PYTHON" -m pip install pydeps
 
 # Generate SVG of the addon's import graph (3 levels deep)
 "$ANKI_PYTHON" -m pydeps addon/anki_short_story \
@@ -371,16 +372,13 @@ All 6 settings tabs are implemented as a single Svelte 5 webview. The source liv
 ### Running Svelte tests
 
 ```bash
-cd settings_ui
-npm test          # vitest run (non-interactive, single pass)
-npm test -- --watch  # vitest watch mode
+python3 scripts/dev.py test-svelte    # vitest run (non-interactive, single pass)
 ```
 
 First-time setup (only needed after cloning or updating `package.json`):
 
 ```bash
-cd settings_ui
-npm install --legacy-peer-deps
+python3 scripts/dev.py setup    # installs dev deps, symlink, and npm install
 ```
 
 ### Svelte test files
@@ -404,8 +402,7 @@ npm install --legacy-peer-deps
 Python inlines the compiled JS/CSS into the webview HTML. After editing any `.svelte` or `.ts` source file you **must** rebuild before Anki picks up the changes:
 
 ```bash
-cd settings_ui
-npm run build     # outputs to addon/anki_short_story/templates/settings/
+python3 scripts/dev.py build-ui    # outputs to addon/anki_short_story/templates/settings/
 ```
 
 Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versions). The two bundle files (`settings_bundle.js`, `settings_bundle.css`) are committed to git so that Anki users without Node.js can still install the add-on.
@@ -418,4 +415,4 @@ Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versio
    `problematic_cards.py`).  Avoid putting logic in `__init__.py`.
 2. Write tests in `tests/`.  The `_col()` helper in `test_problematic_cards.py`
    shows the mocking pattern — replicate it for new collection-dependent code.
-3. Run `"$ANKI_PYTHON" -m pytest tests/` before pushing.
+3. Run `python3 scripts/dev.py test` before pushing.

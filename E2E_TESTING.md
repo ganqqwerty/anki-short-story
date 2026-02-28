@@ -207,12 +207,10 @@ $ANKI_UV run pytest
 uv run pytest          # SKIPPED: No module named 'aqt'
 ```
 
-**Direct Python invocation** (useful for debugging individual tests):
+**Via dev.py** (recommended):
 
 ```bash
-ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
-"$ANKI_PYTHON" -m pytest e2e/ -v
-"$ANKI_PYTHON" -m pytest e2e/test_story_dialog.py::TestStoryDialogBridgeCommands -v
+python3 scripts/dev.py test-e2e    # all e2e tests
 ```
 
 ---
