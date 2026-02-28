@@ -154,7 +154,7 @@ def generate_story(
     deck_id: int | None = None,
     card_ids: list[int] | None = None,
     card_data: list[dict] | None = None,
-) -> tuple[str | None, str | None, str | None]:
+) -> tuple[str | None, str | None, str | None, bool]:
     """Generate a story from problematic cards.
 
     This is the core story generation function with no UI dependencies.
@@ -170,9 +170,9 @@ def generate_story(
                    the card query step entirely.
 
     Returns:
-        Tuple of (story_text, prompt, error_message):
-        - On success: (story, prompt, None)
-        - On failure: (None, None, error_message)
+        Tuple of (story_text, prompt, error_message, truncated):
+        - On success: (story, prompt, None, truncated)
+        - On failure: (None, None, error_message, False)
     """
     from .llm import call_llm_v2
     from .prompt import render_prompt
@@ -183,7 +183,7 @@ def generate_story(
     llm_config = config.get("llm", {})
     if not llm_config.get("api_key", ""):
         logger.debug("generate_story: No API key configured")
-        return None, None, "API key not configured. Open Settings to add it."
+        return None, None, "API key not configured. Open Settings to add it.", False
 
     if card_data is None:
         card_data, _unmapped = _fetch_card_data(col, config, deck_id)
@@ -194,7 +194,7 @@ def generate_story(
 
     if not card_data:
         logger.debug("generate_story: No card_data after filtering")
-        return None, None, "No problematic cards found."
+        return None, None, "No problematic cards found.", False
 
     # Render prompt
     template = llm_config.get("prompt_template", "")
@@ -202,7 +202,7 @@ def generate_story(
     prompt = render_prompt(card_data, template, extra_context=variable_context)
     if prompt is None:
         logger.debug("generate_story: render_prompt returned None (invalid template)")
-        return None, None, "Invalid prompt template."
+        return None, None, "Invalid prompt template.", False
 
     logger.debug("Final prompt to send to LLM (length=%d)", len(prompt))
 
@@ -210,21 +210,22 @@ def generate_story(
 
     if result.error:
         logger.debug("generate_story: LLM call failed: %s", result.error)
-        return None, prompt, str(result.error)
+        return None, prompt, str(result.error), False
 
     if result.content is None:
         logger.debug("generate_story: Empty response from LLM")
-        return None, prompt, "Empty response from LLM"
+        return None, prompt, "Empty response from LLM", False
 
-    logger.info("Story generation completed: %d cards, %d chars", len(card_data), len(result.content))
-    return result.content, prompt, None
+    logger.info("Story generation completed: %d cards, %d chars, truncated=%s",
+                len(card_data), len(result.content), result.truncated)
+    return result.content, prompt, None, result.truncated
 
 
 def refine_story(
     config: dict,
     conversation: list[dict[str, str]],
     tweak_prompt: str,
-) -> tuple[str | None, list[dict[str, str]] | None, str | None]:
+) -> tuple[str | None, list[dict[str, str]] | None, str | None, bool]:
     """Refine an existing story by appending a tweak prompt to the conversation.
 
     Args:
@@ -233,9 +234,9 @@ def refine_story(
         tweak_prompt: The tweak instruction to send as a follow-up
 
     Returns:
-        Tuple of (refined_story, updated_conversation, error_message):
-        - On success: (story, conversation_with_response, None)
-        - On failure: (None, None, error_message)
+        Tuple of (refined_story, updated_conversation, error_message, truncated):
+        - On success: (story, conversation_with_response, None, truncated)
+        - On failure: (None, None, error_message, False)
     """
     from .llm import call_llm_v2
 
@@ -243,7 +244,7 @@ def refine_story(
     api_key = llm_config.get("api_key", "")
 
     if not api_key:
-        return None, None, "API key not configured. Open Settings to add it."
+        return None, None, "API key not configured. Open Settings to add it.", False
 
     logger.info("Refining story with tweak: %.50s", tweak_prompt)
 
@@ -255,17 +256,17 @@ def refine_story(
 
     if result.error:
         logger.debug("refine_story: LLM call failed: %s", result.error)
-        return None, None, str(result.error)
+        return None, None, str(result.error), False
 
     if result.content is None:
         logger.debug("refine_story: Empty response from LLM")
-        return None, None, "Empty response from LLM"
+        return None, None, "Empty response from LLM", False
 
     # Append assistant response to conversation
     messages.append({"role": "assistant", "content": result.content})
 
-    logger.info("Story refinement completed: %d chars", len(result.content))
-    return result.content, messages, None
+    logger.info("Story refinement completed: %d chars, truncated=%s", len(result.content), result.truncated)
+    return result.content, messages, None, result.truncated
 
 
 def render_story_prompt(

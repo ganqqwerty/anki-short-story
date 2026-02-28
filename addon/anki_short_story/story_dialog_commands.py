@@ -201,10 +201,11 @@ def _handle_generate(
         fetched_card_data = None
         if card_ids is not None:
             fetched_card_data = get_card_data_by_ids(mw.col, config, card_ids)
-        story, prompt, error = generate_story(
+        story, prompt, error, truncated = generate_story(
             mw.col, config, deck_id=deck_id, card_data=fetched_card_data,
         )
-        logger.debug("generate_story completed, story=%s, error=%s", story is not None, error)
+        logger.debug("generate_story completed, story=%s, error=%s, truncated=%s",
+                      story is not None, error, truncated)
 
         def _update_ui():
             if error:
@@ -214,6 +215,12 @@ def _handle_generate(
                 )
             elif story:
                 escaped_story = html_module.escape(story)
+                if truncated:
+                    escaped_story += (
+                        '<p style="color:#b58900;font-style:italic;margin-top:1em">'
+                        '⚠ Story was cut short by the token limit. '
+                        'Increase "Max tokens" in Settings → AI tab.</p>'
+                    )
                 messages = [
                     {"role": "user", "content": prompt or ""},
                     {"role": "assistant", "content": story}
@@ -256,7 +263,7 @@ def _handle_tweak(
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
     def _do_call():
-        story, updated_conversation, error = refine_story(config, conversation, tweak_prompt)
+        story, updated_conversation, error, truncated = refine_story(config, conversation, tweak_prompt)
 
         def _update_ui():
             if error:
@@ -266,6 +273,12 @@ def _handle_tweak(
                 )
             elif story:
                 escaped_story = html_module.escape(story)
+                if truncated:
+                    escaped_story += (
+                        '<p style="color:#b58900;font-style:italic;margin-top:1em">'
+                        '⚠ Story was cut short by the token limit. '
+                        'Increase "Max tokens" in Settings → AI tab.</p>'
+                    )
                 messages_json = json.dumps(updated_conversation)
 
                 eval_fn(

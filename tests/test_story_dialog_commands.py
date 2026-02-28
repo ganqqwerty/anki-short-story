@@ -323,7 +323,7 @@ class TestHandleGenerateExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=("my story", "the prompt", None)),
+            patch("anki_short_story.story_service.generate_story", return_value=("my story", "the prompt", None, False)),
             patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
         ):
             _handle_generate([1, 2], eval_fn, deck_id=123)
@@ -340,7 +340,7 @@ class TestHandleGenerateExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=(None, None, "API failed")),
+            patch("anki_short_story.story_service.generate_story", return_value=(None, None, "API failed", False)),
         ):
             _handle_generate(None, eval_fn, deck_id=None)
 
@@ -356,7 +356,7 @@ class TestHandleGenerateExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=("<script>alert(1)</script>", "p", None)),
+            patch("anki_short_story.story_service.generate_story", return_value=("<script>alert(1)</script>", "p", None, False)),
             patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
         ):
             _handle_generate([1], eval_fn, deck_id=1)
@@ -375,7 +375,7 @@ class TestHandleGenerateExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=("story text", "the prompt", None)),
+            patch("anki_short_story.story_service.generate_story", return_value=("story text", "the prompt", None, False)),
             patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
         ):
             _handle_generate([1], eval_fn, deck_id=1)
@@ -388,7 +388,7 @@ class TestHandleGenerateExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=("story", "p", None)),
+            patch("anki_short_story.story_service.generate_story", return_value=("story", "p", None, False)),
             patch("anki_short_story.story_service.get_card_data_by_ids") as mock_get,
         ):
             _handle_generate(None, MagicMock(), deck_id=1)
@@ -402,7 +402,7 @@ class TestHandleGenerateExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=(None, None, None)),
+            patch("anki_short_story.story_service.generate_story", return_value=(None, None, None, False)),
         ):
             _handle_generate(None, eval_fn, deck_id=None)
 
@@ -446,7 +446,7 @@ class TestHandleTweakExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.refine_story", return_value=("tweaked story", [], None)),
+            patch("anki_short_story.story_service.refine_story", return_value=("tweaked story", [], None, False)),
         ):
             _handle_tweak(payload, eval_fn)
 
@@ -466,7 +466,7 @@ class TestHandleTweakExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.refine_story", return_value=(None, None, "refine error")),
+            patch("anki_short_story.story_service.refine_story", return_value=(None, None, "refine error", False)),
         ):
             _handle_tweak(payload, eval_fn)
 
@@ -486,7 +486,7 @@ class TestHandleTweakExecution:
 
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.refine_story", return_value=("<b>bold story</b>", [], None)),
+            patch("anki_short_story.story_service.refine_story", return_value=("<b>bold story</b>", [], None, False)),
         ):
             _handle_tweak(payload, eval_fn)
 

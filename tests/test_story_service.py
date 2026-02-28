@@ -97,7 +97,7 @@ class TestGenerateStory:
         config = {"llm": {"api_key": ""}}
         col = MagicMock()
 
-        story, prompt, error = generate_story(col, config)
+        story, prompt, error, truncated = generate_story(col, config)
 
         assert story is None
         assert prompt is None
@@ -108,7 +108,7 @@ class TestGenerateStory:
         config = {"llm": {}}  # No api_key at all
         col = MagicMock()
 
-        story, prompt, error = generate_story(col, config)
+        story, prompt, error, truncated = generate_story(col, config)
 
         assert story is None
         assert prompt is None
@@ -119,7 +119,7 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, prompt, error = generate_story(col, config, card_data=[])
+        story, prompt, error, truncated = generate_story(col, config, card_data=[])
 
         assert story is None
         assert prompt is None
@@ -132,7 +132,7 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, prompt, error = generate_story(col, config, card_data=self._CARD_DATA)
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
 
         assert story is None
         assert prompt is None
@@ -147,7 +147,7 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, prompt, error = generate_story(col, config, card_data=self._CARD_DATA)
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
 
         assert story is None
         assert prompt == "rendered prompt"
@@ -162,7 +162,7 @@ class TestGenerateStory:
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
-        story, prompt, error = generate_story(col, config, card_data=self._CARD_DATA)
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
 
         assert story == "Once upon a time there was an apple."
         assert prompt == "rendered prompt"
@@ -294,7 +294,7 @@ class TestRefineStory:
             {"role": "assistant", "content": "story"},
         ]
 
-        story, conv, error = refine_story(config, conversation, "Make it shorter")
+        story, conv, error, truncated = refine_story(config, conversation, "Make it shorter")
 
         assert story is None
         assert conv is None
@@ -310,7 +310,7 @@ class TestRefineStory:
             {"role": "assistant", "content": "story"},
         ]
 
-        story, conv, error = refine_story(config, conversation, "Make it shorter")
+        story, conv, error, truncated = refine_story(config, conversation, "Make it shorter")
 
         assert story is None
         assert conv is None
@@ -326,7 +326,7 @@ class TestRefineStory:
             {"role": "assistant", "content": "original story"},
         ]
 
-        story, conv, error = refine_story(config, conversation, "Make it shorter")
+        story, conv, error, truncated = refine_story(config, conversation, "Make it shorter")
 
         assert story == "A shorter story."
         assert error is None
@@ -363,7 +363,7 @@ class TestRefineStory:
             {"role": "assistant", "content": "original story"},
         ]
 
-        story, conv, error = refine_story(config, conversation, "Make it shorter")
+        story, conv, error, truncated = refine_story(config, conversation, "Make it shorter")
 
         assert len(conv) == 4
         assert conv[0] == {"role": "user", "content": "original prompt"}

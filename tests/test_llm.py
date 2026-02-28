@@ -114,7 +114,7 @@ class TestCallGemini:
             "candidates": [{"content": {"parts": [{"text": "a short story"}]}}]
         })
         config = {"api_key": "test-key", "model": "gemini-2.0-flash", "max_tokens": 500}
-        content, error = _call_gemini("Write a story", config)
+        content, error, truncated = _call_gemini("Write a story", config)
         assert content == "a short story"
         assert error is None
 
@@ -170,7 +170,7 @@ class TestCallGemini:
         import urllib.error
         mock_urlopen.side_effect = urllib.error.URLError("connection refused")
         config = {"api_key": "k", "model": "gemini-2.0-flash", "max_tokens": 100}
-        content, error = _call_gemini("hi", config)
+        content, error, truncated = _call_gemini("hi", config)
         assert content is None
         assert error is not None
 
@@ -178,7 +178,7 @@ class TestCallGemini:
     def test_returns_none_on_empty_candidates(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({"candidates": []})
         config = {"api_key": "k", "model": "gemini-2.0-flash", "max_tokens": 100}
-        content, error = _call_gemini("hi", config)
+        content, error, truncated = _call_gemini("hi", config)
         assert content is None
         assert error is not None
 
@@ -186,7 +186,7 @@ class TestCallGemini:
     def test_timeout_returns_network_error(self, mock_urlopen):
         mock_urlopen.side_effect = TimeoutError("timed out")
         config = {"api_key": "k", "model": "gemini-2.0-flash", "max_tokens": 100}
-        content, error = _call_gemini("hi", config)
+        content, error, truncated = _call_gemini("hi", config)
         assert content is None
         assert error is not None
         assert error.category == ErrorCategory.NETWORK
@@ -204,7 +204,7 @@ class TestCallAnthropic:
             "content": [{"type": "text", "text": "anthropic story"}]
         })
         config = {"api_key": "sk-ant-test", "model": "claude-sonnet-4-5-20250929", "max_tokens": 500}
-        content, error = _call_anthropic("Write a story", config)
+        content, error, truncated = _call_anthropic("Write a story", config)
         assert content == "anthropic story"
         assert error is None
 
@@ -240,7 +240,7 @@ class TestCallAnthropic:
         import urllib.error
         mock_urlopen.side_effect = urllib.error.URLError("connection refused")
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        content, error = _call_anthropic("hi", config)
+        content, error, truncated = _call_anthropic("hi", config)
         assert content is None
         assert error is not None
 
@@ -248,7 +248,7 @@ class TestCallAnthropic:
     def test_returns_none_on_empty_content(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({"content": []})
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        content, error = _call_anthropic("hi", config)
+        content, error, truncated = _call_anthropic("hi", config)
         assert content is None
         assert error is not None
 
@@ -256,7 +256,7 @@ class TestCallAnthropic:
     def test_timeout_returns_network_error(self, mock_urlopen):
         mock_urlopen.side_effect = TimeoutError("timed out")
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        content, error = _call_anthropic("hi", config)
+        content, error, truncated = _call_anthropic("hi", config)
         assert content is None
         assert error is not None
         assert error.category == ErrorCategory.NETWORK
@@ -265,7 +265,7 @@ class TestCallAnthropic:
     def test_http_401_returns_auth_error(self, mock_urlopen):
         mock_urlopen.side_effect = _make_http_error(401)
         config = {"api_key": "bad", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        content, error = _call_anthropic("hi", config)
+        content, error, truncated = _call_anthropic("hi", config)
         assert content is None
         assert error.category == ErrorCategory.AUTH
 
@@ -273,7 +273,7 @@ class TestCallAnthropic:
     def test_http_429_returns_rate_limit_error(self, mock_urlopen):
         mock_urlopen.side_effect = _make_http_error(429)
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        content, error = _call_anthropic("hi", config)
+        content, error, truncated = _call_anthropic("hi", config)
         assert content is None
         assert error.category == ErrorCategory.RATE_LIMIT
 
@@ -281,7 +281,7 @@ class TestCallAnthropic:
     def test_http_500_returns_server_error(self, mock_urlopen):
         mock_urlopen.side_effect = _make_http_error(500)
         config = {"api_key": "k", "model": "claude-sonnet-4-5-20250929", "max_tokens": 100}
-        content, error = _call_anthropic("hi", config)
+        content, error, truncated = _call_anthropic("hi", config)
         assert content is None
         assert error.category == ErrorCategory.PROVIDER
 
@@ -296,7 +296,7 @@ class TestCallOpenai:
     def test_returns_none_on_empty_choices(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({"choices": []})
         config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
-        content, error = _call_openai("hi", config)
+        content, error, truncated = _call_openai("hi", config)
         assert content is None
         assert error is not None
 
@@ -308,7 +308,7 @@ class TestCallOpenai:
         })
         config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
 
-        content, error = _call_openai("hi", config)
+        content, error, truncated = _call_openai("hi", config)
 
         assert content == "Hello world"
         assert error is None
@@ -329,7 +329,7 @@ class TestCallOpenai:
     def test_timeout_returns_network_error(self, mock_urlopen):
         mock_urlopen.side_effect = TimeoutError("timed out")
         config = {"api_key": "k", "model": "gpt-4o-mini", "max_tokens": 100}
-        content, error = _call_openai("hi", config)
+        content, error, truncated = _call_openai("hi", config)
         assert content is None
         assert error is not None
         assert error.category == ErrorCategory.NETWORK
@@ -348,7 +348,7 @@ class TestCallGrok:
             "choices": [{"message": {"content": "grok response"}}]
         })
         config = {"api_key": "xai-key", "model": "grok-4-1-fast", "max_tokens": 500}
-        content, error = _call_grok("hello", config)
+        content, error, truncated = _call_grok("hello", config)
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://api.x.ai/v1/chat/completions"
@@ -385,7 +385,7 @@ class TestCallDeepseek:
             "choices": [{"message": {"content": "deepseek response"}}]
         })
         config = {"api_key": "ds-key", "model": "deepseek-chat", "max_tokens": 500}
-        content, error = _call_deepseek("hello", config)
+        content, error, truncated = _call_deepseek("hello", config)
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://api.deepseek.com/v1/chat/completions"
@@ -421,7 +421,7 @@ class TestCallQwen:
             "choices": [{"message": {"content": "qwen response"}}]
         })
         config = {"api_key": "qwen-key", "model": "qwen-max", "max_tokens": 500}
-        content, error = _call_qwen("hello", config)
+        content, error, truncated = _call_qwen("hello", config)
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions"
@@ -463,7 +463,7 @@ class TestCallGigachat:
         mock_urlopen.side_effect = [oauth_response, chat_response]
 
         config = {"api_key": "client-secret", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
 
         assert content == "gigachat response"
         assert error is None
@@ -487,7 +487,7 @@ class TestCallGigachat:
         mock_urlopen.side_effect = urllib.error.URLError("OAuth failed")
 
         config = {"api_key": "bad-secret", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
 
         assert content is None
         assert error is not None
@@ -501,7 +501,7 @@ class TestCallGigachat:
         mock_urlopen.side_effect = [oauth_response, urllib.error.URLError("Chat API failed")]
 
         config = {"api_key": "secret", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
 
         assert content is None
         assert error is not None
@@ -528,7 +528,7 @@ class TestCallGigachat:
     def test_oauth_http_error_returns_auth_error(self, mock_urlopen):
         mock_urlopen.side_effect = _make_http_error(401)
         config = {"api_key": "bad", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
         assert content is None
         assert error.category == ErrorCategory.AUTH
 
@@ -536,7 +536,7 @@ class TestCallGigachat:
     def test_oauth_missing_access_token_returns_error(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({})  # no access_token key
         config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
         assert content is None
         assert error is not None
 
@@ -545,7 +545,7 @@ class TestCallGigachat:
         oauth_response = _mock_response({"access_token": "token"})
         mock_urlopen.side_effect = [oauth_response, _make_http_error(429)]
         config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
         assert content is None
         assert error.category == ErrorCategory.RATE_LIMIT
 
@@ -554,7 +554,7 @@ class TestCallGigachat:
         oauth_response = _mock_response({"access_token": "token"})
         mock_urlopen.side_effect = [oauth_response, urllib.error.URLError("network error")]
         config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
         assert content is None
         assert error.category == ErrorCategory.NETWORK
 
@@ -563,7 +563,7 @@ class TestCallGigachat:
         oauth_response = _mock_response({"access_token": "token"})
         mock_urlopen.side_effect = [oauth_response, TimeoutError("timed out")]
         config = {"api_key": "key", "model": "GigaChat", "max_tokens": 500}
-        content, error = _call_gigachat("hello", config)
+        content, error, truncated = _call_gigachat("hello", config)
         assert content is None
         assert error.category == ErrorCategory.NETWORK
 

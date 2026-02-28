@@ -74,6 +74,7 @@ class LLMResult:
 
     content: str | None
     error: ErrorInfo | None = None
+    truncated: bool = False
 
     def __bool__(self) -> bool:
         """Truthy if content exists (backward compatibility)."""

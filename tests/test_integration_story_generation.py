@@ -137,7 +137,7 @@ class TestGenerateStoryFullPipeline:
         _add_card(anki_col, "apple", "a fruit", "eat an apple")
         config = _make_config(anki_col)
 
-        story, prompt, error = generate_story(anki_col, config)
+        story, prompt, error, truncated = generate_story(anki_col, config)
 
         assert story == "Once upon a time..."
         assert error is None
@@ -151,7 +151,7 @@ class TestGenerateStoryFullPipeline:
         config = _make_config(anki_col)
         config["llm"]["api_key"] = ""
 
-        story, prompt, error = generate_story(anki_col, config)
+        story, prompt, error, truncated = generate_story(anki_col, config)
 
         assert story is None
         assert "API key" in (error or "")

@@ -220,7 +220,7 @@ class TestLLMProviderSettingRespected:
         """When provider='openai', should call OpenAI API."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_openai.return_value = ("story from openai", None)
+        mock_openai.return_value = ("story from openai", None, False)
 
         config = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o", "max_tokens": 1000}
         messages = [{"role": "user", "content": "test"}]
@@ -235,7 +235,7 @@ class TestLLMProviderSettingRespected:
         """When provider='gemini', should call Gemini API."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_gemini.return_value = ("story from gemini", None)
+        mock_gemini.return_value = ("story from gemini", None, False)
 
         config = {"provider": "gemini", "api_key": "test-key", "model": "gemini-pro", "max_tokens": 1000}
         messages = [{"role": "user", "content": "test"}]
@@ -250,7 +250,7 @@ class TestLLMProviderSettingRespected:
         """When provider='anthropic', should call Anthropic API."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_anthropic.return_value = ("story from claude", None)
+        mock_anthropic.return_value = ("story from claude", None, False)
 
         config = {
             "provider": "anthropic",
@@ -279,7 +279,7 @@ class TestMaxTokensRespected:
         """OpenAI should receive max_tokens from config."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_openai.return_value = ("story", None)
+        mock_openai.return_value = ("story", None, False)
 
         config = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o", "max_tokens": 3000}
         messages = [{"role": "user", "content": "test"}]
@@ -295,7 +295,7 @@ class TestMaxTokensRespected:
         """Gemini should receive max_tokens from config."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_gemini.return_value = ("story", None)
+        mock_gemini.return_value = ("story", None, False)
 
         config = {"provider": "gemini", "api_key": "test-key", "model": "gemini-pro", "max_tokens": 2500}
         messages = [{"role": "user", "content": "test"}]
@@ -311,7 +311,7 @@ class TestMaxTokensRespected:
         """Anthropic should receive max_tokens from config."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_anthropic.return_value = ("story", None)
+        mock_anthropic.return_value = ("story", None, False)
 
         config = {
             "provider": "anthropic",
