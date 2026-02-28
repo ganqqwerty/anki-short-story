@@ -14,6 +14,8 @@
     </layer>
     <layer name="settings" description="Settings dialog (QDialog + Svelte shell)">
       <module>settings/__init__</module>
+    </layer>
+    <layer name="settings_tab" description="Settings command dispatch and initial state (no UI imports)">
       <module>settings/commands</module>
       <module>settings/initial_state</module>
     </layer>
@@ -181,7 +183,7 @@
       </imports>
     </module>
 
-    <module name="settings/commands" file="settings/commands.py" layer="settings"
+    <module name="settings/commands" file="settings/commands.py" layer="settings_tab"
             description="Settings pycmd() command dispatcher">
       <public_api>
         <function name="handle_settings_command(cmd, eval_fn, dialog)">Single dispatch point for all pycmd() commands from the settings Svelte UI. Imports from PURE layer only (no UI or sibling settings modules)</function>
@@ -209,7 +211,7 @@
       </imports>
     </module>
 
-    <module name="settings/initial_state" file="settings/initial_state.py" layer="settings"
+    <module name="settings/initial_state" file="settings/initial_state.py" layer="settings_tab"
             description="Builds window.__INITIAL_STATE__ JSON for Svelte UI">
       <public_api>
         <function name="build_initial_state(config)">Returns JSON string with keys: config, note_types, providers, tts_providers, addon_dir, log_file_path, version</function>

@@ -127,13 +127,12 @@ def _parse_xml() -> dict:
 
 # The inventory uses conftest layers; the XML uses its own layer names.
 # conftest 'pure' covers both XML 'pure' and 'leaf'.
-# conftest 'settings_tab' maps to XML 'settings'.
 
 _CONFTEST_TO_XML_LAYER = {
     "entry": "entry",
     "ui": "ui",
     "settings": "settings",
-    "settings_tab": "settings",
+    "settings_tab": "settings_tab",
     "pure": "pure",  # leaf modules are detected by is_leaf
 }
 

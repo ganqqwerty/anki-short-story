@@ -115,23 +115,13 @@ def call_llm_v2(
     logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
     logger.debug("call_llm_v2: prompt=%s", prompt)
 
-    if provider == "openai":
-        content, error = _call_openai(prompt, config)
-    elif provider == "gemini":
-        content, error = _call_gemini(prompt, config)
-    elif provider == "anthropic":
-        content, error = _call_anthropic(prompt, config)
-    elif provider == "grok":
-        content, error = _call_grok(prompt, config)
-    elif provider == "deepseek":
-        content, error = _call_deepseek(prompt, config)
-    elif provider == "qwen":
-        content, error = _call_qwen(prompt, config)
-    elif provider == "gigachat":
-        content, error = _call_gigachat(prompt, config)
-    elif provider == "local":
+    if provider == "local":
         base_url = config.get("base_url", "http://127.0.0.1:8765/v1")
         content, error = _call_openai(prompt, config, base_url=base_url)
+    elif provider in _PROVIDER_DISPATCH:
+        # Look up via globals() so unittest.mock.patch still works
+        fn = globals()[_PROVIDER_DISPATCH[provider]]
+        content, error = fn(prompt, config)
     else:
         from .errors import config_error
         content, error = None, config_error(f"Unsupported LLM provider: {provider}")
@@ -435,3 +425,16 @@ def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[st
         return _err("_call_gigachat", parse_error("gigachat", e))
     except TimeoutError as e:
         return _err("_call_gigachat", network_error("gigachat", e, _TIMEOUT_MSG))
+
+
+# Provider → function name mapping. Looked up via globals() at runtime so
+# unittest.mock.patch on individual _call_* functions still works.
+_PROVIDER_DISPATCH: dict[str, str] = {
+    "openai": "_call_openai",
+    "gemini": "_call_gemini",
+    "anthropic": "_call_anthropic",
+    "grok": "_call_grok",
+    "deepseek": "_call_deepseek",
+    "qwen": "_call_qwen",
+    "gigachat": "_call_gigachat",
+}

@@ -341,7 +341,8 @@ def _discover_templates() -> list[dict[str, str]]:
 XML_LAYER_TO_CONFTEST: dict[str, list[str]] = {
     "entry": ["entry"],
     "ui": ["ui"],
-    "settings": ["settings", "settings_tab"],
+    "settings": ["settings"],
+    "settings_tab": ["settings_tab"],
     "pure": ["pure"],
     "leaf": ["pure"],  # conftest merges leaf into pure
 }
@@ -353,7 +354,7 @@ def _conftest_layer_to_xml(conftest_layer: str) -> str:
         "entry": "entry",
         "ui": "ui",
         "settings": "settings",
-        "settings_tab": "settings",
+        "settings_tab": "settings_tab",
         "pure": "pure",  # Will need leaf detection separately
     }
     return mapping.get(conftest_layer, conftest_layer)

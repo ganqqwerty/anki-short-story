@@ -125,6 +125,29 @@ def get_card_data_by_ids(
     return card_data
 
 
+def _fetch_card_data(
+    col, config: dict, deck_id: int | None,
+) -> tuple[list[dict], list[str]]:
+    """Fetch card data using strategy from config defaults."""
+    card_sel = config.get("card_selection", {})
+    return get_cards_for_story_with_strategy(
+        col, config,
+        strategy=card_sel.get("strategy", "most_fails"),
+        days_back=card_sel.get("days_back", 0),
+        suspended=card_sel.get("suspended", "exclude"),
+        deck_id=deck_id,
+    )
+
+
+def _prepare_cards(config: dict, card_data: list[dict]) -> list[dict]:
+    """Optionally randomize card order based on config."""
+    if config.get("card_selection", {}).get("randomize_order", False):
+        card_data = list(card_data)
+        random.shuffle(card_data)
+        logger.debug("Randomized card order")
+    return card_data
+
+
 def generate_story(
     col,
     config: dict,
@@ -157,32 +180,16 @@ def generate_story(
     logger.info("Generating story: deck_id=%s, card_ids=%s, card_data=%s",
                 deck_id, card_ids, "provided" if card_data is not None else "None")
 
-    # Validate API key
     llm_config = config.get("llm", {})
-    api_key = llm_config.get("api_key", "")
-
-    if not api_key:
+    if not llm_config.get("api_key", ""):
         logger.debug("generate_story: No API key configured")
         return None, None, "API key not configured. Open Settings to add it."
 
     if card_data is None:
-        # No pre-fetched data — use strategy-aware query with config defaults
-        card_sel = config.get("card_selection", {})
-        card_data, _unmapped = get_cards_for_story_with_strategy(
-            col, config,
-            strategy=card_sel.get("strategy", "most_fails"),
-            days_back=card_sel.get("days_back", 0),
-            suspended=card_sel.get("suspended", "exclude"),
-            deck_id=deck_id,
-        )
+        card_data, _unmapped = _fetch_card_data(col, config, deck_id)
         logger.debug("queried card_data: %d cards", len(card_data))
 
-    # Randomize card order if configured
-    if config.get("card_selection", {}).get("randomize_order", False):
-        card_data = list(card_data)  # copy to avoid mutating the original
-        random.shuffle(card_data)
-        logger.debug("Randomized card order")
-
+    card_data = _prepare_cards(config, card_data)
     logger.debug("card_data: %d cards, words: %s", len(card_data), [c['word'] for c in card_data])
 
     if not card_data:
@@ -190,24 +197,16 @@ def generate_story(
         return None, None, "No problematic cards found."
 
     # Render prompt
-    logger.debug("Rendering prompt with %d cards", len(card_data))
-    logger.debug("Card data for prompt: %s", card_data)
     template = llm_config.get("prompt_template", "")
-    logger.debug("Prompt template (first 200 chars): %s...", template[:200])
-
     variable_context = build_variable_context(config)
     prompt = render_prompt(card_data, template, extra_context=variable_context)
     if prompt is None:
         logger.debug("generate_story: render_prompt returned None (invalid template)")
         return None, None, "Invalid prompt template."
 
-    logger.debug("Final prompt to send to LLM:\n%s", prompt)
-    logger.debug("Prompt length: %d chars", len(prompt))
+    logger.debug("Final prompt to send to LLM (length=%d)", len(prompt))
 
-    # Call LLM (this is blocking - caller should run in background thread)
-    logger.debug("Calling LLM...")
     result = call_llm_v2(prompt, llm_config)
-    logger.debug("LLM call completed, story length: %d", len(result.content) if result.content else 0)
 
     if result.error:
         logger.debug("generate_story: LLM call failed: %s", result.error)
