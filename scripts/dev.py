@@ -15,7 +15,8 @@ Usage:
     python3 scripts/dev.py complexity  # radon complexity check
     python3 scripts/dev.py check       # full QC: lint + typecheck + arch + test + svelte
     python3 scripts/dev.py coverage    # tests with coverage report
-    python3 scripts/dev.py build-ui    # build Svelte settings bundle
+    python3 scripts/dev.py build       # build Svelte settings bundle
+    python3 scripts/dev.py build-ui    # same (alias)
     python3 scripts/dev.py test-svelte # Svelte UI tests
     python3 scripts/dev.py info        # print discovered paths
     python3 scripts/dev.py help        # list commands
@@ -300,6 +301,10 @@ def cmd_build_ui() -> int:
     return _run(["npm", "run", "build"], cwd=SETTINGS_UI_DIR)
 
 
+def cmd_build() -> int:
+    return cmd_build_ui()
+
+
 def cmd_test_svelte() -> int:
     if not SETTINGS_UI_DIR.is_dir():
         print("settings_ui/ not found — skipping Svelte tests.")
@@ -353,6 +358,7 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "complexity":  (cmd_complexity,  "Run radon complexity check"),
     "check":       (cmd_check,       "Full QC: lint + typecheck + arch + test + svelte"),
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
+    "build":       (cmd_build,       "Build Svelte settings bundle (alias for build-ui)"),
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),
     "test-svelte": (cmd_test_svelte, "Run Svelte UI tests"),
     "info":        (cmd_info,        "Print discovered paths and versions"),
