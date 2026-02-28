@@ -1,0 +1,10 @@
+{
+  "svelte": {
+    "command": "node",
+    "args": ["/Users/iuriikatkov/IdeaProjects/anki-short-story/settings_ui/node_modules/svelte-language-server/bin/server.js", "--stdio"],
+    "extensionToLanguage": {
+      ".svelte": "svelte"
+    },
+    "workspaceFolder": "/Users/iuriikatkov/IdeaProjects/anki-short-story/settings_ui"
+  }
+}
