@@ -20,6 +20,10 @@ dev = [
     "mccabe",
     "pyflakes",
     "import-linter",
+    "deptry",
+    "bandit",
+    "pytest-randomly",
+    "mutmut",
 ]
 
 # ---------------------------------------------------------------------------
@@ -27,6 +31,9 @@ dev = [
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests", "e2e"]
+# pytest-randomly is installed — test order is randomized by default.
+# To reproduce a failure: use the seed shown in output.
+# To disable: pytest -p no:randomly
 
 # ---------------------------------------------------------------------------
 # ruff — bug-detection rules only, no style / formatting
@@ -41,7 +48,7 @@ testpaths = ["tests", "e2e"]
 # ---------------------------------------------------------------------------
 [tool.ruff]
 src = ["addon", "tests"]
-exclude = ["addon/anki_short_story/vendor"]
+exclude = ["addon/anki_short_story/vendor", "vulture_whitelist.py"]
 
 [tool.ruff.lint]
 select = ["F", "E9", "B", "C90", "I"]
@@ -222,3 +229,47 @@ source_modules = [
 forbidden_modules = [
     "anki_short_story.settings.initial_state",
 ]
+
+# ---------------------------------------------------------------------------
+# bandit — security linter (OWASP-style checks)
+#
+# Skips:
+#   B101 — assert is fine; we use it for mypy type narrowing
+# ---------------------------------------------------------------------------
+[tool.bandit]
+exclude_dirs = ["addon/anki_short_story/vendor", "tests", "e2e"]
+skips = [
+    "B101",  # assert — used for mypy type narrowing
+    "B110",  # try-except-pass — used to read HTTP error bodies before logging
+    "B310",  # urlopen — all URLs are API endpoints (https://), not user-controlled
+    "B311",  # random — used for story genre selection, not security
+    "B404",  # import subprocess — used for macOS `open` command only
+    "B603",  # subprocess call — hardcoded `open` command, no user input
+    "B607",  # partial path — `open` is a macOS system command
+    "B608",  # SQL — f-string variables are pre-built clauses, not user input (low confidence)
+]
+
+# ---------------------------------------------------------------------------
+# deptry — unused / missing / transitive dependency detection
+# ---------------------------------------------------------------------------
+[tool.deptry]
+extend_exclude = ["addon/anki_short_story/vendor", "settings_ui"]
+ignore_notebooks = true
+
+[tool.deptry.per_rule_ignores]
+# DEP001 (missing): Anki runtime packages + addon itself + optional deps
+DEP001 = ["aqt", "anki", "anki_short_story", "debugpy", "dev", "PyQt6"]
+# DEP002 (unused): pytest plugins detected by pytest, not imported directly
+DEP002 = ["pytest-qt", "pytest-randomly"]
+# DEP003 (transitive): Anki bundles these at runtime
+DEP003 = ["aqt", "anki", "PyQt6"]
+# DEP004 (dev-only in prod): jinja2 is vendored for runtime but listed as dev dep
+DEP004 = ["jinja2"]
+
+# ---------------------------------------------------------------------------
+# mutmut — mutation testing (opt-in, not in check gate)
+# ---------------------------------------------------------------------------
+[tool.mutmut]
+paths_to_mutate = "addon/anki_short_story/"
+tests_dir = "tests/"
+runner = "python -m pytest tests/ -x -q"

@@ -704,6 +704,22 @@ See [DEBUGGING.md](DEBUGGING.md) for detailed debugging guide.
 
 ## Automated Enforcement
 
+Module layering and code quality are enforced by multiple tools. All except mutmut run as part of the `check` gate.
+
+### Static analysis tools
+
+| Tool | What it checks | Command |
+|------|---------------|---------|
+| **ruff** | Undefined names, unused imports, mutable defaults, complexity | `python3 scripts/dev.py lint` |
+| **mypy** | Type errors, wrong types, missing returns, bad calls | `python3 scripts/dev.py typecheck` |
+| **bandit** | Security issues: subprocess injection, eval, hardcoded passwords | `python3 scripts/dev.py security` |
+| **vulture** | Dead code: unused functions, variables, imports | `python3 scripts/dev.py deadcode` |
+| **deptry** | Unused/missing/transitive dependencies | `python3 scripts/dev.py deps` |
+| **radon** | Cyclomatic complexity (grade C+ flagged) | `python3 scripts/dev.py complexity` |
+| **import-linter** | Module boundary contracts (see below) | `python3 scripts/dev.py arch` |
+| **pytest-randomly** | Test order randomization (auto-active, catches hidden dependencies) | _(no separate command)_ |
+| **mutmut** | Mutation testing (opt-in, not in check gate) | `python3 scripts/dev.py muttest` |
+
 Module layering is enforced by two complementary tools.
 
 ### Import linter (declarative contracts)

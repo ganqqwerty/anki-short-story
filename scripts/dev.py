@@ -13,8 +13,12 @@ Usage:
     python3 scripts/dev.py typecheck   # mypy
     python3 scripts/dev.py arch        # import-linter contracts
     python3 scripts/dev.py complexity  # radon complexity check
-    python3 scripts/dev.py check       # full QC: lint + typecheck + arch + test + svelte
+    python3 scripts/dev.py deadcode    # vulture dead code detection
+    python3 scripts/dev.py security    # bandit security linter
+    python3 scripts/dev.py deps        # deptry dependency checking
+    python3 scripts/dev.py check       # full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte
     python3 scripts/dev.py coverage    # tests with coverage report
+    python3 scripts/dev.py muttest     # mutation testing (slow, opt-in)
     python3 scripts/dev.py build       # build Svelte settings bundle
     python3 scripts/dev.py build-ui    # same (alias)
     python3 scripts/dev.py test-svelte # Svelte UI tests
@@ -39,7 +43,10 @@ ADDON_SYMLINK_ID = "1000000001"
 
 # Dev dependencies to install into Anki's Python (pytest/PyQt6/aqt/anki are
 # already bundled with Anki).
-DEV_DEPS = ["pytest-cov", "pytest-qt", "ruff", "mypy", "radon", "import-linter"]
+DEV_DEPS = [
+    "pytest-cov", "pytest-qt", "ruff", "mypy", "radon", "import-linter",
+    "deptry", "vulture", "bandit", "pytest-randomly", "mutmut",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -262,6 +269,45 @@ def cmd_complexity() -> int:
     ])
 
 
+def cmd_deadcode() -> int:
+    """Find dead code with vulture."""
+    anki_python = _find_anki_python()
+    paths = ["addon/anki_short_story/"]
+    whitelist = ROOT / "vulture_whitelist.py"
+    if whitelist.is_file():
+        paths.append(str(whitelist))
+    return _run([
+        str(anki_python), "-m", "vulture",
+        *paths,
+        "--exclude", "vendor",
+        "--min-confidence", "80",
+    ])
+
+
+def cmd_security() -> int:
+    """Run bandit security linter."""
+    anki_python = _find_anki_python()
+    return _run([
+        str(anki_python), "-m", "bandit",
+        "-r", "addon/anki_short_story/",
+        "--exclude", "addon/anki_short_story/vendor",
+        "-c", "pyproject.toml",
+    ])
+
+
+def cmd_deps() -> int:
+    """Check for unused/missing dependencies."""
+    anki_python = _find_anki_python()
+    return _run([str(anki_python), "-m", "deptry", "."])
+
+
+def cmd_muttest() -> int:
+    """Run mutation testing (slow, opt-in). Pass extra args after --."""
+    anki_python = _find_anki_python()
+    extra = sys.argv[2:]
+    return _run([str(anki_python), "-m", "mutmut", "run"] + extra)
+
+
 def cmd_coverage() -> int:
     anki_python = _find_anki_python()
     return _run([
@@ -271,10 +317,13 @@ def cmd_coverage() -> int:
 
 
 def cmd_check() -> int:
-    """Full QC: lint + typecheck + arch + test + svelte tests."""
+    """Full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte tests."""
     steps: list[tuple[str, Callable[[], int]]] = [
         ("lint", cmd_lint),
         ("typecheck", cmd_typecheck),
+        ("security", cmd_security),
+        ("deadcode", cmd_deadcode),
+        ("deps", cmd_deps),
         ("arch", cmd_arch),
         ("test", cmd_test),
         ("test-svelte", cmd_test_svelte),
@@ -356,8 +405,12 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "typecheck":   (cmd_typecheck,   "Run mypy type checker"),
     "arch":        (cmd_arch,        "Run import-linter architecture contracts"),
     "complexity":  (cmd_complexity,  "Run radon complexity check"),
-    "check":       (cmd_check,       "Full QC: lint + typecheck + arch + test + svelte"),
+    "deadcode":    (cmd_deadcode,    "Find dead code (vulture)"),
+    "security":    (cmd_security,    "Run bandit security linter"),
+    "deps":        (cmd_deps,        "Check dependencies (deptry)"),
+    "check":       (cmd_check,       "Full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte"),
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
+    "muttest":     (cmd_muttest,     "Mutation testing (slow, opt-in)"),
     "build":       (cmd_build,       "Build Svelte settings bundle (alias for build-ui)"),
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),
     "test-svelte": (cmd_test_svelte, "Run Svelte UI tests"),

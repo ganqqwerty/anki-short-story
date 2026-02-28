@@ -3,7 +3,7 @@
 ## Quick start
 
 ```bash
-python3 scripts/dev.py check    # full QC: lint + typecheck + arch + test + svelte
+python3 scripts/dev.py check    # full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte
 ```
 
 Or run individual tools — `scripts/dev.py` auto-discovers Anki's Python:
@@ -15,7 +15,11 @@ python3 scripts/dev.py lint          # ruff linter
 python3 scripts/dev.py typecheck     # mypy
 python3 scripts/dev.py arch          # import-linter contracts
 python3 scripts/dev.py complexity    # radon
+python3 scripts/dev.py deadcode      # vulture dead code detection
+python3 scripts/dev.py security      # bandit security linter
+python3 scripts/dev.py deps          # deptry dependency checking
 python3 scripts/dev.py coverage      # tests with coverage
+python3 scripts/dev.py muttest       # mutation testing (slow, opt-in)
 ```
 
 If Anki isn't auto-detected, set `ANKI_PYTHON` in a `.env` file (see `.env.example`).
@@ -23,7 +27,7 @@ If Anki isn't auto-detected, set `ANKI_PYTHON` in a `.env` file (see `.env.examp
 <details>
 <summary>Raw commands (for reference / CI)</summary>
 
-All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, and pytest-cov:
+All tools run on Anki's bundled Python — it has PyQt6, aqt, anki, pytest, ruff, mypy, radon, import-linter, pytest-cov, vulture, bandit, deptry, and pytest-randomly:
 
 ```bash
 export ANKI_PYTHON="/Users/$USER/Library/Application Support/AnkiProgramFiles/.venv/bin/python3"
@@ -267,6 +271,79 @@ Tests are excluded (they use mocked Anki modules that confuse mypy).
 ## Complexity (radon)
 
 Reports functions with cyclomatic complexity grade C or worse (>10). Grades: A(1–5) B(6–10) C(11–15) D(16–20) E(21–25) F(26+). Use `--ignore vendor` to skip bundled dependencies.
+
+---
+
+## Dead code (vulture)
+
+Finds unreachable functions, unused imports, and dead variables. Configured via `--min-confidence 80` to reduce noise.
+
+```bash
+python3 scripts/dev.py deadcode
+```
+
+**False positives**: Hook callbacks, re-exports, and dynamically-called functions are suppressed in `vulture_whitelist.py` at the project root. Add new entries when vulture flags a function that is legitimately used (e.g., registered via `gui_hooks.*.append()`).
+
+Part of the `check` gate — failures block.
+
+---
+
+## Security (bandit)
+
+OWASP-style security linter. Checks for subprocess injection, `eval()`, hardcoded passwords, insecure HTTP, and more.
+
+```bash
+python3 scripts/dev.py security
+```
+
+**Skipped rules** (configured in `pyproject.toml` under `[tool.bandit]`):
+- `B101` — `assert` is fine; we use it for mypy type narrowing
+- `B110` — `try-except-pass` used to read HTTP error bodies before logging
+- `B310` — `urlopen` calls use API endpoints (https://), not user-controlled URLs
+- `B311` — `random.choice` for story genre selection, not security
+- `B404`, `B603`, `B607` — `subprocess` used only for macOS `open` command
+- `B608` — SQL f-string variables are pre-built clauses, not user input
+
+Part of the `check` gate — failures block.
+
+---
+
+## Dependencies (deptry)
+
+Detects unused dependencies, missing dependencies, and transitive dependency usage.
+
+```bash
+python3 scripts/dev.py deps
+```
+
+Configured in `pyproject.toml` under `[tool.deptry]`. Excludes `vendor/` and `settings_ui/`. May need `per_rule_ignores` for Anki runtime packages (`aqt`, `anki`) that are bundled at runtime but not declared in `pyproject.toml`.
+
+Part of the `check` gate — failures block.
+
+---
+
+## Test randomization (pytest-randomly)
+
+`pytest-randomly` is installed as a pytest plugin and auto-activates — no separate command needed. Test order is randomized in every `pytest` / `check` run to catch hidden inter-test dependencies.
+
+- The random seed is printed at the start of each test run
+- To reproduce a failure with the same order: `pytest -p randomly -p no:randomly` (disable), or pass the seed: `pytest --randomly-seed=12345`
+- To disable entirely: `pytest -p no:randomly`
+
+---
+
+## Mutation testing (mutmut)
+
+Mutmut introduces small code mutations (changing operators, removing statements) and checks if tests catch them. Useful for measuring test effectiveness.
+
+```bash
+python3 scripts/dev.py muttest                                        # run on all configured paths
+python3 scripts/dev.py muttest -- --paths-to-mutate=addon/anki_short_story/errors.py  # target one module
+```
+
+**NOT** part of the `check` gate — it's slow (minutes to hours) and opt-in only.
+
+Configured in `pyproject.toml` under `[tool.mutmut]`.
 
 ---
 

@@ -40,7 +40,12 @@ Audit and update the three documentation files (CLAUDE.md, ARCHITECTURE.md, TEST
 
 3. **Update the docs** — apply targeted edits. Do not rewrite sections that are already correct.
 
-4. **Verify** — after editing, grep each doc for known stale patterns:
+4. **Tool config sync** — verify these stay aligned:
+   - `vulture_whitelist.py` must list all hook callbacks and fixtures flagged by vulture
+   - `pyproject.toml [tool.bandit] skips` must match assertion patterns in code
+   - `DEV_DEPS` in `scripts/dev.py` must match `[dependency-groups] dev` in `pyproject.toml`
+
+5. **Verify** — after editing, grep each doc for known stale patterns:
    - `bridge_handler` (renamed to `story_dialog_commands`)
    - `prompt_tab_ui`, `prompt_tab_bundle` (replaced by `settings_ui`, `settings_bundle`)
    - Deleted tab module names: `ai_tab`, `fields_tab`, `params_tab`, `tweaks_tab`, `tts_tab`, `fields_autodetect`, `autodetect_dialog`

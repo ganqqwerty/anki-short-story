@@ -309,7 +309,11 @@ skill version. See `TESTING.md` for details.
 | Linter | `python3 scripts/dev.py lint` |
 | Type checker | `python3 scripts/dev.py typecheck` |
 | Architecture | `python3 scripts/dev.py arch` |
+| Dead code | `python3 scripts/dev.py deadcode` |
+| Security | `python3 scripts/dev.py security` |
+| Dependencies | `python3 scripts/dev.py deps` |
 | Coverage | `python3 scripts/dev.py coverage` |
+| Mutation test | `python3 scripts/dev.py muttest` |
 
 To discover the raw Anki Python path (for one-off commands not covered by dev.py):
 

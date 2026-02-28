@@ -37,7 +37,25 @@ python3 scripts/dev.py typecheck 2>&1
 python3 scripts/dev.py arch 2>&1
 ```
 
-### 5. Complexity (radon)
+### 5. Dead code (vulture)
+
+```bash
+python3 scripts/dev.py deadcode 2>&1
+```
+
+### 6. Security (bandit)
+
+```bash
+python3 scripts/dev.py security 2>&1
+```
+
+### 7. Dependencies (deptry)
+
+```bash
+python3 scripts/dev.py deps 2>&1
+```
+
+### 8. Complexity (radon)
 
 ```bash
 python3 scripts/dev.py complexity 2>&1
@@ -45,7 +63,7 @@ python3 scripts/dev.py complexity 2>&1
 
 If radon produces no output, all functions are grade A or B — that is a pass.
 
-### 6. Svelte UI tests (conditional)
+### 9. Svelte UI tests (conditional)
 
 ```bash
 python3 scripts/dev.py test-svelte 2>&1
@@ -53,13 +71,13 @@ python3 scripts/dev.py test-svelte 2>&1
 
 The script auto-skips if `settings_ui/node_modules` is missing.
 
-### 7. Coverage
+### 10. Coverage
 
 ```bash
 python3 scripts/dev.py coverage 2>&1
 ```
 
-### 8. SonarQube
+### 11. SonarQube
 
 SonarQube needs a coverage XML report and has no dev.py command yet. Use the raw Anki Python path from `python3 scripts/dev.py info`:
 
@@ -109,6 +127,9 @@ After all steps complete, produce a summary in this format:
 | ruff | PASS / FAIL (N errors) | brief note |
 | mypy | PASS / FAIL (N errors) | brief note |
 | lint-imports | PASS / FAIL | brief note |
+| vulture | PASS / FAIL (N items) | brief note |
+| bandit | PASS / FAIL (N issues) | brief note |
+| deptry | PASS / FAIL (N issues) | brief note |
 | radon complexity | PASS / issues found | list any C+ functions |
 | svelte tests | PASS / FAIL / skipped | brief note |
 | coverage | XX% | brief note |
