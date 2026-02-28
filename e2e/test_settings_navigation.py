@@ -16,7 +16,6 @@ from unittest.mock import patch
 import pytest
 from PyQt6.QtWidgets import QApplication
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -44,7 +43,7 @@ def _wait_for_tabs(dialog, n_expected: int = 6, timeout_s: float = 5.0) -> None:
         result: list = []
         dialog._webview.page().runJavaScript(
             "document.querySelectorAll('.tab-btn').length",
-            lambda n: result.append(n),
+            lambda n, _r=result: _r.append(n),
         )
         # Drain the event queue so the JS callback fires.
         for _ in range(20):

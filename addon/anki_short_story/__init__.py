@@ -149,10 +149,13 @@ def _open_settings():
 def _setup_menu():
     """Add submenu to Tools menu when the main window initializes"""
     submenu = mw.form.menuTools.addMenu("Anki Short Story")
+    assert submenu is not None
     action = submenu.addAction("Short Story Settings")
+    assert action is not None
     qconnect(action.triggered, _open_settings)
 
     generate_menu = submenu.addMenu("Generate Story")
+    assert generate_menu is not None
     qconnect(generate_menu.aboutToShow, lambda: _populate_deck_menu(generate_menu))
 
 

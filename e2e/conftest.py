@@ -87,8 +87,8 @@ def anki_app(anki_base, qapp):
     - mw is hidden to prevent accidental user interaction during test runs.
     """
     import aqt
-    from PyQt6.QtWidgets import QApplication
     from aqt.profiles import ProfileManager
+    from PyQt6.QtWidgets import QApplication
 
     def _skip_lang_dialog(self, idx: int) -> None:
         """Bypass the language-selection dialog on first run.

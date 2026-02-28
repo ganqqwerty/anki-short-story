@@ -61,13 +61,20 @@ def _make_config(col):
                 "target_sentence": "Sentence",
             }
         },
-        "llm": {"api_key": "sk-test", "provider": "openai", "model": "gpt-4o-mini"},
+        "llm": {
+            "api_key": "sk-test",
+            "provider": "openai",
+            "model": "gpt-4o-mini",
+            "prompt_template": "Write a story with: {% for c in cards %}{{c.word}} {% endfor %}",
+        },
         "card_selection": {"limit": 10, "days_back": 7, "strategy": "most_fails", "suspended": "exclude"},
     }
 
 
 def _add_card(col, word: str, definition: str, sentence: str) -> int:
     """Add a note/card to the collection. Returns the card ID."""
+    import time
+
     model = col.models.by_name("Test Language")
     note = col.new_note(model)
     note.fields[0] = word
@@ -75,7 +82,16 @@ def _add_card(col, word: str, definition: str, sentence: str) -> int:
     note.fields[2] = sentence
     col.add_note(note, col.decks.get_current_id())
     cards = note.cards()
-    return cards[0].id
+    cid = cards[0].id
+
+    # Insert fake revlog entry (ease=1 = "Again") so most_fails strategy finds the card
+    base_ts = int(time.time() * 1000)
+    col.db.executemany(
+        "INSERT INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type)"
+        " VALUES (?, ?, -1, 1, -60, -60, 2500, 60000, 0)",
+        [[base_ts, cid]],
+    )
+    return cid
 
 
 # ---------------------------------------------------------------------------

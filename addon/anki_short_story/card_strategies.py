@@ -8,10 +8,12 @@ Supports both SQL-based strategies (fail counts) and FSRS-based strategies
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Union, cast
 
 if TYPE_CHECKING:
+    from anki.cards import CardId
     from anki.collection import Collection
+    from anki.decks import DeckId
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +48,7 @@ def is_fsrs_enabled(col: Collection, deck_id: Union[int, None]) -> bool:
     if deck_id is None:
         return False
     try:
-        configs = col.decks.get_deck_configs_for_update(deck_id)
+        configs = col.decks.get_deck_configs_for_update(cast("DeckId", deck_id))
         return bool(configs.fsrs)
     except Exception:
         logger.debug("is_fsrs_enabled: failed to check FSRS for deck %s", deck_id)
@@ -107,7 +109,8 @@ def _score_by_sql(
         LIMIT {limit}
     """
 
-    rows: list[tuple[int, str]] = col.db.all(sql, *params)
+    assert col.db is not None
+    rows: list[tuple[int, str]] = col.db.all(sql, *params)  # type: ignore[assignment]
     logger.debug("_score_by_sql(%s): found %d rows", strategy, len(rows))
     return rows
 
@@ -143,7 +146,8 @@ def _get_candidates_sql(
           {deck_clause}
     """
 
-    rows: list[tuple[int]] = col.db.all(sql, *params)
+    assert col.db is not None
+    rows: list[tuple[int]] = col.db.all(sql, *params)  # type: ignore[assignment]
     cids = [row[0] for row in rows]
     logger.debug("_get_candidates_sql: found %d candidate cids", len(cids))
     return cids
@@ -172,7 +176,7 @@ def _score_fragile(card) -> Union[tuple[str, float], None]:
 def _score_forgotten(col: Collection, cid: int) -> Union[tuple[str, float], None]:
     """Score card by FSRS retrievability (lower = more forgotten)."""
     try:
-        stats = col.card_stats_data(cid)
+        stats = col.card_stats_data(cast("CardId", cid))
         value = stats.fsrs_retrievability
     except Exception as e:
         logger.debug("failed to get retrievability for card %s: %s", cid, e)
@@ -197,7 +201,7 @@ def _score_by_fsrs(
 
     for cid in candidates:
         try:
-            card = col.get_card(cid)
+            card = col.get_card(cast("CardId", cid))
         except NotFoundError:
             logger.debug("card %s not found (deleted?)", cid)
             continue
@@ -259,6 +263,7 @@ def has_cards_by_strategy(
         LIMIT 1
     """
 
+    assert col.db is not None
     rows = col.db.all(sql, *params)
     return len(rows) > 0
 
@@ -348,7 +353,7 @@ def extract_card_data_by_strategy(
         else:
             # If extraction failed, check if it's due to missing mapping
             try:
-                card = col.get_card(cid)
+                card = col.get_card(cast("CardId", cid))
                 note = card.note()
                 mid_str = str(note.mid)
                 note_type = col.models.get(note.mid)

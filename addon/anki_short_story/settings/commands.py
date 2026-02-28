@@ -23,6 +23,23 @@ logger = logging.getLogger(__name__)
 # Public API — called by settings/__init__.py
 # ---------------------------------------------------------------------------
 
+_SIMPLE_COMMANDS: dict[str, Callable[..., None]] = {
+    "settings_cancel": lambda eval_fn, dialog: dialog.reject(),
+    "settings_reset_defaults": lambda eval_fn, dialog: _handle_reset_defaults(eval_fn, dialog),
+    "prompt_reset_defaults": lambda eval_fn, dialog: _handle_prompt_reset_defaults(eval_fn),
+}
+
+_PREFIX_COMMANDS: list[tuple[str, Callable[..., None]]] = [
+    ("settings_save:", lambda payload, eval_fn, dialog: _handle_settings_save(payload, eval_fn, dialog)),
+    ("async_cmd:", lambda payload, eval_fn, dialog: _handle_async_cmd(payload, eval_fn)),
+    ("frontend_log:", lambda payload, eval_fn, dialog: _handle_frontend_log(payload)),
+    ("prompt_save_state:", lambda payload, eval_fn, dialog: _handle_prompt_save_state(payload, eval_fn)),
+    ("prompt_validate:", lambda payload, eval_fn, dialog: _handle_prompt_validate(payload, eval_fn)),
+    ("prompt_preview:", lambda payload, eval_fn, dialog: _handle_prompt_preview(payload, eval_fn)),
+    ("prompt_js_error:", lambda payload, eval_fn, dialog: logger.error("prompt_js_error: %s", payload)),
+]
+
+
 def handle_settings_command(
     cmd: str,
     eval_fn: Callable[[str], None],
@@ -38,36 +55,14 @@ def handle_settings_command(
     Returns:
         True if the command was handled, False otherwise.
     """
-    if cmd.startswith("settings_save:"):
-        _handle_settings_save(cmd[len("settings_save:"):], eval_fn, dialog)
+    handler = _SIMPLE_COMMANDS.get(cmd)
+    if handler is not None:
+        handler(eval_fn, dialog)
         return True
-    if cmd == "settings_cancel":
-        dialog.reject()
-        return True
-    if cmd == "settings_reset_defaults":
-        _handle_reset_defaults(eval_fn, dialog)
-        return True
-    if cmd.startswith("async_cmd:"):
-        _handle_async_cmd(cmd[len("async_cmd:"):], eval_fn)
-        return True
-    if cmd.startswith("frontend_log:"):
-        _handle_frontend_log(cmd[len("frontend_log:"):])
-        return True
-    if cmd.startswith("prompt_save_state:"):
-        _handle_prompt_save_state(cmd[len("prompt_save_state:"):], eval_fn)
-        return True
-    if cmd.startswith("prompt_validate:"):
-        _handle_prompt_validate(cmd[len("prompt_validate:"):], eval_fn)
-        return True
-    if cmd.startswith("prompt_preview:"):
-        _handle_prompt_preview(cmd[len("prompt_preview:"):], eval_fn)
-        return True
-    if cmd == "prompt_reset_defaults":
-        _handle_prompt_reset_defaults(eval_fn)
-        return True
-    if cmd.startswith("prompt_js_error:"):
-        logger.error("prompt_js_error: %s", cmd[len("prompt_js_error:"):])
-        return True
+    for prefix, prefix_handler in _PREFIX_COMMANDS:
+        if cmd.startswith(prefix):
+            prefix_handler(cmd[len(prefix):], eval_fn, dialog)
+            return True
     return False
 
 
@@ -182,111 +177,127 @@ def _handle_async_cmd(payload_str: str, eval_fn: Callable[[str], None]) -> None:
     threading.Thread(target=_run, daemon=True).start()
 
 
+def _op_test_api(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
+    from ..story_service import test_api_connection
+    llm_cfg = {
+        "provider": payload.get("provider", ""),
+        "api_key": payload.get("api_key", ""),
+        "model": payload.get("model", ""),
+    }
+    progress_fn(10, "Connecting…")
+    response = test_api_connection(llm_cfg)
+    progress_fn(100, "Done")
+    return {"response": response}
+
+
+def _op_fetch_voices(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
+    from ..tts import list_voices
+    provider = payload.get("provider", "")
+    api_key = payload.get("api_key", "")
+    progress_fn(10, "Fetching voices…")
+    voices, error = list_voices(provider, {"api_key": api_key})
+    progress_fn(100, "Done")
+    if error:
+        raise RuntimeError(error)
+    return voices
+
+
+def _op_test_voice(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
+    import os
+
+    from aqt import mw
+    from aqt.sound import av_player
+
+    from ..tts import generate_speech, save_tts_audio
+    provider = payload.get("provider", "")
+    api_key = payload.get("api_key", "")
+    model = payload.get("model", "")
+    voice = payload.get("voice", "")
+    progress_fn(10, "Generating audio…")
+    test_sentence = (
+        "We all love good stories. "
+        "Short story addon will help you in your language journey!"
+    )
+    provider_config: dict[str, str] = {"api_key": api_key, "model": model}
+    if provider == "elevenlabs":
+        provider_config["voice_id"] = voice
+    else:
+        provider_config["voice"] = voice
+    tts_config = {"provider": provider, provider: provider_config}
+    audio_bytes, error = generate_speech(test_sentence, tts_config)
+    if error or audio_bytes is None:
+        raise RuntimeError(error or "No audio generated")
+    temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
+    is_wav = provider == "gemini"
+    audio_path = save_tts_audio(audio_bytes, temp_dir, voice, is_wav=is_wav)
+    progress_fn(80, "Playing…")
+    av_player.play_file(audio_path)
+    progress_fn(100, "Done")
+    return {"played": True}
+
+
+def _op_auto_map_field(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
+    from aqt import mw
+
+    from ..settings.auto_mapping import auto_map_note_type
+    model_id: int = payload.get("model_id", 0)
+    llm_config: dict[str, Any] = payload.get("llm_config", {})
+    progress_fn(10, "Detecting fields…")
+    result = auto_map_note_type(mw.col, model_id, llm_config)
+    progress_fn(100, "Done")
+    return {
+        "model_id": result.model_id,
+        "model_name": result.model_name,
+        "mapping": {
+            "target_word": result.mapping.target_word,
+            "definition": result.mapping.definition,
+            "target_sentence": result.mapping.target_sentence,
+        } if result.mapping else None,
+        "not_language": result.not_language,
+        "error": result.error,
+    }
+
+
+def _op_suggest_tweak(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
+    from ..prompt_enhancer import suggest_tweak
+    existing_labels: list[str] = payload.get("existing_labels", [])
+    llm_config: dict[str, Any] = payload.get("llm_config", {})
+    progress_fn(10, "Thinking…")
+    label, tweak_prompt, error = suggest_tweak(existing_labels, llm_config)
+    progress_fn(100, "Done")
+    if error:
+        raise RuntimeError(error)
+    return {"label": label, "prompt": tweak_prompt}
+
+
+def _op_open_log_folder(payload: dict[str, Any], progress_fn: Callable[[int, str], None]) -> Any:
+    import subprocess
+    addon_dir: str = payload.get("addon_dir", "")
+    if addon_dir:
+        subprocess.Popen(["open", addon_dir])
+    return {}
+
+
+_OP_HANDLERS: dict[str, Callable[..., Any]] = {
+    "test_api": _op_test_api,
+    "fetch_voices": _op_fetch_voices,
+    "test_voice": _op_test_voice,
+    "auto_map_field": _op_auto_map_field,
+    "suggest_tweak": _op_suggest_tweak,
+    "open_log_folder": _op_open_log_folder,
+}
+
+
 def _dispatch_op(
     op: str,
     payload: dict[str, Any],
     progress_fn: Callable[[int, str], None],
 ) -> Any:
-    """Dispatch to the appropriate PURE layer function.
-
-    All imports here are lazy to avoid module-level Anki/Qt deps.
-    """
-    if op == "test_api":
-        from ..story_service import test_api_connection
-        llm_cfg = {
-            "provider": payload.get("provider", ""),
-            "api_key": payload.get("api_key", ""),
-            "model": payload.get("model", ""),
-        }
-        progress_fn(10, "Connecting…")
-        response = test_api_connection(llm_cfg)
-        progress_fn(100, "Done")
-        return {"response": response}
-
-    if op == "fetch_voices":
-        from ..tts import list_voices
-        provider = payload.get("provider", "")
-        api_key = payload.get("api_key", "")
-        progress_fn(10, "Fetching voices…")
-        voices, error = list_voices(provider, {"api_key": api_key})
-        progress_fn(100, "Done")
-        if error:
-            raise RuntimeError(error)
-        return voices
-
-    if op == "test_voice":
-        import os
-
-        from aqt import mw
-        from aqt.sound import av_player
-
-        from ..tts import generate_speech, save_tts_audio
-        provider = payload.get("provider", "")
-        api_key = payload.get("api_key", "")
-        model = payload.get("model", "")
-        voice = payload.get("voice", "")
-        progress_fn(10, "Generating audio…")
-        test_sentence = (
-            "We all love good stories. "
-            "Short story addon will help you in your language journey!"
-        )
-        provider_config: dict[str, str] = {"api_key": api_key, "model": model}
-        if provider == "elevenlabs":
-            provider_config["voice_id"] = voice
-        else:
-            provider_config["voice"] = voice
-        tts_config = {"provider": provider, provider: provider_config}
-        audio_bytes, error = generate_speech(test_sentence, tts_config)
-        if error or audio_bytes is None:
-            raise RuntimeError(error or "No audio generated")
-        temp_dir = os.path.join(mw.pm.profileFolder(), "temp", "anki_short_story")
-        is_wav = provider == "gemini"
-        audio_path = save_tts_audio(audio_bytes, temp_dir, voice, is_wav=is_wav)
-        progress_fn(80, "Playing…")
-        av_player.play_file(audio_path)
-        progress_fn(100, "Done")
-        return {"played": True}
-
-    if op == "auto_map_field":
-        from aqt import mw
-
-        from ..settings.auto_mapping import auto_map_note_type
-        model_id: int = payload.get("model_id", 0)
-        llm_config: dict[str, Any] = payload.get("llm_config", {})
-        progress_fn(10, "Detecting fields…")
-        result = auto_map_note_type(mw.col, model_id, llm_config)
-        progress_fn(100, "Done")
-        return {
-            "model_id": result.model_id,
-            "model_name": result.model_name,
-            "mapping": {
-                "target_word": result.mapping.target_word,
-                "definition": result.mapping.definition,
-                "target_sentence": result.mapping.target_sentence,
-            } if result.mapping else None,
-            "not_language": result.not_language,
-            "error": result.error,
-        }
-
-    if op == "suggest_tweak":
-        from ..prompt_enhancer import suggest_tweak
-        existing_labels: list[str] = payload.get("existing_labels", [])
-        llm_config: dict[str, Any] = payload.get("llm_config", {})
-        progress_fn(10, "Thinking…")
-        label, tweak_prompt, error = suggest_tweak(existing_labels, llm_config)
-        progress_fn(100, "Done")
-        if error:
-            raise RuntimeError(error)
-        return {"label": label, "prompt": tweak_prompt}
-
-    if op == "open_log_folder":
-        import subprocess
-        addon_dir: str = payload.get("addon_dir", "")
-        if addon_dir:
-            subprocess.Popen(["open", addon_dir])
-        return {}
-
-    raise ValueError(f"Unknown async op: {op!r}")
+    """Dispatch to the appropriate PURE layer function."""
+    handler = _OP_HANDLERS.get(op)
+    if handler is None:
+        raise ValueError(f"Unknown async op: {op!r}")
+    return handler(payload, progress_fn)
 
 
 # ---------------------------------------------------------------------------

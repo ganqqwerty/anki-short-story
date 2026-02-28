@@ -17,6 +17,7 @@ def _on_deck_options_menu(menu: QMenu, deck_id: int) -> None:
     """Add 'Generate Short Story' to the deck browser context menu."""
     logger.debug("_on_deck_options_menu: adding menu item for deck %d", deck_id)
     action = menu.addAction("Generate Short Story")
+    assert action is not None
     qconnect(action.triggered, lambda: _generate_for_deck(deck_id))
 
 

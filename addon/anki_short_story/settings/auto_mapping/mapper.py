@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Union, cast
 
 from ...llm import call_llm_v2
 from .parser import parse_llm_response
@@ -13,6 +13,7 @@ from .types import AutoMappingResult, FieldMapping
 
 if TYPE_CHECKING:
     from anki.collection import Collection
+    from anki.models import NotetypeId
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ def auto_map_note_type(
         AutoMappingResult with mapping, not_language flag, or error.
     """
     logger.debug("auto_map_note_type: model_id=%s", model_id)
-    model = col.models.get(model_id)
+    model = col.models.get(cast("NotetypeId", model_id))
     if model is None:
         return AutoMappingResult(
             model_id=model_id, model_name="(unknown)",

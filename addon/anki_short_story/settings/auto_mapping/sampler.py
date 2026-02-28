@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from ...problematic_cards import strip_html
 
 if TYPE_CHECKING:
     from anki.collection import Collection
+    from anki.notes import NoteId
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,8 @@ def fetch_sample_cards(
     Returns an empty list if no notes exist for this model.
     """
     logger.debug("fetch_sample_cards: model_id=%s, limit=%d", model_id, limit)
-    rows: list[tuple[int]] = col.db.all(
+    assert col.db is not None
+    rows: list[tuple[int]] = col.db.all(  # type: ignore[assignment]
         "SELECT id FROM notes WHERE mid = ? LIMIT ?", model_id, limit
     )
     if not rows:
@@ -44,7 +46,7 @@ def fetch_sample_cards(
     samples: list[dict[str, str]] = []
     for (nid,) in rows:
         try:
-            note = col.get_note(nid)
+            note = col.get_note(cast("NoteId", nid))
         except NotFoundError:
             logger.debug("note %s not found (deleted?)", nid)
             continue

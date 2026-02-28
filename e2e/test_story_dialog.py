@@ -12,7 +12,6 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QPushButton
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -45,7 +44,6 @@ def _intercept_setHtml(webview):
 
 
 def _restore_setHtml(webview) -> None:
-    from aqt.webview import AnkiWebView
     if hasattr(webview, "_setHtml_original"):
         webview.__class__.setHtml = webview._setHtml_original
 

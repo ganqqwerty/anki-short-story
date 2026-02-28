@@ -32,7 +32,7 @@ class SettingsDialog(QDialog):
     """Settings dialog backed by a single AnkiWebView running the Svelte UI."""
 
     def __init__(self, parent: object) -> None:
-        super().__init__(parent)
+        super().__init__(parent)  # type: ignore[arg-type]
         self.setWindowTitle("Anki Short Story — Settings")
         self.setMinimumWidth(900)
         self.setMinimumHeight(650)

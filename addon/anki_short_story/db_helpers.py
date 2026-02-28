@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Union, cast
 
 if TYPE_CHECKING:
     from anki.collection import Collection
+    from anki.decks import DeckId
+    from anki.models import NotetypeId
 
 
 def get_all_models(col: "Collection") -> list[tuple[int, str]]:
@@ -44,7 +46,7 @@ def get_model_fields(col: "Collection", model_id: int) -> list[str]:
     Raises:
         KeyError: If model_id doesn't exist
     """
-    model = col.models.get(model_id)
+    model = col.models.get(cast("NotetypeId", model_id))
     if model is None:
         raise KeyError(f"Note type {model_id} not found")
     return [field["name"] for field in model["flds"]]
@@ -83,7 +85,7 @@ def get_deck_name(col: "Collection", deck_id: Union[int, None]) -> str:
     """
     if deck_id is None:
         return "All Decks"
-    return cast(str, col.decks.name(deck_id))
+    return col.decks.name(cast("DeckId", deck_id))
 
 
 def is_review_session_finished(col: "Collection") -> bool:
@@ -102,4 +104,4 @@ def is_review_session_finished(col: "Collection") -> bool:
     # Wraps private API - only place in codebase that should use it.
     # Confirmed working in Anki 25.09 (Python 3.13). If this breaks after
     # an upgrade, check anki/scheduler/*.py for a public equivalent.
-    return cast(bool, col.sched._is_finished())
+    return col.sched._is_finished()

@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Union, cast
 
 if TYPE_CHECKING:
+    from anki.cards import CardId
     from anki.collection import Collection
 
 logger = logging.getLogger(__name__)
@@ -48,7 +49,7 @@ def extract_single_card(
     from anki.errors import NotFoundError
 
     try:
-        card = col.get_card(cid)
+        card = col.get_card(cast("CardId", cid))
         note = card.note()
         mid_str = str(note.mid)
     except NotFoundError:
