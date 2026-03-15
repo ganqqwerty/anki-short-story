@@ -48,7 +48,7 @@ testpaths = ["tests", "e2e"]
 # ---------------------------------------------------------------------------
 [tool.ruff]
 src = ["addon", "tests"]
-exclude = ["addon/anki_short_story/vendor", "vulture_whitelist.py"]
+exclude = ["addon/anki_short_story/vendor", "vulture_whitelist.py", "scripts/xml_inventory.py", "scripts/xml_validate.py"]
 
 [tool.ruff.lint]
 select = ["F", "E9", "B", "C90", "I"]

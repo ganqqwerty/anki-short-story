@@ -121,7 +121,8 @@ def get_card_data_by_ids(
         if entry is not None:
             card_data.append(entry)
 
-    logger.debug("get_card_data_by_ids: %d/%d cards extracted", len(card_data), len(card_ids))
+    words = [c["word"] for c in card_data]
+    logger.info("get_card_data_by_ids: %d/%d cards extracted, words: %s", len(card_data), len(card_ids), words)
     return card_data
 
 
@@ -190,7 +191,7 @@ def generate_story(
         logger.debug("queried card_data: %d cards", len(card_data))
 
     card_data = _prepare_cards(config, card_data)
-    logger.debug("card_data: %d cards, words: %s", len(card_data), [c['word'] for c in card_data])
+    logger.info("Sending %d cards to LLM, words: %s", len(card_data), [c["word"] for c in card_data])
 
     if not card_data:
         logger.debug("generate_story: No card_data after filtering")

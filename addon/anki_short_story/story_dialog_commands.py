@@ -42,7 +42,7 @@ def _dispatch_generate_story(
     """Dispatch generate_story command."""
     _, card_ids_obj = _parse_json_command(cmd, "generate_story:")
     card_ids = _validate_card_ids(card_ids_obj)
-    logger.debug("Bridge received generate_story, card_ids: %s", card_ids)
+    logger.info("Bridge received generate_story, card_ids (%d): %s", len(card_ids) if card_ids else 0, card_ids)
     _handle_generate(card_ids, eval_fn, deck_id)
 
 

@@ -53,13 +53,16 @@ window.ttsHasAudio = false;
 
 window.getRemainingCardIds = function() {
     var allCards = JSON.parse(document.getElementById('card-data').textContent);
-    console.log('[AnkiStory] getRemainingCardIds - allCards:', allCards);
-    console.log('[AnkiStory] getRemainingCardIds - removedCardIds:', Array.from(window.removedCardIds));
-    var remaining = allCards
-        .filter(function(c) { return !window.removedCardIds.has(c.card_id); })
-        .map(function(c) { return c.card_id; });
-    console.log('[AnkiStory] getRemainingCardIds - remaining:', remaining);
-    return remaining;
+    var allWords = allCards.map(function(c) { return c.word + ' (id=' + c.card_id + ')'; });
+    console.log('[AnkiStory] getRemainingCardIds - allCards (' + allCards.length + '): ' + allWords.join(', '));
+    if (window.removedCardIds.size > 0) {
+        console.log('[AnkiStory] getRemainingCardIds - removedCardIds: ' + JSON.stringify(Array.from(window.removedCardIds)));
+    }
+    var remainingCards = allCards.filter(function(c) { return !window.removedCardIds.has(c.card_id); });
+    var remainingWords = remainingCards.map(function(c) { return c.word; });
+    var remainingIds = remainingCards.map(function(c) { return c.card_id; });
+    console.log('[AnkiStory] getRemainingCardIds - remaining (' + remainingIds.length + '): ' + remainingWords.join(', '));
+    return remainingIds;
 };
 
 window.removeCard = function(cardId) {
@@ -154,7 +157,7 @@ window.onCardsRefreshed = function(newCards) {
 window.generateStory = function() {
     console.log('[AnkiStory] generateStory called');
     var remainingIds = window.getRemainingCardIds();
-    console.log('[AnkiStory] remainingIds to send:', remainingIds);
+    console.log('[AnkiStory] sending ' + remainingIds.length + ' card IDs to generate: ' + JSON.stringify(remainingIds));
     if (remainingIds.length === 0) {
         document.getElementById('story-status').innerText =
             'No words remaining. Refresh page to restore.';
