@@ -37,6 +37,13 @@
     onchange({ ...llm, model: (e.currentTarget as HTMLInputElement).value });
   }
 
+  function handleMaxPromptTokensInput(e: Event): void {
+    const val = parseInt((e.currentTarget as HTMLInputElement).value, 10);
+    if (!isNaN(val) && val > 0) {
+      onchange({ ...llm, max_prompt_tokens: val });
+    }
+  }
+
   async function handleTestApi(): Promise<void> {
     testStatus = "pending";
     testMessage = "Connecting…";
@@ -111,6 +118,19 @@
       oninput={handleModelInput}
     />
   </div>
+
+  <div class="field">
+    <label for="max-prompt-tokens-input">Max prompt tokens:</label>
+    <input
+      id="max-prompt-tokens-input"
+      type="number"
+      min="1000"
+      step="1000"
+      value={llm.max_prompt_tokens}
+      oninput={handleMaxPromptTokensInput}
+    />
+    <span class="hint">Maximum estimated token count for prompts sent to the LLM.</span>
+  </div>
 </div>
 
 <style>
@@ -168,6 +188,11 @@
   .test-row button:disabled {
     opacity: 0.6;
     cursor: not-allowed;
+  }
+
+  .hint {
+    font-size: 11px;
+    color: #888;
   }
 
   .links {

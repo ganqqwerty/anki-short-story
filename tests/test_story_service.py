@@ -529,6 +529,84 @@ class TestGenerateStoryWithVariables:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# generate_story / refine_story — max_prompt_tokens enforcement
+# ---------------------------------------------------------------------------
+
+
+class TestMaxPromptTokens:
+    """Tests for max_prompt_tokens limit enforcement."""
+
+    _CARD_DATA = [{"card_id": 1, "word": "apple", "definition": "a fruit",
+                    "sentence": "eat an apple", "again_count": "3"}]
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_generate_story_prompt_under_token_limit(self, mock_render, mock_llm):
+        """When prompt is under the token limit, LLM call proceeds normally."""
+        mock_render.return_value = "short prompt"  # 12 chars → ~3 tokens
+        mock_llm.return_value = LLMResult(content="A story about an apple.")
+        config = {"llm": {"api_key": "sk-test", "max_prompt_tokens": 20000}}
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert story == "A story about an apple."
+        assert error is None
+        mock_llm.assert_called_once()
+
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_generate_story_prompt_over_token_limit(self, mock_render):
+        """When prompt exceeds token limit, should return error without calling LLM."""
+        # 400 chars → ~100 tokens, limit set to 50
+        mock_render.return_value = "x" * 400
+        config = {"llm": {"api_key": "sk-test", "max_prompt_tokens": 50}}
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert story is None
+        assert prompt == "x" * 400
+        assert "Prompt too long" in error
+        assert "~100" in error
+        assert "50" in error
+        assert truncated is False
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    def test_refine_story_conversation_over_token_limit(self, mock_llm):
+        """When conversation exceeds token limit, should return error."""
+        config = {"llm": {"api_key": "sk-test", "max_prompt_tokens": 50}}
+        # 800 chars total → ~200 tokens, limit 50
+        conversation = [
+            {"role": "user", "content": "x" * 400},
+            {"role": "assistant", "content": "y" * 400},
+        ]
+
+        story, conv, error, truncated = refine_story(config, conversation, "tweak")
+
+        assert story is None
+        assert conv is None
+        assert "Conversation too long" in error
+        assert truncated is False
+        mock_llm.assert_not_called()
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_generate_story_uses_default_when_max_prompt_tokens_missing(self, mock_render, mock_llm):
+        """When max_prompt_tokens is not in config, default 20000 is used."""
+        # 40000 chars → ~10000 tokens, under default 20000 → should proceed
+        mock_render.return_value = "x" * 40000
+        mock_llm.return_value = LLMResult(content="story")
+        config = {"llm": {"api_key": "sk-test"}}  # no max_prompt_tokens
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert story == "story"
+        assert error is None
+        mock_llm.assert_called_once()
+
+
 from anki_short_story.story_service import get_cards_for_story_with_strategy
 
 

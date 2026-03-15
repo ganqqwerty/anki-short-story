@@ -16,6 +16,7 @@ export interface LlmConfig {
   model: string;
   prompt_template: string;
   max_tokens: number;
+  max_prompt_tokens: number;
 }
 
 export interface TtsProviderConfig {

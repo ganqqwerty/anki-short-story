@@ -155,7 +155,8 @@ Configuration is stored via `mw.addonManager.getConfig(mw.addonManager.addonFrom
         "api_key": "sk-...",
         "model": "gpt-4o-mini",
         "prompt_template": "...", # Jinja2 template string
-        "max_tokens": 1000
+        "max_tokens": 1000,
+        "max_prompt_tokens": 20000  # max estimated tokens for prompts sent to LLM
     },
     "card_selection": {
         "limit": 10,                   # number of words to include in story

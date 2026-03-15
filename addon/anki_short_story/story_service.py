@@ -207,6 +207,16 @@ def generate_story(
 
     logger.debug("Final prompt to send to LLM (length=%d)", len(prompt))
 
+    # Estimate token count (~4 chars per token) and enforce limit
+    max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)
+    estimated_tokens = len(prompt) // 4
+    if estimated_tokens > max_prompt_tokens:
+        return None, prompt, (
+            f"Prompt too long: ~{estimated_tokens} tokens "
+            f"(limit: {max_prompt_tokens}). "
+            "Reduce card count or increase the limit in Settings → AI tab."
+        ), False
+
     result = call_llm_v2(prompt, llm_config)
 
     if result.error:
@@ -251,6 +261,17 @@ def refine_story(
 
     # Build updated conversation with the tweak prompt
     messages = list(conversation) + [{"role": "user", "content": tweak_prompt}]
+
+    # Estimate token count (~4 chars per token) and enforce limit
+    max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)
+    total_chars = sum(len(m.get("content", "")) for m in messages)
+    estimated_tokens = total_chars // 4
+    if estimated_tokens > max_prompt_tokens:
+        return None, None, (
+            f"Conversation too long: ~{estimated_tokens} tokens "
+            f"(limit: {max_prompt_tokens}). "
+            "Start a new story or increase the limit in Settings → AI tab."
+        ), False
 
     # Call LLM with full conversation history
     result = call_llm_v2(messages, llm_config)

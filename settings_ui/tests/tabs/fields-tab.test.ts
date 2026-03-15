@@ -28,6 +28,7 @@ const DEFAULT_LLM: LlmConfig = {
   model: "gpt-4o-mini",
   prompt_template: "",
   max_tokens: 1000,
+  max_prompt_tokens: 20000,
 };
 
 afterEach(() => {
