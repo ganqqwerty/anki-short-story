@@ -30,6 +30,7 @@ def get_cards_for_story_with_strategy(
     strategy: str,
     days_back: int,
     suspended: str,
+    limit: int | None = None,
     deck_id: int | None = None,
 ) -> tuple[list[dict], list[str]]:
     """Get cards using a specific strategy, days_back, and suspended filter.
@@ -43,6 +44,7 @@ def get_cards_for_story_with_strategy(
         strategy: Strategy name (e.g. 'most_fails', 'hardest')
         days_back: Number of days to look back (0 = today only, 1 = today + yesterday, etc.)
         suspended: Suspended filter ('exclude', 'include', 'only')
+        limit: Override card limit (None = use config default)
         deck_id: Filter to specific deck (None = all decks)
 
     Returns:
@@ -53,7 +55,7 @@ def get_cards_for_story_with_strategy(
     from .card_strategies import extract_card_data_by_strategy
 
     card_sel = config.get("card_selection", {})
-    limit = card_sel.get("limit", 10)
+    limit = limit or card_sel.get("limit", 10)
 
     cards, unmapped_note_types = extract_card_data_by_strategy(
         col, config,

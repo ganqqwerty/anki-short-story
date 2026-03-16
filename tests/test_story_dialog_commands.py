@@ -552,6 +552,126 @@ class TestHandleRefreshCardsExecution:
         assert call_kwargs["days_back"] == 0
 
 
+class TestHandleRefreshCardsLimit:
+    """Test limit parameter forwarding in _handle_refresh_cards."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+        self._mw.col = MagicMock()
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+
+    def test_passes_limit_to_service_when_in_payload(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        payload = {"strategy": "most_fails", "days_back": 0, "suspended": "exclude", "limit": 15}
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=([], [])) as mock_get,
+        ):
+            _handle_refresh_cards(payload, MagicMock(), deck_id=1)
+
+        assert mock_get.call_args[1]["limit"] == 15
+
+    def test_omits_limit_when_not_in_payload(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=([], [])) as mock_get,
+        ):
+            _handle_refresh_cards({}, MagicMock(), deck_id=1)
+
+        # limit should not be in kwargs (service falls back to config default)
+        assert "limit" not in mock_get.call_args[1] or mock_get.call_args[1]["limit"] is None
+
+
+class TestLimitCoexistence:
+    """Test limit works alongside other controls."""
+
+    def setup_method(self):
+        self._mw = sys.modules["aqt"].mw
+        self._mw.taskman.run_on_main.side_effect = lambda fn: fn()
+        self._mw.addonManager.getConfig.return_value = {}
+        self._mw.col = MagicMock()
+
+    def teardown_method(self):
+        self._mw.taskman.run_on_main.side_effect = None
+
+    def test_limit_with_strategy_both_forwarded(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        payload = {"strategy": "hardest", "days_back": 2, "suspended": "include", "limit": 20}
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=([], [])) as mock_get,
+        ):
+            _handle_refresh_cards(payload, MagicMock(), deck_id=1)
+
+        call_kwargs = mock_get.call_args[1]
+        assert call_kwargs["strategy"] == "hardest"
+        assert call_kwargs["limit"] == 20
+
+    def test_generate_after_limit_refresh_uses_refreshed_cards(self):
+        from anki_short_story.story_dialog_commands import (
+            _handle_generate,
+            _handle_refresh_cards,
+        )
+
+        fake_cards = [
+            {"card_id": i, "word": f"w{i}", "definition": f"d{i}", "sentence": f"s{i}", "again_count": "1"}
+            for i in range(3)
+        ]
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=(fake_cards, [])),
+        ):
+            _handle_refresh_cards({"limit": 3}, eval_fn, deck_id=1)
+
+        # Verify onCardsRefreshed was called with 3 cards
+        joined = " ".join(eval_calls)
+        assert "onCardsRefreshed(" in joined
+
+        # Now generate with those card IDs
+        eval_calls.clear()
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.generate_story", return_value=("story", "prompt", None, False)),
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=fake_cards),
+        ):
+            _handle_generate([0, 1, 2], eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        assert "onStoryComplete(true)" in joined
+
+    def test_limit_refresh_returns_updated_cards_via_eval(self):
+        from anki_short_story.story_dialog_commands import _handle_refresh_cards
+
+        fake_cards = [
+            {"card_id": 10, "word": "hello", "definition": "greeting", "sentence": "hello world", "again_count": "2"},
+        ]
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+
+        with (
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+            patch("anki_short_story.story_service.get_cards_for_story_with_strategy", return_value=(fake_cards, [])),
+        ):
+            _handle_refresh_cards({"limit": 1}, eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        assert "onCardsRefreshed(" in joined
+        assert '"word": "hello"' in joined
+
+
 class TestHandleRegenerateHoboPromptExecution:
     """Test _handle_regenerate_hobo_prompt thread body runs correctly."""
 

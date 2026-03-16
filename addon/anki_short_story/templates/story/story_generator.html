@@ -63,8 +63,13 @@
 </div>
 
 <!-- Word tags section (shared between both modes) -->
-<b>Cards you struggled with{% if not hobo_mode %} today{% endif %}:</b>
-<div id="word-tags" style="margin-top:12px; display:flex; flex-wrap:wrap; gap:8px;">
+<div style="display:flex; align-items:center; gap:8px; margin-top:12px;">
+  <b>Cards you struggled with{% if not hobo_mode %} today{% endif %}:</b>
+  <button id="less-words-btn" onclick="adjustLimit(-5);" style="padding:2px 8px; cursor:pointer; font-size:13px;" title="Show fewer words">&minus; Less</button>
+  <span id="limit-display" style="font-size:13px; min-width:20px; text-align:center;">{{ selected_limit }}</span>
+  <button id="more-words-btn" onclick="adjustLimit(5);" style="padding:2px 8px; cursor:pointer; font-size:13px;" title="Show more words">+ More</button>
+</div>
+<div id="word-tags" style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px;">
 {%- for card in cards %}
 {% include 'components/card_tag.html' %}
 {%- endfor %}

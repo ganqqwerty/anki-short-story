@@ -41,6 +41,15 @@
 <script>
 window.removedCardIds = new Set();
 window.storyConversation = null;
+window.currentLimit = {{ selected_limit }};
+
+// --- Limit adjustment ---
+window.adjustLimit = function(delta) {
+    var newLimit = Math.max(1, window.currentLimit + delta);
+    window.currentLimit = newLimit;
+    document.getElementById('limit-display').textContent = newLimit;
+    onControlChanged();
+};
 
 // --- Clickable words state ---
 window.clickableWords = {{ clickable_words|safe }};
@@ -98,7 +107,8 @@ window.onControlChanged = function() {
     pycmd('refresh_cards:' + JSON.stringify({
         strategy: strategy,
         days_back: daysBack,
-        suspended: suspended
+        suspended: suspended,
+        limit: window.currentLimit
     }));
 };
 

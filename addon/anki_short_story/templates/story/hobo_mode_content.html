@@ -76,6 +76,15 @@
 <script>
 // Track current card IDs for prompt regeneration
 window.currentCardIds = {{ cards_json|safe }}.map(function(c) { return c.card_id; });
+window.currentLimit = {{ selected_limit }};
+
+// --- Limit adjustment ---
+window.adjustLimit = function(delta) {
+    var newLimit = Math.max(1, window.currentLimit + delta);
+    window.currentLimit = newLimit;
+    document.getElementById('limit-display').textContent = newLimit;
+    onControlChanged();
+};
 
 // Copy to clipboard functionality
 document.getElementById('copy-prompt-btn').addEventListener('click', function() {
@@ -119,7 +128,8 @@ window.onControlChanged = function() {
     pycmd('refresh_cards:' + JSON.stringify({
         strategy: strategy,
         days_back: daysBack,
-        suspended: suspended
+        suspended: suspended,
+        limit: window.currentLimit
     }));
 };
 

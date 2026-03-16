@@ -685,6 +685,28 @@ class TestGetCardsForStoryWithStrategy:
         assert cards == []
         mock_has.assert_called_once()
 
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_uses_limit_override_when_provided(self, mock_extract):
+        mock_extract.return_value = (self._FAKE_CARDS, [])
+        col = MagicMock()
+
+        get_cards_for_story_with_strategy(
+            col, self._BASE_CONFIG, "most_fails", 0, "exclude", limit=3,
+        )
+
+        assert mock_extract.call_args[1]["limit"] == 3
+
+    @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
+    def test_uses_config_limit_when_override_is_none(self, mock_extract):
+        mock_extract.return_value = (self._FAKE_CARDS, [])
+        col = MagicMock()
+
+        get_cards_for_story_with_strategy(
+            col, self._BASE_CONFIG, "most_fails", 0, "exclude",
+        )
+
+        assert mock_extract.call_args[1]["limit"] == 5  # from _BASE_CONFIG
+
     @patch("anki_short_story.card_strategies.is_fsrs_enabled")
     @patch("anki_short_story.card_strategies.has_cards_by_strategy")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")

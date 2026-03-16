@@ -55,6 +55,7 @@ def _render_story_generator(
     selected_strategy: str = "most_fails",
     selected_days_back: int = 0,
     selected_suspended: str = "exclude",
+    selected_limit: int = 10,
     clickable_words: str = "true",
     hobo_mode: bool = False,
     hobo_reason: str = "",
@@ -97,6 +98,7 @@ def _render_story_generator(
         selected_strategy=selected_strategy,
         selected_days_back=selected_days_back,
         selected_suspended=selected_suspended,
+        selected_limit=selected_limit,
         clickable_words=clickable_words,
         # Hobo Mode variables
         hobo_mode=hobo_mode,
@@ -414,6 +416,7 @@ class StoryWebDialog(QDialog):
                 selected_strategy=card_sel.get("strategy", "most_fails"),
                 selected_days_back=card_sel.get("days_back", 0),
                 selected_suspended=card_sel.get("suspended", "exclude"),
+                selected_limit=card_sel.get("limit", 10),
                 clickable_words="false",  # No clickable words in Hobo Mode
                 hobo_mode=True,
                 hobo_reason=hobo_state.reason,
@@ -444,6 +447,7 @@ class StoryWebDialog(QDialog):
                 selected_strategy=card_sel.get("strategy", "most_fails"),
                 selected_days_back=card_sel.get("days_back", 0),
                 selected_suspended=card_sel.get("suspended", "exclude"),
+                selected_limit=card_sel.get("limit", 10),
                 clickable_words=clickable_words,
                 hobo_mode=False,
                 unmapped_note_types=self.unmapped_note_types,

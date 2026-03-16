@@ -312,6 +312,7 @@ def _handle_refresh_cards(
     strategy = payload.get("strategy", "most_fails")
     days_back = payload.get("days_back", 0)
     suspended = payload.get("suspended", "exclude")
+    limit = payload.get("limit")  # None → service uses config default
 
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
 
@@ -321,6 +322,7 @@ def _handle_refresh_cards(
             strategy=strategy,
             days_back=days_back,
             suspended=suspended,
+            limit=limit,
             deck_id=deck_id,
         )
         cards_json = json.dumps(cards)
