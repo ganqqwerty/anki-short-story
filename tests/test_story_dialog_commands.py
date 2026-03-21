@@ -348,24 +348,26 @@ class TestHandleGenerateExecution:
         assert "Error: API failed" in joined
         assert "onStoryComplete(false)" in joined
 
-    def test_story_html_is_escaped(self):
+    def test_story_html_not_escaped(self):
+        """HTML in story is NOT escaped - LLM output is trusted."""
         from anki_short_story.story_dialog_commands import _handle_generate
 
         eval_calls: list[str] = []
         eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
 
+        story_with_html = '<span class="story-word" onclick="openBrowser(123)">cat</span>'
+
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.generate_story", return_value=("<script>alert(1)</script>", "p", None, False)),
+            patch("anki_short_story.story_service.generate_story", return_value=(story_with_html, "p", None, False)),
             patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
         ):
             _handle_generate([1], eval_fn, deck_id=1)
 
         joined = " ".join(eval_calls)
-        # The story is HTML-escaped for safe innerHTML injection
-        assert "&lt;script&gt;" in joined
-        # The innerHTML assignment must not contain the raw unescaped tag
-        assert 'innerHTML = "&lt;script&gt;' in joined
+        # HTML tags are preserved (not escaped) - allows LLM-generated clickable spans
+        assert '<span class=' in joined
+        assert '&lt;span' not in joined
 
     def test_sets_window_conversation(self):
         from anki_short_story.story_dialog_commands import _handle_generate
@@ -474,7 +476,8 @@ class TestHandleTweakExecution:
         assert "Error:" in joined
         assert "onStoryComplete(false)" in joined
 
-    def test_tweak_html_is_escaped(self):
+    def test_tweak_html_not_escaped(self):
+        """HTML in tweaked story is NOT escaped - LLM output is trusted."""
         from anki_short_story.story_dialog_commands import _handle_tweak
 
         eval_calls: list[str] = []
@@ -484,16 +487,18 @@ class TestHandleTweakExecution:
             "tweak_prompt": "Make it shorter",
         }
 
+        story_with_html = '<span class="story-word" onclick="openBrowser(456)">dog</span>'
+
         with (
             patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
-            patch("anki_short_story.story_service.refine_story", return_value=("<b>bold story</b>", [], None, False)),
+            patch("anki_short_story.story_service.refine_story", return_value=(story_with_html, [], None, False)),
         ):
             _handle_tweak(payload, eval_fn)
 
         joined = " ".join(eval_calls)
-        # Story is HTML-escaped for safe innerHTML injection
-        assert "&lt;b&gt;" in joined
-        assert 'innerHTML = "&lt;b&gt;' in joined
+        # HTML tags are preserved (not escaped) - allows LLM-generated clickable spans
+        assert '<span class=' in joined
+        assert '&lt;span' not in joined
 
 
 class TestHandleRefreshCardsExecution:

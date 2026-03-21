@@ -9,7 +9,6 @@ because it opens SettingsDialog and the Anki Browser directly.
 from __future__ import annotations
 
 import base64
-import html as html_module
 import json
 import logging
 import os
@@ -214,9 +213,10 @@ def _handle_generate(
                     "onStoryComplete(false);"
                 )
             elif story:
-                escaped_story = html_module.escape(story)
+                # No HTML escaping - LLM output is trusted to include clickable spans
+                result_story = story
                 if truncated:
-                    escaped_story += (
+                    result_story += (
                         '<p style="color:#b58900;font-style:italic;margin-top:1em">'
                         '⚠ Story was cut short by the token limit. '
                         'Increase "Max tokens" in Settings → AI tab.</p>'
@@ -229,7 +229,7 @@ def _handle_generate(
 
                 eval_fn(
                     f"document.getElementById('story-status').innerText = ''; "
-                    f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)}; "
+                    f"document.getElementById('story-result').innerHTML = {json.dumps(result_story)}; "
                     f"window.storyConversation = {messages_json};"
                     f"onStoryComplete(true);"
                 )
@@ -272,9 +272,10 @@ def _handle_tweak(
                     "onStoryComplete(false);"
                 )
             elif story:
-                escaped_story = html_module.escape(story)
+                # No HTML escaping - LLM output is trusted to include clickable spans
+                result_story = story
                 if truncated:
-                    escaped_story += (
+                    result_story += (
                         '<p style="color:#b58900;font-style:italic;margin-top:1em">'
                         '⚠ Story was cut short by the token limit. '
                         'Increase "Max tokens" in Settings → AI tab.</p>'
@@ -283,7 +284,7 @@ def _handle_tweak(
 
                 eval_fn(
                     f"document.getElementById('story-status').innerText = ''; "
-                    f"document.getElementById('story-result').innerHTML = {json.dumps(escaped_story)}; "
+                    f"document.getElementById('story-result').innerHTML = {json.dumps(result_story)}; "
                     f"window.storyConversation = {messages_json};"
                     f"onStoryComplete(true);"
                 )

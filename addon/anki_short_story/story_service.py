@@ -207,7 +207,7 @@ def generate_story(
         logger.debug("generate_story: render_prompt returned None (invalid template)")
         return None, None, "Invalid prompt template.", False
 
-    logger.debug("Final prompt to send to LLM (length=%d)", len(prompt))
+    logger.info("Final prompt to send to LLM (length=%d):\n%s", len(prompt), prompt)
 
     # Estimate token count (~4 chars per token) and enforce limit
     max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)

@@ -21,3 +21,4 @@ dist/
 /coverage.json
 /.scannerwork/
 node_modules
+.gitnexus
