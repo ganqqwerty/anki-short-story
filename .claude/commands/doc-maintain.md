@@ -1,4 +1,4 @@
-Audit and update the three documentation files (CLAUDE.md, ARCHITECTURE.md, TESTING.md) to match the current state of the codebase.
+Audit and update documentation files (CLAUDE.md, ARCHITECTURE.md, TESTING.md, CONFIG_SCHEMA.md, WEBVIEW_AND_TEMPLATES.md) to match the current state of the codebase.
 
 ## What to sync
 
@@ -6,11 +6,19 @@ Audit and update the three documentation files (CLAUDE.md, ARCHITECTURE.md, TEST
 - **Layout — addon files**: every `.py` file in `addon/anki_short_story/` must be listed with a short description. Read the actual directory to get the truth.
 - **Layout — `settings/` package**: every `.py` file in `addon/anki_short_story/settings/` (excluding `auto_mapping/`) must be listed.
 - **Layout — `tests/test_architecture/`**: list only test files that actually exist; update the rule count (e.g. "14 active rules: 1, 4–7, 9–14").
+- **Pointers**: verify that pointer sections (Templates & WebView, Config Schema, Anki API source, GitNexus MCP) link to files that exist and are up-to-date.
+
+### CONFIG_SCHEMA.md
 - **Config Structure**: must match the top-level keys and nested structure of `addon/anki_short_story/config.json` exactly — no missing sections, no legacy keys.
+- **Accessing Config**: all `config.get(...)` patterns must reflect current code usage.
+
+### WEBVIEW_AND_TEMPLATES.md
+- **Template Files**: must list all templates that actually exist in `addon/anki_short_story/templates/`.
+- **Story Generator Architecture**: must match current entry points and dialog class names.
 
 ### ARCHITECTURE.md
 - **Module Responsibilities**: every module listed in CLAUDE.md Layout must have an entry here describing its public API and purpose.
-- **Config Structure**: same sync requirement as CLAUDE.md.
+- **Config Structure**: same sync requirement as CONFIG_SCHEMA.md.
 - **Hooks Used**: list every hook registered in `__init__.py` with its handler and purpose.
 - **Import-linter contracts table**: contract names must match `pyproject.toml` `[tool.importlinter]` exactly (`grep name =` to verify).
 - **Layer classification table**: every module must appear in the correct layer row, matching `tests/test_architecture/conftest.py` layer sets.

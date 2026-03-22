@@ -7,6 +7,20 @@ All examples come from actual code in this repository.
 > `~/Library/Application Support/AnkiProgramFiles/.venv/lib/python3.13/site-packages`.
 > Hook names, class attributes, and function signatures change between versions.
 
+### Key files to read before writing add-on code
+
+| File | What it contains |
+|------|-----------------|
+| `aqt/gui_hooks.py` | All GUI hooks and their signatures (e.g. `profile_did_open`) |
+| `aqt/main.py` | The `AnkiQt` class (`mw`) — what attributes and methods it actually has |
+| `aqt/utils.py` | Helper functions (`showInfo`, `showQuestion`, etc.) |
+| `anki/hooks.py` + `anki/hooks_gen.py` | Legacy and generated backend hooks |
+| `aqt/editor.py` | Editor hooks and the `Editor` class |
+| `aqt/reviewer.py` | Reviewer hooks |
+| `anki/collection.py` | The collection object (`mw.col`) API |
+| `anki/notes.py` | Note object and operations |
+| `anki/decks.py` | Deck operations |
+
 ---
 
 ## A. Entry Points & Bootstrap
