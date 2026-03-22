@@ -13,49 +13,55 @@ python3 scripts/dev.py setup   # one-time: install dev deps, symlink, npm instal
 
 Run all checks below in sequence. Collect output from each step. If a step produces failures, note them but continue to the next step so the full picture is visible before reporting.
 
-### 1. Unit + architecture tests
+### 1. Config schema validation
+
+```bash
+python3 scripts/dev.py config-schema 2>&1
+```
+
+### 2. Unit + architecture tests
 
 ```bash
 python3 scripts/dev.py test 2>&1
 ```
 
-### 2. Linter (ruff)
+### 3. Linter (ruff)
 
 ```bash
 python3 scripts/dev.py lint 2>&1
 ```
 
-### 3. Type checker (mypy)
+### 4. Type checker (mypy)
 
 ```bash
 python3 scripts/dev.py typecheck 2>&1
 ```
 
-### 4. Architecture contracts (import-linter)
+### 5. Architecture contracts (import-linter)
 
 ```bash
 python3 scripts/dev.py arch 2>&1
 ```
 
-### 5. Dead code (vulture)
+### 6. Dead code (vulture)
 
 ```bash
 python3 scripts/dev.py deadcode 2>&1
 ```
 
-### 6. Security (bandit)
+### 7. Security (bandit)
 
 ```bash
 python3 scripts/dev.py security 2>&1
 ```
 
-### 7. Dependencies (deptry)
+### 8. Dependencies (deptry)
 
 ```bash
 python3 scripts/dev.py deps 2>&1
 ```
 
-### 8. Complexity (radon)
+### 9. Complexity (radon)
 
 ```bash
 python3 scripts/dev.py complexity 2>&1
@@ -63,7 +69,7 @@ python3 scripts/dev.py complexity 2>&1
 
 If radon produces no output, all functions are grade A or B — that is a pass.
 
-### 9. Svelte UI tests (conditional)
+### 10. Svelte UI tests (conditional)
 
 ```bash
 python3 scripts/dev.py test-svelte 2>&1
@@ -71,13 +77,13 @@ python3 scripts/dev.py test-svelte 2>&1
 
 The script auto-skips if `settings_ui/node_modules` is missing.
 
-### 10. Coverage
+### 11. Coverage
 
 ```bash
 python3 scripts/dev.py coverage 2>&1
 ```
 
-### 11. SonarQube
+### 12. SonarQube
 
 SonarQube needs a coverage XML report and has no dev.py command yet. Use the raw Anki Python path from `python3 scripts/dev.py info`:
 
@@ -123,6 +129,7 @@ After all steps complete, produce a summary in this format:
 
 | Check | Status | Notes |
 |-------|--------|-------|
+| config-schema | PASS / FAIL | brief note |
 | pytest | PASS / FAIL (N failures) | brief note |
 | ruff | PASS / FAIL (N errors) | brief note |
 | mypy | PASS / FAIL (N errors) | brief note |

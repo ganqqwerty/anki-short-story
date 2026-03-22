@@ -20,6 +20,7 @@ CONFIG_PATH = ADDON_DIR / "config.json"
 # (e.g., used only by Anki's config UI or migration logic)
 IGNORED_SETTINGS = {
     "_config_version",  # Only used by config_migration.py
+    "$schema",          # JSON Schema reference for IDE validation
 }
 
 

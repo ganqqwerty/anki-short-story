@@ -16,6 +16,7 @@ CONFIG_PATH = ADDON_ROOT / "config.json"
 
 # Expected usages for each setting (mapping setting path -> files that should use it)
 EXPECTED_USAGES = {
+    "$schema": [],  # JSON Schema reference for IDE validation, not accessed in code
     "_config_version": ["config_migration.py"],
     "mappings": ["story_service.py", "problematic_cards.py"],
     "card_selection.limit": ["story_service.py", "card_strategies.py", "settings/params_tab.py"],
@@ -168,6 +169,8 @@ class TestSettingsOrphans:
     def test_setting_is_used(self, key_path: str):
         """Test that each config setting is referenced in expected files."""
         expected_files = EXPECTED_USAGES[key_path]
+        if not expected_files:
+            return  # Metadata key not accessed in code (e.g. $schema)
 
         # Search each expected file for the key
         found_in_files = []

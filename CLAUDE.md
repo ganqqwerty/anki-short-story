@@ -48,7 +48,7 @@ When working on templates, story dialog, congrats page, or JS injection into Ank
 
 ## Config Schema
 
-When working on config structure, settings UI, or `config_migration.py`, read [`CONFIG_SCHEMA.md`](CONFIG_SCHEMA.md) first. Full JSON schema, access patterns, and migration details.
+When working on config structure, settings UI, or `config_migration.py`, read [`CONFIG_SCHEMA.md`](CONFIG_SCHEMA.md) first. The machine-readable schema is [`addon/anki_short_story/config.schema.json`](addon/anki_short_story/config.schema.json) (JSON Schema draft-07). Validate with `python3 scripts/dev.py config-schema`.
 
 ## Anki API source
 
@@ -70,6 +70,7 @@ Use `python3 scripts/dev.py check` for the full QC suite, or `/test` for the Cla
 | Unit tests | `python3 scripts/dev.py test` |
 | Linter | `python3 scripts/dev.py lint` |
 | Type checker | `python3 scripts/dev.py typecheck` |
+| Config schema | `python3 scripts/dev.py config-schema` |
 
 **Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/sync-xml` (sync module_structure.xml with codebase).
 

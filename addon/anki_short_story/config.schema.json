@@ -1,0 +1,293 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://github.com/ganqqwerty/anki-short-story/blob/main/addon/anki_short_story/config.schema.json",
+    "title": "Anki Short Story Configuration",
+    "description": "Configuration schema for the Anki Short Story add-on. Defines LLM settings, card selection strategies, TTS providers, prompt variables, and UI preferences.",
+    "type": "object",
+    "properties": {
+        "$schema": {
+            "type": "string",
+            "description": "JSON Schema reference for IDE validation and autocompletion."
+        },
+        "_config_version": {
+            "type": "integer",
+            "description": "Internal config schema version managed by config_migration.py. Do not edit manually.",
+            "examples": [1]
+        },
+        "mappings": {
+            "type": "object",
+            "description": "Maps Anki note type IDs to field names used for story generation. Each key is a string note type ID (e.g. \"1234567890123\"). A note type is only used if all three fields are mapped.",
+            "additionalProperties": {
+                "type": "object",
+                "description": "Field mapping for a single note type.",
+                "properties": {
+                    "target_word": {
+                        "type": "string",
+                        "description": "Name of the Anki field containing the target vocabulary word.",
+                        "examples": ["Front", "Word", "Vocabulary"]
+                    },
+                    "definition": {
+                        "type": "string",
+                        "description": "Name of the Anki field containing the word's definition or translation.",
+                        "examples": ["Back", "Meaning", "Translation"]
+                    },
+                    "target_sentence": {
+                        "type": "string",
+                        "description": "Name of the Anki field containing an example sentence using the target word.",
+                        "examples": ["Sentence", "Example", "Context"]
+                    }
+                },
+                "required": ["target_word", "definition", "target_sentence"],
+                "additionalProperties": false
+            },
+            "examples": [
+                {
+                    "1234567890123": {
+                        "target_word": "Front",
+                        "definition": "Back",
+                        "target_sentence": "Sentence"
+                    }
+                }
+            ]
+        },
+        "llm": {
+            "type": "object",
+            "description": "LLM provider configuration for story generation.",
+            "properties": {
+                "provider": {
+                    "type": "string",
+                    "enum": ["openai", "anthropic", "gemini", "grok", "deepseek", "qwen", "gigachat", "local"],
+                    "description": "Which LLM provider to use. 'local' is for test servers only.",
+                    "examples": ["openai", "anthropic", "gemini"]
+                },
+                "api_key": {
+                    "type": "string",
+                    "description": "API key for the selected LLM provider.",
+                    "examples": ["sk-..."]
+                },
+                "model": {
+                    "type": "string",
+                    "description": "Model identifier to use with the selected provider.",
+                    "examples": ["gpt-4o-mini", "claude-sonnet-4-20250514", "gemini-2.0-flash"]
+                },
+                "prompt_template": {
+                    "type": "string",
+                    "description": "Jinja2 template string for the story generation prompt. Available variables: {{ cards }} (list of card objects with card_id, word, definition, sentence), plus any user-defined prompt_variables.",
+                    "examples": ["Create a {{ Story_Genre }} using the following words: {% for card in cards %}{{ card.word }}{% endfor %}"]
+                },
+                "max_tokens": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum number of tokens in the LLM response.",
+                    "examples": [1000, 2000]
+                },
+                "max_prompt_tokens": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum estimated tokens for prompts sent to the LLM. Cards are truncated if the prompt exceeds this limit.",
+                    "examples": [20000]
+                }
+            },
+            "required": ["provider", "api_key", "model", "prompt_template", "max_tokens", "max_prompt_tokens"],
+            "additionalProperties": false
+        },
+        "card_selection": {
+            "type": "object",
+            "description": "Controls which Anki cards are selected for story generation.",
+            "properties": {
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Maximum number of words to include in the story.",
+                    "examples": [10, 20]
+                },
+                "days_back": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "How many days back to look for reviewed cards. 0 = today only, 1 = today + yesterday, etc.",
+                    "examples": [0, 1, 7]
+                },
+                "strategy": {
+                    "type": "string",
+                    "enum": ["most_fails", "most_fails_hards", "hardest", "fragile", "forgotten"],
+                    "description": "Card selection strategy. most_fails: cards with most 'Again' presses. most_fails_hards: cards with most 'Again' + 'Hard' presses. hardest: cards with lowest ease factor. fragile: cards with highest lapse count. forgotten: cards reviewed but not recalled (answer was 'Again').",
+                    "examples": ["most_fails"]
+                },
+                "suspended": {
+                    "type": "string",
+                    "enum": ["exclude", "include", "only"],
+                    "description": "How to handle suspended cards. exclude: skip them. include: treat them like any other card. only: select only suspended cards.",
+                    "examples": ["exclude"]
+                },
+                "randomize_order": {
+                    "type": "boolean",
+                    "description": "Shuffle card order before truncating to the limit. When false, cards are ordered by strategy rank.",
+                    "examples": [false]
+                }
+            },
+            "required": ["limit", "days_back", "strategy", "suspended", "randomize_order"],
+            "additionalProperties": false
+        },
+        "tts": {
+            "type": "object",
+            "description": "Text-to-speech configuration for reading stories aloud.",
+            "properties": {
+                "provider": {
+                    "type": "string",
+                    "enum": ["", "openai", "elevenlabs", "gemini"],
+                    "description": "TTS provider to use. Empty string disables TTS.",
+                    "examples": ["", "openai"]
+                },
+                "openai": {
+                    "type": "object",
+                    "description": "OpenAI TTS provider settings.",
+                    "properties": {
+                        "api_key": {
+                            "type": "string",
+                            "description": "OpenAI API key for TTS (can differ from LLM key).",
+                            "examples": ["sk-..."]
+                        },
+                        "voice": {
+                            "type": "string",
+                            "description": "OpenAI TTS voice name.",
+                            "examples": ["alloy", "echo", "fable", "onyx", "nova", "shimmer"]
+                        },
+                        "model": {
+                            "type": "string",
+                            "description": "OpenAI TTS model identifier.",
+                            "examples": ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"]
+                        }
+                    },
+                    "required": ["api_key", "voice", "model"],
+                    "additionalProperties": false
+                },
+                "elevenlabs": {
+                    "type": "object",
+                    "description": "ElevenLabs TTS provider settings.",
+                    "properties": {
+                        "api_key": {
+                            "type": "string",
+                            "description": "ElevenLabs API key.",
+                            "examples": [""]
+                        },
+                        "voice_id": {
+                            "type": "string",
+                            "description": "ElevenLabs voice ID.",
+                            "examples": [""]
+                        },
+                        "voice_name": {
+                            "type": "string",
+                            "description": "ElevenLabs voice display name (informational).",
+                            "examples": [""]
+                        }
+                    },
+                    "required": ["api_key", "voice_id", "voice_name"],
+                    "additionalProperties": false
+                },
+                "gemini": {
+                    "type": "object",
+                    "description": "Google Gemini TTS provider settings.",
+                    "properties": {
+                        "api_key": {
+                            "type": "string",
+                            "description": "Google API key for Gemini TTS.",
+                            "examples": [""]
+                        },
+                        "voice": {
+                            "type": "string",
+                            "description": "Gemini TTS voice name.",
+                            "examples": ["Kore", "Puck", "Charon"]
+                        },
+                        "model": {
+                            "type": "string",
+                            "description": "Gemini TTS model identifier.",
+                            "examples": ["gemini-2.5-flash-preview-tts"]
+                        }
+                    },
+                    "required": ["api_key", "voice", "model"],
+                    "additionalProperties": false
+                }
+            },
+            "required": ["provider", "openai", "elevenlabs", "gemini"],
+            "additionalProperties": false
+        },
+        "prompt_variables": {
+            "type": "array",
+            "description": "User-defined variables injected into the Jinja2 prompt template. On each generation, one value per variable is chosen randomly. Variable names with spaces are converted to underscores in the template (e.g. 'Story Genre' becomes {{ Story_Genre }}).",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Variable name. Used as-is in the template (spaces become underscores).",
+                        "examples": ["Story_Genre", "Language", "Vibe"]
+                    },
+                    "values": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "minItems": 1,
+                        "description": "Possible values — one is chosen randomly per generation.",
+                        "examples": [["short story", "mystery story", "fairy tale"]]
+                    }
+                },
+                "required": ["name", "values"],
+                "additionalProperties": false
+            },
+            "examples": [
+                [
+                    {"name": "Story_Genre", "values": ["short story", "mystery story"]},
+                    {"name": "Language", "values": ["German"]}
+                ]
+            ]
+        },
+        "show_story_on_congrats": {
+            "type": "boolean",
+            "description": "Automatically open the story generation dialog when the congratulations page is shown after completing a review session.",
+            "examples": [true]
+        },
+        "always_show_hobo_mode": {
+            "type": "boolean",
+            "description": "Show the Hobo Mode option (copy prompt to clipboard instead of calling LLM) even when an API key is configured.",
+            "examples": [false]
+        },
+        "clickable_words_in_story": {
+            "type": "boolean",
+            "description": "Make target vocabulary words in the generated story clickable, showing their definition and example sentence on click.",
+            "examples": [true]
+        },
+        "tweaks": {
+            "type": "array",
+            "description": "Tweak buttons shown after story generation. Each button sends its prompt to the LLM to modify the story.",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "label": {
+                        "type": "string",
+                        "description": "Button label shown in the UI.",
+                        "examples": ["Shorter", "Simpler"]
+                    },
+                    "prompt": {
+                        "type": "string",
+                        "description": "Instruction sent to the LLM to tweak the story.",
+                        "examples": ["Make the story shorter", "Use simpler vocabulary"]
+                    }
+                },
+                "required": ["label", "prompt"],
+                "additionalProperties": false
+            },
+            "examples": [
+                [
+                    {"label": "Shorter", "prompt": "Make the story shorter"},
+                    {"label": "Simpler", "prompt": "Use simpler vocabulary"}
+                ]
+            ]
+        },
+        "debug_logging": {
+            "type": "boolean",
+            "description": "Enable DEBUG level logging for the add-on. Requires Anki restart to take effect.",
+            "examples": [false]
+        }
+    },
+    "required": ["_config_version", "mappings", "llm", "card_selection", "tts", "prompt_variables", "show_story_on_congrats", "always_show_hobo_mode", "clickable_words_in_story", "tweaks", "debug_logging"],
+    "additionalProperties": false
+}

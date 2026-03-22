@@ -23,6 +23,7 @@ Usage:
     python3 scripts/dev.py build       # build Svelte settings bundle
     python3 scripts/dev.py build-ui    # same (alias)
     python3 scripts/dev.py test-svelte # Svelte UI tests
+    python3 scripts/dev.py config-schema # validate config.json against JSON Schema
     python3 scripts/dev.py xml-inventory # JSON inventory of addon modules
     python3 scripts/dev.py xml-validate  # validate module_structure.xml
     python3 scripts/dev.py info        # print discovered paths
@@ -49,6 +50,7 @@ ADDON_SYMLINK_ID = "1000000001"
 DEV_DEPS = [
     "pytest-cov", "pytest-qt", "ruff", "mypy", "radon", "import-linter",
     "deptry", "vulture", "bandit", "pytest-randomly", "mutmut",
+    "jsonschema",
 ]
 
 
@@ -339,8 +341,9 @@ def cmd_sonar() -> int:
 
 
 def cmd_check() -> int:
-    """Full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte tests."""
+    """Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte tests."""
     steps: list[tuple[str, Callable[[], int]]] = [
+        ("config-schema", cmd_config_schema),
         ("lint", cmd_lint),
         ("typecheck", cmd_typecheck),
         ("security", cmd_security),
@@ -370,6 +373,14 @@ def cmd_xml_inventory() -> int:
     return _run(
         [str(anki_python), "scripts/xml_inventory.py"],
         env={"PYTHONPATH": "addon"},
+    )
+
+
+def cmd_config_schema() -> int:
+    """Validate config.json against config.schema.json."""
+    anki_python = _find_anki_python()
+    return _run(
+        [str(anki_python), "scripts/config_schema_validate.py"],
     )
 
 
@@ -448,13 +459,14 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "deadcode":    (cmd_deadcode,    "Find dead code (vulture)"),
     "security":    (cmd_security,    "Run bandit security linter"),
     "deps":        (cmd_deps,        "Check dependencies (deptry)"),
-    "check":       (cmd_check,       "Full QC: lint + typecheck + security + deadcode + deps + arch + test + svelte"),
+    "check":       (cmd_check,       "Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte"),
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
     "sonar":       (cmd_sonar,       "SonarQube analysis (needs SONAR_TOKEN)"),
     "muttest":     (cmd_muttest,     "Mutation testing (slow, opt-in)"),
     "build":       (cmd_build,       "Build Svelte settings bundle (alias for build-ui)"),
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),
     "test-svelte": (cmd_test_svelte, "Run Svelte UI tests"),
+    "config-schema": (cmd_config_schema, "Validate config.json against JSON Schema"),
     "xml-inventory": (cmd_xml_inventory, "Output JSON inventory of all addon modules"),
     "xml-validate":  (cmd_xml_validate,  "Validate module_structure.xml against codebase"),
     "info":        (cmd_info,        "Print discovered paths and versions"),
