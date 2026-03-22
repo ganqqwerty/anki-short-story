@@ -42,6 +42,10 @@ After any major refactoring — adding/removing/renaming modules, changing confi
   ```
 - **No build step.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
 
+## Development Setup & Dependencies
+
+When adding dependencies, setting up a dev environment, or troubleshooting the two-Python problem (system Python vs Anki's bundled Python), read [`DEVELOPMENT.md`](DEVELOPMENT.md) first. Use `/add-dep` when adding any dependency.
+
 ## Templates & WebView
 
 When working on templates, story dialog, congrats page, or JS injection into Anki's webview, read [`WEBVIEW_AND_TEMPLATES.md`](WEBVIEW_AND_TEMPLATES.md) first. Covers Jinja2 rendering, story generator architecture, and 4 critical JS-in-webview gotchas.
@@ -72,7 +76,7 @@ Use `python3 scripts/dev.py check` for the full QC suite, or `/test` for the Cla
 | Type checker | `python3 scripts/dev.py typecheck` |
 | Config schema | `python3 scripts/dev.py config-schema` |
 
-**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/sync-xml` (sync module_structure.xml with codebase).
+**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/sync-xml` (sync module_structure.xml with codebase), `/add-dep` (add or update a dependency).
 
 ## Building a release
 

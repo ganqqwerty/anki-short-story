@@ -33,6 +33,12 @@ Audit and update documentation files (CLAUDE.md, ARCHITECTURE.md, TESTING.md, CO
 - **Import-linter contracts table**: same contract names as `pyproject.toml`.
 - **Svelte UI tests section**: directory (`settings_ui/`), build command, bundle filenames, and test file table must match actual files in `settings_ui/tests/`.
 
+### DEVELOPMENT.md
+- **Two-Python paths**: verify Anki Python path matches what `scripts/dev.py` `_candidate_paths()` discovers on each platform.
+- **DEV_DEPS sync**: `DEV_DEPS` in `scripts/dev.py` must match `[dependency-groups] dev` in `pyproject.toml`.
+- **Vendored packages**: listed packages must match actual directories in `addon/anki_short_story/vendor/`.
+- **Svelte deps**: verify package names match `settings_ui/package.json`.
+
 ## Steps
 
 1. **Inventory the codebase** — collect ground truth:
