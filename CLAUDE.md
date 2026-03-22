@@ -232,8 +232,6 @@ skill version. See `TESTING.md` for details.
 | Coverage | `python3 scripts/dev.py coverage` |
 | SonarQube | `python3 scripts/dev.py sonar` |
 | Mutation test | `python3 scripts/dev.py muttest` |
-| XML inventory | `python3 scripts/dev.py xml-inventory` |
-| XML validate | `python3 scripts/dev.py xml-validate` |
 
 To discover the raw Anki Python path (for one-off commands not covered by dev.py):
 
@@ -247,7 +245,6 @@ python3 scripts/dev.py info
 
 ```bash
 python scripts/release.py                # build .ankiaddon (runs checks first)
-python scripts/release.py --skip-checks  # skip pytest/ruff/mypy
 ```
 
 Output: `dist/anki-short-story-<version>.ankiaddon`. Version is read from `pyproject.toml` and must match `__init__.py.__version__`.
@@ -262,6 +259,10 @@ Read `DEBUGGING.md` for the full guide. Short version:
 | `showInfo("...")` | Quick value check — shows a popup in Anki |
 | `print(...)` | Launch Anki from terminal to see stdout |
 | VS Code + debugpy | Full breakpoints — set `DEBUG_ANKI=1` before launch, attach in VS Code |
+
+## Logging 
+
+Use unified logging function. Add debug logs for easier debugging. Use info logs to log communication with LLM and with Anki database. 
 
 ## Anki API source (CRITICAL — read before using any Anki API)
 
@@ -290,7 +291,7 @@ Key files to read before writing add-on code:
 
 - **Use types wherever possible** - Function signatures, return types, local variables
 - **Functions should be self-documenting** - Avoid excessive comments
-- **If logic needs a comment, extract it into a named function** - Code clarity over inline comments
+- **If logic needs a comment, extract it into a named function**
 - **Docstrings for public APIs** - Document what functions do, their parameters, and return values
 - **Pure functions preferred** - Easier to test, no hidden state or side effects
 - **Configuration-driven** - Use config for user preferences, not hardcoded values
