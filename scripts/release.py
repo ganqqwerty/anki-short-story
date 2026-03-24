@@ -24,7 +24,7 @@ ADDON_DIR = ROOT / "addon" / "anki_short_story"
 DIST_DIR = ROOT / "dist"
 
 # File extensions to include (outside vendor/)
-INCLUDE_EXTENSIONS = {".py", ".html", ".json", ".pyi", ".typed"}
+INCLUDE_EXTENSIONS = {".py", ".html", ".json", ".pyi", ".typed", ".js", ".css"}
 
 # Patterns to always exclude
 EXCLUDE_PATTERNS = {
