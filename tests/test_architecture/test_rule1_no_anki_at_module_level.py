@@ -67,6 +67,9 @@ class TestPureModulesNoAnkiImports:
     def test__version(self) -> None:
         self._check("_version")
 
+    def test_story_initial_state(self) -> None:
+        self._check("story_initial_state")
+
 
 def test_all_pure_modules_covered() -> None:
     """Ensure the test class covers every pure module."""

@@ -13,8 +13,9 @@ import json
 import logging
 import os
 import threading
+import uuid
 from collections.abc import Callable
-from typing import cast
+from typing import Any, cast
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +135,15 @@ def handle_story_command(
 
     if cmd == "toggle_view_mode":
         _handle_toggle_view_mode(eval_fn, deck_id)
+        return True
+
+    # Svelte bridge: async_cmd + frontend_log
+    if cmd.startswith("async_cmd:"):
+        _handle_async_cmd(cmd[len("async_cmd:"):], eval_fn, deck_id)
+        return True
+
+    if cmd.startswith("frontend_log:"):
+        _handle_frontend_log(cmd[len("frontend_log:"):])
         return True
 
     return _dispatch_tts_command(cmd, eval_fn)
@@ -507,3 +517,305 @@ def _handle_tts_download(
         except OSError as e:
             logger.debug("Failed to save TTS audio: %s", e)
             eval_fn(f"onTTSError({json.dumps('Save failed: ' + str(e))});")
+
+
+# ---------------------------------------------------------------------------
+# Svelte async command dispatcher (same pattern as settings/commands.py)
+# ---------------------------------------------------------------------------
+
+def _handle_async_cmd(
+    payload_str: str,
+    eval_fn: Callable[[str], None],
+    deck_id: int | None,
+) -> None:
+    """Dispatch an async operation in a background thread."""
+    from aqt import mw
+
+    try:
+        payload = json.loads(payload_str)
+    except json.JSONDecodeError:
+        logger.error("async_cmd: invalid JSON payload")
+        return
+
+    job_id: str = payload.get("id", str(uuid.uuid4()))
+    op: str = payload.get("op", "")
+    op_payload: dict[str, Any] = payload.get("payload", {})
+
+    def _main_eval(js: str) -> None:
+        mw.taskman.run_on_main(lambda: eval_fn(js))
+
+    def _progress(pct: int, message: str) -> None:
+        data = json.dumps({"id": job_id, "progress": pct, "message": message})
+        _main_eval(f"window.onAsyncProgress({data})")
+
+    def _run() -> None:
+        try:
+            result = _dispatch_async_op(op, op_payload, _progress, deck_id)
+            data = json.dumps({"id": job_id, "ok": True, "result": result})
+            _main_eval(f"window.onAsyncDone({data})")
+        except Exception as exc:
+            logger.exception("async_cmd %s failed", op)
+            data = json.dumps({"id": job_id, "ok": False, "error": str(exc)})
+            _main_eval(f"window.onAsyncDone({data})")
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _op_generate_story(
+    payload: dict[str, Any],
+    progress_fn: Callable[[int, str], None],
+    deck_id: int | None,
+) -> dict[str, Any]:
+    """Generate a story and return the result dict."""
+    from aqt import mw
+
+    from .story_service import generate_story, get_card_data_by_ids
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+    card_ids = payload.get("card_ids")
+
+    progress_fn(10, "Preparing cards...")
+
+    fetched_card_data = None
+    if card_ids is not None:
+        fetched_card_data = get_card_data_by_ids(mw.col, config, card_ids)
+
+    progress_fn(30, "Generating story...")
+    story, prompt, error, truncated = generate_story(
+        mw.col, config, deck_id=deck_id, card_data=fetched_card_data,
+    )
+
+    if error:
+        raise RuntimeError(error)
+
+    result_story = story or ""
+    if truncated:
+        result_story += (
+            '<p style="color:#b58900;font-style:italic;margin-top:1em">'
+            '\u26a0 Story was cut short by the token limit. '
+            'Increase "Max tokens" in Settings \u2192 AI tab.</p>'
+        )
+
+    conversation = [
+        {"role": "user", "content": prompt or ""},
+        {"role": "assistant", "content": story or ""},
+    ]
+
+    progress_fn(100, "Done")
+    return {"story": result_story, "conversation": conversation, "truncated": truncated}
+
+
+def _op_tweak_story(
+    payload: dict[str, Any],
+    progress_fn: Callable[[int, str], None],
+    deck_id: int | None,
+) -> dict[str, Any]:
+    """Refine an existing story with a tweak prompt."""
+    from aqt import mw
+
+    from .story_service import refine_story
+
+    conversation = payload.get("conversation", [])
+    tweak_prompt = payload.get("tweak_prompt", "")
+
+    if not conversation or not tweak_prompt:
+        raise ValueError("Missing conversation or tweak_prompt")
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+
+    progress_fn(10, "Refining story...")
+    story, updated_conversation, error, truncated = refine_story(
+        config, conversation, tweak_prompt,
+    )
+
+    if error:
+        raise RuntimeError(error)
+
+    result_story = story or ""
+    if truncated:
+        result_story += (
+            '<p style="color:#b58900;font-style:italic;margin-top:1em">'
+            '\u26a0 Story was cut short by the token limit. '
+            'Increase "Max tokens" in Settings \u2192 AI tab.</p>'
+        )
+
+    progress_fn(100, "Done")
+    return {"story": result_story, "conversation": updated_conversation, "truncated": truncated}
+
+
+def _op_refresh_cards(
+    payload: dict[str, Any],
+    progress_fn: Callable[[int, str], None],
+    deck_id: int | None,
+) -> dict[str, Any]:
+    """Refresh card list based on filter changes."""
+    from aqt import mw
+
+    from .story_service import get_cards_for_story_with_strategy
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+
+    strategy = payload.get("strategy", "most_fails")
+    days_back = payload.get("days_back", 0)
+    suspended = payload.get("suspended", "exclude")
+    limit = payload.get("limit")
+
+    progress_fn(10, "Fetching cards...")
+    cards, _unmapped = get_cards_for_story_with_strategy(
+        mw.col, config,
+        strategy=strategy,
+        days_back=days_back,
+        suspended=suspended,
+        limit=limit,
+        deck_id=deck_id,
+    )
+
+    progress_fn(100, "Done")
+    return {"cards": cards}
+
+
+def _op_regenerate_hobo_prompt(
+    payload: dict[str, Any],
+    progress_fn: Callable[[int, str], None],
+    deck_id: int | None,
+) -> dict[str, Any]:
+    """Regenerate the Hobo Mode prompt for given card IDs."""
+    from aqt import mw
+
+    from . import hobo_mode
+    from .story_service import DEFAULT_PROMPT, get_card_data_by_ids, render_story_prompt
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+    card_ids = payload.get("card_ids", [])
+
+    progress_fn(10, "Regenerating prompt...")
+    cards = get_card_data_by_ids(mw.col, config, card_ids)
+
+    template_str = config.get("llm", {}).get("prompt_template", "")
+    if not template_str:
+        template_str = DEFAULT_PROMPT
+
+    rendered_prompt = render_story_prompt(cards, template_str)
+    if not rendered_prompt:
+        rendered_prompt = (
+            "Error: Invalid prompt template. Please check your settings.\n\n"
+            "Your template has syntax errors or uses undefined variables."
+        )
+
+    provider_urls = [
+        {
+            "name": p.name,
+            "url": p.url,
+            "supports_prefill": p.supports_prefill,
+            "prefilled_url": p.prefilled_url,
+        }
+        for p in hobo_mode.generate_provider_urls(rendered_prompt)
+    ]
+    prompt_too_long, prompt_length = hobo_mode.is_prompt_too_long(rendered_prompt)
+
+    progress_fn(100, "Done")
+    return {
+        "prompt": rendered_prompt,
+        "provider_urls": provider_urls,
+        "prompt_too_long": prompt_too_long,
+        "prompt_length": prompt_length,
+    }
+
+
+def _op_tts_play(
+    payload: dict[str, Any],
+    progress_fn: Callable[[int, str], None],
+    deck_id: int | None,
+) -> dict[str, Any]:
+    """Generate TTS audio and return base64 data."""
+    from aqt import mw
+
+    from .tts import (
+        cleanup_tts_files,
+        generate_speech,
+        get_audio_mime_type,
+        save_tts_audio,
+    )
+
+    text = payload.get("text", "")
+    if not text:
+        raise ValueError("No text provided for TTS")
+
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
+    tts_config = config.get("tts", {})
+
+    progress_fn(10, "Generating audio...")
+    audio_bytes, error = generate_speech(text, tts_config)
+
+    if error or audio_bytes is None:
+        raise RuntimeError(error or "No audio data received")
+
+    provider = tts_config.get("provider", "")
+    is_wav = provider == "gemini"
+    mime_type = get_audio_mime_type(provider)
+
+    provider_config = tts_config.get(provider, {})
+    if provider == "elevenlabs":
+        voice_name = provider_config.get("voice_name", "voice")
+    else:
+        voice_name = provider_config.get("voice", "voice")
+
+    temp_dir = _get_tts_temp_dir()
+    cleanup_tts_files(temp_dir)
+    file_path = save_tts_audio(audio_bytes, temp_dir, voice_name, is_wav=is_wav)
+    b64_audio = base64.b64encode(audio_bytes).decode("ascii")
+
+    progress_fn(100, "Done")
+    return {"audio_base64": b64_audio, "mime_type": mime_type, "file_path": file_path}
+
+
+_OP_HANDLERS: dict[str, Callable[..., Any]] = {
+    "generate_story": _op_generate_story,
+    "tweak_story": _op_tweak_story,
+    "refresh_cards": _op_refresh_cards,
+    "regenerate_hobo_prompt": _op_regenerate_hobo_prompt,
+    "tts_play": _op_tts_play,
+}
+
+
+def _dispatch_async_op(
+    op: str,
+    payload: dict[str, Any],
+    progress_fn: Callable[[int, str], None],
+    deck_id: int | None,
+) -> Any:
+    """Dispatch to the appropriate handler."""
+    handler = _OP_HANDLERS.get(op)
+    if handler is None:
+        raise ValueError(f"Unknown async op: {op!r}")
+    return handler(payload, progress_fn, deck_id)
+
+
+# ---------------------------------------------------------------------------
+# Frontend log handler
+# ---------------------------------------------------------------------------
+
+def _handle_frontend_log(payload_str: str) -> None:
+    """Map a frontend log message to the Python logger."""
+    try:
+        payload = json.loads(payload_str)
+    except json.JSONDecodeError:
+        logger.warning("frontend_log: invalid JSON: %s", payload_str[:80])
+        return
+
+    level: str = payload.get("level", "info")
+    message: str = payload.get("message", "")
+    context: Any = payload.get("context")
+
+    full_msg = f"[frontend] {message}"
+    if context is not None:
+        full_msg = f"{full_msg} | {json.dumps(context)}"
+
+    level_map = {
+        "debug": logger.debug,
+        "info": logger.info,
+        "warn": logger.warning,
+        "error": logger.error,
+    }
+    log_fn = level_map.get(level, logger.info)
+    log_fn(full_msg)
