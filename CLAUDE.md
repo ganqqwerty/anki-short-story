@@ -10,10 +10,6 @@ Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each su
 
 After any major refactoring — adding/removing/renaming modules, changing config schema, adding hooks, changing layer architecture, or completing a migration phase — run `/doc-maintain` to audit and update documentation. The skill contains the full checklist of what to sync and how to verify.
 
-## Module Structure Index
-
-[`module_structure.xml`](module_structure.xml) is the canonical index of all 27 addon modules. It contains every module's layer, description, imports (with reasons), and all 43 dependency edges. **Consult this file first** when you need to understand the module graph, find where something is imported, or check architectural layering.
-
 ## Layout
 
 | Directory | Contents |
@@ -76,7 +72,7 @@ Use `python3 scripts/dev.py check` for the full QC suite, or `/test` for the Cla
 | Type checker | `python3 scripts/dev.py typecheck` |
 | Config schema | `python3 scripts/dev.py config-schema` |
 
-**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/sync-xml` (sync module_structure.xml with codebase), `/add-dep` (add or update a dependency).
+**Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/add-dep` (add or update a dependency).
 
 ## Building a release
 

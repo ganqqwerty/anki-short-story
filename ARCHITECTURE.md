@@ -219,7 +219,7 @@ templates/
 
 ## Module Responsibilities
 
-See [`module_structure.xml`](module_structure.xml) for the canonical index of all modules, their layers, imports (with reasons), public APIs, and the full dependency graph.
+See `tests/test_architecture/conftest.py` for layer definitions and `pyproject.toml` `[tool.importlinter]` for architecture contracts.
 
 ## Data Flow
 
