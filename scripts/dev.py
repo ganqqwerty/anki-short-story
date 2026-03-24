@@ -41,6 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ADDON_DIR = ROOT / "addon" / "anki_short_story"
 SETTINGS_UI_DIR = ROOT / "settings_ui"
+STORY_UI_DIR = ROOT / "story_ui"
 ADDON_SYMLINK_ID = "1000000001"
 
 # Dev dependencies to install into Anki's Python (pytest/PyQt6/aqt/anki are
@@ -180,20 +181,8 @@ def _run(cmd: list[str], env: dict[str, str] | None = None, cwd: Path | None = N
 # Commands
 # ---------------------------------------------------------------------------
 
-def cmd_setup() -> int:
-    """One-time setup: install dev deps, create symlink, npm install."""
-    anki_python = _find_anki_python()
-    print(f"Anki Python: {anki_python}")
-
-    # 1. Install dev dependencies
-    print("\n--- Installing dev dependencies ---")
-    rc = _run([str(anki_python), "-m", "pip", "install", "--quiet"] + DEV_DEPS)
-    if rc != 0:
-        print("WARNING: Some dev dependencies failed to install.", file=sys.stderr)
-    else:
-        print(f"  Installed: {', '.join(DEV_DEPS)}")
-
-    # 2. Create add-on symlink
+def _setup_addon_symlink() -> None:
+    """Create add-on symlink in Anki's addons21 directory."""
     print("\n--- Add-on symlink ---")
     system = platform.system()
     if system == "Darwin":
@@ -215,18 +204,36 @@ def cmd_setup() -> int:
     else:
         print(f"  Skipped: symlink creation not supported on {system} (create manually)")
 
-    # 3. npm install for settings UI
-    print("\n--- Settings UI (npm) ---")
-    if SETTINGS_UI_DIR.is_dir() and shutil.which("npm"):
-        rc = _run(["npm", "install", "--legacy-peer-deps"], cwd=SETTINGS_UI_DIR)
-        if rc != 0:
-            print("WARNING: npm install failed.", file=sys.stderr)
-        else:
-            print("  npm dependencies installed.")
-    elif not SETTINGS_UI_DIR.is_dir():
-        print("  Skipped: settings_ui/ not found.")
+
+def cmd_setup() -> int:
+    """One-time setup: install dev deps, create symlink, npm install."""
+    anki_python = _find_anki_python()
+    print(f"Anki Python: {anki_python}")
+
+    # 1. Install dev dependencies
+    print("\n--- Installing dev dependencies ---")
+    rc = _run([str(anki_python), "-m", "pip", "install", "--quiet"] + DEV_DEPS)
+    if rc != 0:
+        print("WARNING: Some dev dependencies failed to install.", file=sys.stderr)
     else:
-        print("  Skipped: npm not found (optional — only needed for settings UI).")
+        print(f"  Installed: {', '.join(DEV_DEPS)}")
+
+    # 2. Create add-on symlink
+    _setup_addon_symlink()
+
+    # 3+4. npm install for UI projects
+    for label, ui_dir in [("Settings UI", SETTINGS_UI_DIR), ("Story UI", STORY_UI_DIR)]:
+        print(f"\n--- {label} (npm) ---")
+        if ui_dir.is_dir() and shutil.which("npm"):
+            rc = _run(["npm", "install", "--legacy-peer-deps"], cwd=ui_dir)
+            if rc != 0:
+                print("WARNING: npm install failed.", file=sys.stderr)
+            else:
+                print("  npm dependencies installed.")
+        elif not ui_dir.is_dir():
+            print(f"  Skipped: {ui_dir.name}/ not found.")
+        else:
+            print(f"  Skipped: npm not found (optional — only needed for {label}).")
 
     print("\n--- Setup complete ---")
     return 0
@@ -350,6 +357,7 @@ def cmd_check() -> int:
         ("arch", cmd_arch),
         ("test", cmd_test),
         ("test-svelte", cmd_test_svelte),
+        ("test-story-svelte", cmd_test_story_svelte),
     ]
     for name, func in steps:
         print(f"\n{'='*60}")
@@ -381,8 +389,19 @@ def cmd_build_ui() -> int:
     return _run(["npm", "run", "build"], cwd=SETTINGS_UI_DIR)
 
 
+def cmd_build_story() -> int:
+    if not STORY_UI_DIR.is_dir():
+        _die("story_ui/ directory not found.")
+    if not shutil.which("npm"):
+        _die("npm not found. Install Node.js 18+.")
+    return _run(["npm", "run", "build"], cwd=STORY_UI_DIR)
+
+
 def cmd_build() -> int:
-    return cmd_build_ui()
+    rc = cmd_build_ui()
+    if rc != 0:
+        return rc
+    return cmd_build_story()
 
 
 def cmd_test_svelte() -> int:
@@ -395,6 +414,18 @@ def cmd_test_svelte() -> int:
         print("  Run: python3 scripts/dev.py setup")
         return 0
     return _run(["npm", "test"], cwd=SETTINGS_UI_DIR)
+
+
+def cmd_test_story_svelte() -> int:
+    if not STORY_UI_DIR.is_dir():
+        print("story_ui/ not found — skipping story Svelte tests.")
+        return 0
+    node_modules = STORY_UI_DIR / "node_modules"
+    if not node_modules.is_dir():
+        print("story_ui/node_modules not found — skipping story Svelte tests.")
+        print("  Run: python3 scripts/dev.py setup")
+        return 0
+    return _run(["npm", "test"], cwd=STORY_UI_DIR)
 
 
 def cmd_info() -> int:
@@ -443,9 +474,11 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
     "sonar":       (cmd_sonar,       "SonarQube analysis (needs SONAR_TOKEN)"),
     "muttest":     (cmd_muttest,     "Mutation testing (slow, opt-in)"),
-    "build":       (cmd_build,       "Build Svelte settings bundle (alias for build-ui)"),
+    "build":       (cmd_build,       "Build all Svelte bundles (settings + story)"),
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),
-    "test-svelte": (cmd_test_svelte, "Run Svelte UI tests"),
+    "build-story": (cmd_build_story, "Build Svelte story bundle"),
+    "test-svelte": (cmd_test_svelte, "Run settings Svelte UI tests"),
+    "test-story-svelte": (cmd_test_story_svelte, "Run story Svelte UI tests"),
     "config-schema": (cmd_config_schema, "Validate config.json against JSON Schema"),
     "info":        (cmd_info,        "Print discovered paths and versions"),
 }
