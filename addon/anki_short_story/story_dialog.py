@@ -57,6 +57,7 @@ def _render_story_generator(
     selected_suspended: str = "exclude",
     selected_limit: int = 10,
     clickable_words: str = "true",
+    card_view_mode: str = "compact",
     hobo_mode: bool = False,
     hobo_reason: str = "",
     hobo_prompt: str = "",
@@ -82,6 +83,7 @@ def _render_story_generator(
         "card_id": c["card_id"],
         "word": c["word"],
         "definition": c["definition"],
+        "sentence": c.get("sentence", ""),
         "again_count": c["again_count"]
     } for c in cards])
 
@@ -100,6 +102,7 @@ def _render_story_generator(
         selected_suspended=selected_suspended,
         selected_limit=selected_limit,
         clickable_words=clickable_words,
+        card_view_mode=card_view_mode,
         # Hobo Mode variables
         hobo_mode=hobo_mode,
         hobo_reason=hobo_reason,
@@ -295,6 +298,71 @@ def _render_story_generator(
         .settings-button:hover {{
             background: var(--button-secondary-hover);
         }}
+        /* Detailed card table */
+        .card-table {{
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+            font-size: 14px;
+        }}
+        .card-table th, .card-table td {{
+            padding: 6px 10px;
+            border-bottom: 1px solid var(--border-color);
+            text-align: left;
+            vertical-align: top;
+        }}
+        .card-table th {{
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }}
+        .cell-foldable {{
+            max-height: 4.5em;
+            overflow: hidden;
+            position: relative;
+        }}
+        .cell-foldable[data-expanded="true"] {{
+            max-height: none;
+        }}
+        .cell-foldable .fold-toggle {{
+            display: none;
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            padding: 0 4px;
+            background: linear-gradient(to right, transparent, var(--bg-primary) 40%);
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 12px;
+        }}
+        .cell-foldable.overflows .fold-toggle {{
+            display: inline;
+        }}
+        .cell-foldable[data-expanded="true"] .fold-toggle {{
+            position: static;
+            background: none;
+            display: inline;
+        }}
+        .card-table .word-link {{
+            color: var(--link-color);
+            cursor: pointer;
+            text-decoration: none;
+            font-weight: 500;
+        }}
+        .card-table .word-link:hover {{
+            text-decoration: underline;
+        }}
+        .card-table .remove-btn {{
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            color: #999;
+            padding: 2px 4px;
+        }}
+        .card-table .remove-btn:hover {{
+            color: #d32f2f;
+        }}
     </style>
 </head>
 <body>
@@ -367,6 +435,7 @@ class StoryWebDialog(QDialog):
         # Common variables
         fsrs_enabled = is_fsrs_enabled(mw.col, self.deck_id)
         card_sel = config.get("card_selection", {})
+        card_view_mode = config.get("card_view_mode", "compact")
 
         if hobo_state.active:
             # HOBO MODE RENDERING
@@ -418,6 +487,7 @@ class StoryWebDialog(QDialog):
                 selected_suspended=card_sel.get("suspended", "exclude"),
                 selected_limit=card_sel.get("limit", 10),
                 clickable_words="false",  # No clickable words in Hobo Mode
+                card_view_mode=card_view_mode,
                 hobo_mode=True,
                 hobo_reason=hobo_state.reason,
                 hobo_prompt=rendered_prompt,
@@ -449,6 +519,7 @@ class StoryWebDialog(QDialog):
                 selected_suspended=card_sel.get("suspended", "exclude"),
                 selected_limit=card_sel.get("limit", 10),
                 clickable_words=clickable_words,
+                card_view_mode=card_view_mode,
                 hobo_mode=False,
                 unmapped_note_types=self.unmapped_note_types,
             )

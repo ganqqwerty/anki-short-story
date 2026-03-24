@@ -31,6 +31,7 @@ const DEFAULT_PROPS = {
   debugLogging: false,
   clickableWords: true,
   alwaysHoboMode: false,
+  cardViewMode: "compact" as "compact" | "detailed",
   logFilePath: "/path/to/anki_short_story.log",
   addonDir: "/path/to/addon",
   onchange: vi.fn(),
@@ -135,6 +136,35 @@ describe("ParamsTab", () => {
       expect.objectContaining({
         cardSelection: expect.objectContaining({ limit: 15 }),
       }),
+    );
+  });
+
+  it("card view mode dropdown renders with Compact/Detailed options", () => {
+    render(ParamsTab, { ...DEFAULT_PROPS });
+
+    const select = screen.getByRole("combobox", { name: /card display/i });
+    expect(select).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /compact/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /detailed/i })).toBeInTheDocument();
+    expect(select).toHaveValue("compact");
+  });
+
+  it("card view mode pre-selects saved value", () => {
+    render(ParamsTab, { ...DEFAULT_PROPS, cardViewMode: "detailed" as const });
+
+    const select = screen.getByRole("combobox", { name: /card display/i });
+    expect(select).toHaveValue("detailed");
+  });
+
+  it("card view mode change propagates via onchange", async () => {
+    const onchange = vi.fn();
+    render(ParamsTab, { ...DEFAULT_PROPS, onchange });
+
+    const select = screen.getByRole("combobox", { name: /card display/i });
+    await fireEvent.change(select, { target: { value: "detailed" } });
+
+    expect(onchange).toHaveBeenCalledWith(
+      expect.objectContaining({ cardViewMode: "detailed" }),
     );
   });
 

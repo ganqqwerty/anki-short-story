@@ -255,6 +255,12 @@
             "description": "Make target vocabulary words in the generated story clickable, showing their definition and example sentence on click.",
             "examples": [true]
         },
+        "card_view_mode": {
+            "type": "string",
+            "enum": ["compact", "detailed"],
+            "description": "Card display mode in the story dialog. 'compact' shows word pills, 'detailed' shows a table with word, definition, and sentence columns.",
+            "examples": ["compact"]
+        },
         "tweaks": {
             "type": "array",
             "description": "Tweak buttons shown after story generation. Each button sends its prompt to the LLM to modify the story.",

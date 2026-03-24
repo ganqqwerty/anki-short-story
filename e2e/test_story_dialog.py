@@ -201,3 +201,211 @@ class TestStoryDialogBridgeCommands:
 
         dialog.close()
         QApplication.processEvents()
+
+
+# ---------------------------------------------------------------------------
+# Tests: detailed view mode
+# ---------------------------------------------------------------------------
+
+class TestDetailedViewMode:
+    """Test detailed card view mode in story dialog."""
+
+    ADDON_ID = "1000000001"
+
+    def _set_config(self, anki_mw, overrides: dict) -> None:
+        """Update add-on config with overrides."""
+        config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
+        config.update(overrides)
+        anki_mw.addonManager.writeConfig(self.ADDON_ID, config)
+
+    def test_dialog_default_compact_mode(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """With default config, dialog renders compact word-tag pills, no card-table."""
+        from aqt.webview import AnkiWebView
+
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        html_log: list[str] = []
+        original_setHtml = AnkiWebView.setHtml
+
+        def capturing_setHtml(self, html, context=None):
+            html_log.append(html)
+            if context is None:
+                original_setHtml(self, html)
+            else:
+                original_setHtml(self, html, context)
+
+        with patch.object(AnkiWebView, "setHtml", capturing_setHtml):
+            StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        assert html_log, "setHtml was never called"
+        html = html_log[-1]
+        assert 'class="word-tag"' in html
+        assert '<table class="card-table"' not in html
+
+        dialog.close()
+        QApplication.processEvents()
+
+    def test_dialog_detailed_mode_config(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """With card_view_mode=detailed, dialog renders table with all 3 fields."""
+        from aqt.webview import AnkiWebView
+
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        self._set_config(anki_mw, {"card_view_mode": "detailed"})
+
+        html_log: list[str] = []
+        original_setHtml = AnkiWebView.setHtml
+
+        def capturing_setHtml(self, html, context=None):
+            html_log.append(html)
+            if context is None:
+                original_setHtml(self, html)
+            else:
+                original_setHtml(self, html, context)
+
+        with patch.object(AnkiWebView, "setHtml", capturing_setHtml):
+            StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        assert html_log, "setHtml was never called"
+        html = html_log[-1]
+        assert '<table class="card-table"' in html
+        # Table should have column headers
+        assert "<th>" in html
+
+        dialog.close()
+        QApplication.processEvents()
+        # Restore default config
+        self._set_config(anki_mw, {"card_view_mode": "compact"})
+
+    def test_toggle_view_mode_command_does_not_crash(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """toggle_view_mode pycmd completes without crashing."""
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        dialog._on_bridge_cmd("toggle_view_mode")
+        QApplication.processEvents()
+
+        dialog.close()
+        QApplication.processEvents()
+        # Restore default
+        self._set_config(anki_mw, {"card_view_mode": "compact"})
+
+    def test_toggle_view_mode_persists_to_config(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """toggle_view_mode flips config value and persists it."""
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        self._set_config(anki_mw, {"card_view_mode": "compact"})
+
+        StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        dialog._on_bridge_cmd("toggle_view_mode")
+        QApplication.processEvents()
+
+        # Read config back
+        config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
+        assert config.get("card_view_mode") == "detailed"
+
+        dialog.close()
+        QApplication.processEvents()
+        # Restore default
+        self._set_config(anki_mw, {"card_view_mode": "compact"})
+
+    def test_detailed_mode_cards_json_includes_sentence(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """In detailed mode, card-data JSON includes the sentence field."""
+        from aqt.webview import AnkiWebView
+
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        self._set_config(anki_mw, {"card_view_mode": "detailed"})
+
+        html_log: list[str] = []
+        original_setHtml = AnkiWebView.setHtml
+
+        def capturing_setHtml(self, html, context=None):
+            html_log.append(html)
+            if context is None:
+                original_setHtml(self, html)
+            else:
+                original_setHtml(self, html, context)
+
+        with patch.object(AnkiWebView, "setHtml", capturing_setHtml):
+            StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        assert html_log
+        html = html_log[-1]
+        # The card-data JSON should include sentence field
+        assert '"sentence"' in html
+
+        dialog.close()
+        QApplication.processEvents()
+        self._set_config(anki_mw, {"card_view_mode": "compact"})
+
+    def test_hobo_mode_detailed_view_renders_table(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """Hobo mode + detailed view renders table layout."""
+        from aqt.webview import AnkiWebView
+
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        self._set_config(anki_mw, {
+            "card_view_mode": "detailed",
+            "always_show_hobo_mode": True,
+        })
+
+        html_log: list[str] = []
+        original_setHtml = AnkiWebView.setHtml
+
+        def capturing_setHtml(self, html, context=None):
+            html_log.append(html)
+            if context is None:
+                original_setHtml(self, html)
+            else:
+                original_setHtml(self, html, context)
+
+        with patch.object(AnkiWebView, "setHtml", capturing_setHtml):
+            StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        assert html_log
+        html = html_log[-1]
+        assert '<table class="card-table"' in html
+
+        dialog.close()
+        QApplication.processEvents()
+        self._set_config(anki_mw, {
+            "card_view_mode": "compact",
+            "always_show_hobo_mode": False,
+        })

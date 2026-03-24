@@ -153,6 +153,7 @@
         debugLogging={config.debug_logging}
         clickableWords={config.clickable_words_in_story}
         alwaysHoboMode={config.always_show_hobo_mode}
+        cardViewMode={config.card_view_mode}
         logFilePath={initialState.log_file_path}
         addonDir={initialState.addon_dir}
         onchange={(p) => {
@@ -161,6 +162,7 @@
           config.debug_logging = p.debugLogging;
           config.clickable_words_in_story = p.clickableWords;
           config.always_show_hobo_mode = p.alwaysHoboMode;
+          config.card_view_mode = p.cardViewMode;
         }}
       />
     {:else if activeTab === "tweaks"}

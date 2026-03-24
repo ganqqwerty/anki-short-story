@@ -68,11 +68,18 @@ Use `python3 scripts/dev.py check` for the full QC suite, or `/test` for the Cla
 |------|---------|
 | Full QC | `python3 scripts/dev.py check` |
 | Unit tests | `python3 scripts/dev.py test` |
+| E2E tests | `python3 scripts/dev.py test-e2e` |
 | Linter | `python3 scripts/dev.py lint` |
 | Type checker | `python3 scripts/dev.py typecheck` |
 | Config schema | `python3 scripts/dev.py config-schema` |
 
+**A feature is NOT complete until e2e tests pass.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests — but does NOT run e2e tests. You must run `python3 scripts/dev.py test-e2e` separately and confirm all pass before considering any feature done.
+
 **Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/add-dep` (add or update a dependency).
+
+## Planning features
+
+When planning a new feature, **specify tests before implementation**. The plan must include a complete test specification (unit, integration, and e2e) as Phase 1, with implementation as Phase 2. Write the tests first (test-first / TDD approach) — they should fail initially, then pass after implementation.
 
 ## Building a release
 

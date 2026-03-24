@@ -77,6 +77,7 @@
 // Track current card IDs for prompt regeneration
 window.currentCardIds = {{ cards_json|safe }}.map(function(c) { return c.card_id; });
 window.currentLimit = {{ selected_limit }};
+window.cardViewMode = '{{ card_view_mode }}';
 
 // --- Limit adjustment ---
 window.adjustLimit = function(delta) {
@@ -101,6 +102,7 @@ document.getElementById('copy-prompt-btn').addEventListener('click', function() 
 
 // Card tag removal - regenerate prompt
 window.removeCard = function(cardId) {
+    // Works for both <span> (compact) and <tr> (detailed)
     var el = document.querySelector('[data-card-id="' + cardId + '"]');
     if (el) el.remove();
 
@@ -119,6 +121,27 @@ window.openBrowser = function(cardId) {
     pycmd('open_browser:' + cardId);
 };
 
+// --- View mode toggle ---
+window.toggleViewMode = function() {
+    pycmd('toggle_view_mode');
+};
+
+window.toggleFold = function(el) {
+    var expanded = el.getAttribute('data-expanded') === 'true';
+    el.setAttribute('data-expanded', expanded ? 'false' : 'true');
+};
+
+window._initFoldables = function() {
+    var foldables = document.querySelectorAll('.cell-foldable');
+    foldables.forEach(function(el) {
+        if (el.scrollHeight > el.clientHeight) {
+            el.classList.add('overflows');
+        } else {
+            el.classList.remove('overflows');
+        }
+    });
+};
+
 // Card filtering refresh
 window.onControlChanged = function() {
     var strategy = document.getElementById('strategy-select').value;
@@ -133,6 +156,140 @@ window.onControlChanged = function() {
     }));
 };
 
+// --- Client-side view mode swap (no page reload) ---
+window._swapViewMode = function(newMode) {
+    window.cardViewMode = newMode;
+
+    // Read current cards, filter to only tracked IDs
+    var allCards = JSON.parse(document.getElementById('card-data').textContent);
+    var cards = allCards.filter(function(c) { return window.currentCardIds.indexOf(c.card_id) > -1; });
+
+    // Get the container parent
+    var oldContainer = document.getElementById('word-tags');
+    var oldTable = oldContainer.closest('.card-table');
+    var parent = oldTable ? oldTable.parentNode : oldContainer.parentNode;
+
+    // Remove old structure
+    if (oldTable) {
+        oldTable.remove();
+    } else {
+        oldContainer.remove();
+    }
+
+    if (newMode === 'detailed') {
+        var table = document.createElement('table');
+        table.className = 'card-table';
+        var thead = document.createElement('thead');
+        thead.innerHTML = '<tr><th>Word</th><th>Definition</th><th>Sentence</th><th>Fails</th><th></th></tr>';
+        table.appendChild(thead);
+        var tbody = document.createElement('tbody');
+        tbody.id = 'word-tags';
+        table.appendChild(tbody);
+        parent.appendChild(table);
+        cards.forEach(function(card) { tbody.appendChild(window._buildDetailedRow(card)); });
+        setTimeout(function() { window._initFoldables(); }, 0);
+    } else {
+        var div = document.createElement('div');
+        div.id = 'word-tags';
+        div.style.cssText = 'margin-top:8px; display:flex; flex-wrap:wrap; gap:8px;';
+        parent.appendChild(div);
+        cards.forEach(function(card) { div.appendChild(window._buildCompactTag(card)); });
+    }
+
+    // Update toggle button text
+    document.getElementById('view-mode-btn').textContent = (newMode === 'detailed') ? 'Compact' : 'Detailed';
+};
+
+window._buildCompactTag = function(card) {
+    var span = document.createElement('span');
+    span.className = 'word-tag';
+    span.setAttribute('data-card-id', card.card_id);
+    span.title = card.definition || '';
+    span.style.cssText = 'display:inline-flex; align-items:center; padding:4px 10px; background:#e3f2fd; border:1px solid #90caf9; border-radius:16px; font-size:14px; cursor:pointer; user-select:none;';
+
+    var textSpan = document.createElement('span');
+    textSpan.style.marginRight = '4px';
+    textSpan.onclick = function() { openBrowser(card.card_id); };
+
+    var wordText = document.createTextNode(card.word + ' ');
+    var metricSpan = document.createElement('span');
+    metricSpan.style.cssText = 'color:#666; font-size:12px;';
+    metricSpan.textContent = '(' + card.again_count + ')';
+
+    textSpan.appendChild(wordText);
+    textSpan.appendChild(metricSpan);
+
+    var removeBtn = document.createElement('button');
+    removeBtn.style.cssText = 'background:none; border:none; cursor:pointer; font-size:14px; color:#999; padding:0 2px; line-height:1;';
+    removeBtn.title = 'Remove from list';
+    removeBtn.innerHTML = '&times;';
+    removeBtn.onclick = function(e) {
+        e.stopPropagation();
+        removeCard(card.card_id);
+    };
+
+    span.appendChild(textSpan);
+    span.appendChild(removeBtn);
+    return span;
+};
+
+window._buildDetailedRow = function(card) {
+    var tr = document.createElement('tr');
+    tr.className = 'word-tag';
+    tr.setAttribute('data-card-id', card.card_id);
+
+    var tdWord = document.createElement('td');
+    var wordLink = document.createElement('span');
+    wordLink.className = 'word-link';
+    wordLink.textContent = card.word;
+    wordLink.onclick = function() { openBrowser(card.card_id); };
+    tdWord.appendChild(wordLink);
+    tr.appendChild(tdWord);
+
+    var tdDef = document.createElement('td');
+    var defDiv = document.createElement('div');
+    defDiv.className = 'cell-foldable';
+    defDiv.textContent = card.definition || '';
+    var defToggle = document.createElement('span');
+    defToggle.className = 'fold-toggle';
+    defToggle.textContent = '\u2026';
+    defDiv.appendChild(defToggle);
+    defDiv.onclick = function() { toggleFold(this); };
+    tdDef.appendChild(defDiv);
+    tr.appendChild(tdDef);
+
+    var tdSent = document.createElement('td');
+    var sentDiv = document.createElement('div');
+    sentDiv.className = 'cell-foldable';
+    sentDiv.textContent = card.sentence || '';
+    var sentToggle = document.createElement('span');
+    sentToggle.className = 'fold-toggle';
+    sentToggle.textContent = '\u2026';
+    sentDiv.appendChild(sentToggle);
+    sentDiv.onclick = function() { toggleFold(this); };
+    tdSent.appendChild(sentDiv);
+    tr.appendChild(tdSent);
+
+    var tdFails = document.createElement('td');
+    tdFails.style.whiteSpace = 'nowrap';
+    tdFails.textContent = card.again_count;
+    tr.appendChild(tdFails);
+
+    var tdRemove = document.createElement('td');
+    var removeBtn = document.createElement('button');
+    removeBtn.className = 'remove-btn';
+    removeBtn.title = 'Remove from list';
+    removeBtn.innerHTML = '&times;';
+    removeBtn.onclick = function(e) {
+        e.stopPropagation();
+        removeCard(card.card_id);
+    };
+    tdRemove.appendChild(removeBtn);
+    tr.appendChild(tdRemove);
+
+    return tr;
+};
+
 // Rebuild tags after refresh AND regenerate prompt
 window.onCardsRefreshed = function(newCards) {
     document.getElementById('card-data').textContent = JSON.stringify(newCards);
@@ -142,38 +299,17 @@ window.onCardsRefreshed = function(newCards) {
 
     var container = document.getElementById('word-tags');
     container.innerHTML = '';
-    newCards.forEach(function(card) {
-        var span = document.createElement('span');
-        span.className = 'word-tag';
-        span.setAttribute('data-card-id', card.card_id);
-        span.title = card.definition || '';
-        span.style.cssText = 'display:inline-flex; align-items:center; padding:4px 10px; background:#e3f2fd; border:1px solid #90caf9; border-radius:16px; font-size:14px; cursor:pointer; user-select:none;';
 
-        var textSpan = document.createElement('span');
-        textSpan.style.marginRight = '4px';
-        textSpan.onclick = function() { openBrowser(card.card_id); };
-
-        var wordText = document.createTextNode(card.word + ' ');
-        var metricSpan = document.createElement('span');
-        metricSpan.style.cssText = 'color:#666; font-size:12px;';
-        metricSpan.textContent = '(' + card.again_count + ')';
-
-        textSpan.appendChild(wordText);
-        textSpan.appendChild(metricSpan);
-
-        var removeBtn = document.createElement('button');
-        removeBtn.style.cssText = 'background:none; border:none; cursor:pointer; font-size:14px; color:#999; padding:0 2px; line-height:1;';
-        removeBtn.title = 'Remove from list';
-        removeBtn.innerHTML = '&times;';
-        removeBtn.onclick = function(e) {
-            e.stopPropagation();
-            removeCard(card.card_id);
-        };
-
-        span.appendChild(textSpan);
-        span.appendChild(removeBtn);
-        container.appendChild(span);
-    });
+    if (window.cardViewMode === 'detailed') {
+        newCards.forEach(function(card) {
+            container.appendChild(window._buildDetailedRow(card));
+        });
+        setTimeout(function() { window._initFoldables(); }, 0);
+    } else {
+        newCards.forEach(function(card) {
+            container.appendChild(window._buildCompactTag(card));
+        });
+    }
 
     // Regenerate prompt with new cards
     regenerateHoboPrompt();
@@ -197,4 +333,9 @@ function regenerateHoboPrompt() {
 window.onHoboPromptRegenerated = function(newPrompt) {
     document.getElementById('hobo-prompt').value = newPrompt;
 };
+
+// Initialize foldable detection for detailed mode
+if (window.cardViewMode === 'detailed') {
+    setTimeout(function() { window._initFoldables(); }, 0);
+}
 </script>

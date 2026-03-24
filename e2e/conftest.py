@@ -133,7 +133,7 @@ def anki_app(anki_base, qapp):
     # not in this list it will be imported fresh under "anki_short_story.*" and
     # the alias will not be set, causing patch() to target a different object
     # than the one the addon code actually calls.
-    for _suffix in ("", ".settings", ".story_dialog", ".errors", ".llm", ".story_service"):
+    for _suffix in ("", ".settings", ".story_dialog", ".story_dialog_commands", ".errors", ".llm", ".story_service"):
         try:
             importlib.import_module(f"{ADDON_NUMERIC_ID}{_suffix}")
         except Exception:

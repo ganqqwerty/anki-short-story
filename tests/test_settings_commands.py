@@ -48,12 +48,14 @@ class TestHandleSettingsSave:
         calls, eval_fn = _capture_eval()
         config = {"llm": {"api_key": "sk-test"}, "debug_logging": False}
 
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.writeConfig.reset_mock()
+
         result = handle_settings_command(
             f"settings_save:{json.dumps(config)}", eval_fn, dialog
         )
 
         assert result is True
-        mw = sys.modules["aqt"].mw
         mw.addonManager.writeConfig.assert_called_once()
         assert dialog.accepted is True
 

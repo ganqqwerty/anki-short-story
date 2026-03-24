@@ -68,6 +68,7 @@ export interface Config {
   show_story_on_congrats: boolean;
   always_show_hobo_mode: boolean;
   clickable_words_in_story: boolean;
+  card_view_mode: "compact" | "detailed";
   debug_logging: boolean;
   tweaks: Tweak[];
 }

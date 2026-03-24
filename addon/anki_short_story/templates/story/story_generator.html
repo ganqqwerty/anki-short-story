@@ -68,12 +68,24 @@
   <button id="less-words-btn" onclick="adjustLimit(-5);" style="padding:2px 8px; cursor:pointer; font-size:13px;" title="Show fewer words">&minus; Less</button>
   <span id="limit-display" style="font-size:13px; min-width:20px; text-align:center;">{{ selected_limit }}</span>
   <button id="more-words-btn" onclick="adjustLimit(5);" style="padding:2px 8px; cursor:pointer; font-size:13px;" title="Show more words">+ More</button>
+  <button id="view-mode-btn" onclick="toggleViewMode();" style="padding:2px 8px; cursor:pointer; font-size:13px;" title="Toggle compact/detailed view">{% if card_view_mode == "detailed" %}Compact{% else %}Detailed{% endif %}</button>
 </div>
+{% if card_view_mode == "detailed" %}
+<table class="card-table">
+  <thead><tr><th>Word</th><th>Definition</th><th>Sentence</th><th>Fails</th><th></th></tr></thead>
+  <tbody id="word-tags">
+  {%- for card in cards %}
+  {% include 'components/card_tag_detailed.html' %}
+  {%- endfor %}
+  </tbody>
+</table>
+{% else %}
 <div id="word-tags" style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px;">
 {%- for card in cards %}
 {% include 'components/card_tag.html' %}
 {%- endfor %}
 </div>
+{% endif %}
 
 <!-- Mode-specific content -->
 {% if hobo_mode %}

@@ -61,6 +61,7 @@ EXPECTED_USAGES = {
     "show_story_on_congrats": ["congrats_page.py", "settings/params_tab.py"],
     "always_show_hobo_mode": ["hobo_mode.py", "settings/params_tab.py"],
     "clickable_words_in_story": ["story_dialog.py", "settings/params_tab.py"],
+    "card_view_mode": ["story_dialog.py", "story_dialog_commands.py"],
     "debug_logging": ["__init__.py", "settings/params_tab.py"],
 }
 

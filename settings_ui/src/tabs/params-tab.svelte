@@ -9,6 +9,7 @@
     debugLogging: boolean;
     clickableWords: boolean;
     alwaysHoboMode: boolean;
+    cardViewMode: "compact" | "detailed";
   }
 
   interface Props {
@@ -17,6 +18,7 @@
     debugLogging: boolean;
     clickableWords: boolean;
     alwaysHoboMode: boolean;
+    cardViewMode: "compact" | "detailed";
     logFilePath: string;
     addonDir: string;
     onchange: (p: ParamsState) => void;
@@ -28,6 +30,7 @@
     debugLogging,
     clickableWords,
     alwaysHoboMode,
+    cardViewMode,
     logFilePath,
     addonDir,
     onchange,
@@ -41,6 +44,7 @@
   let debugLog = $state(untrack(() => debugLogging));
   let clickable = $state(untrack(() => clickableWords));
   let hoboMode = $state(untrack(() => alwaysHoboMode));
+  let viewMode = $state(untrack(() => cardViewMode));
 
   let openFolderPending = $state(false);
 
@@ -56,6 +60,7 @@
       debugLogging: debugLog,
       clickableWords: clickable,
       alwaysHoboMode: hoboMode,
+      cardViewMode: viewMode,
     });
   }
 
@@ -87,6 +92,11 @@
 
   function handleHoboModeChange(): void {
     hoboMode = !hoboMode;
+    emitChange();
+  }
+
+  function handleViewModeChange(e: Event): void {
+    viewMode = (e.currentTarget as HTMLSelectElement).value as "compact" | "detailed";
     emitChange();
   }
 
@@ -137,6 +147,19 @@
       value={daysBack}
       oninput={handleDaysBackChange}
     />
+  </div>
+
+  <div class="field">
+    <label for="view-mode-select">Card display mode in story dialog:</label>
+    <select
+      id="view-mode-select"
+      aria-label="Card display mode"
+      value={viewMode}
+      onchange={handleViewModeChange}
+    >
+      <option value="compact">Compact</option>
+      <option value="detailed">Detailed</option>
+    </select>
   </div>
 
   <div class="checkboxes">

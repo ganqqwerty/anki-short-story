@@ -955,3 +955,91 @@ class TestGetTtsTempDir:
 
         assert result == os.path.join("/profile", "temp", "anki_short_story")
         mock_makedirs.assert_called_once_with(result, exist_ok=True)
+
+
+class TestToggleViewMode:
+    """Test toggle_view_mode command dispatch and handler."""
+
+    def test_toggle_view_mode_dispatches(self):
+        """toggle_view_mode command is recognized and dispatched."""
+        eval_fn = MagicMock()
+        cmd = "toggle_view_mode"
+
+        with patch("anki_short_story.story_dialog_commands._handle_toggle_view_mode") as mock_toggle:
+            result = handle_story_command(cmd, eval_fn, deck_id=123)
+
+            assert result is True
+            mock_toggle.assert_called_once_with(eval_fn, 123)
+
+    def test_toggle_switches_compact_to_detailed(self):
+        """Handler flips card_view_mode from compact to detailed and saves."""
+        from anki_short_story.story_dialog_commands import _handle_toggle_view_mode
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"card_view_mode": "compact"}
+        mw.addonManager.writeConfig.reset_mock()
+
+        eval_fn = MagicMock()
+        _handle_toggle_view_mode(eval_fn, deck_id=1)
+
+        # Verify config was saved with flipped value
+        mw.addonManager.writeConfig.assert_called_once()
+        saved_config = mw.addonManager.writeConfig.call_args[0][1]
+        assert saved_config["card_view_mode"] == "detailed"
+
+    def test_toggle_switches_detailed_to_compact(self):
+        """Handler flips card_view_mode from detailed to compact and saves."""
+        from anki_short_story.story_dialog_commands import _handle_toggle_view_mode
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"card_view_mode": "detailed"}
+        mw.addonManager.writeConfig.reset_mock()
+
+        eval_fn = MagicMock()
+        _handle_toggle_view_mode(eval_fn, deck_id=1)
+
+        mw.addonManager.writeConfig.assert_called_once()
+        saved_config = mw.addonManager.writeConfig.call_args[0][1]
+        assert saved_config["card_view_mode"] == "compact"
+
+    def test_toggle_calls_eval_fn(self):
+        """After toggling, handler calls eval_fn to trigger UI reload."""
+        from anki_short_story.story_dialog_commands import _handle_toggle_view_mode
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"card_view_mode": "compact"}
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        _handle_toggle_view_mode(eval_fn, deck_id=1)
+
+        assert len(eval_calls) > 0, "eval_fn should be called to trigger UI update"
+
+    def test_toggle_does_not_reload_page(self):
+        """Toggle must not call location.reload() — it destroys UI state."""
+        from anki_short_story.story_dialog_commands import _handle_toggle_view_mode
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"card_view_mode": "compact"}
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        _handle_toggle_view_mode(eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        assert "location.reload" not in joined, "Must not reload page — destroys strategy/days_back state"
+
+    def test_toggle_calls_client_side_swap(self):
+        """Toggle calls window._swapViewMode with the new mode."""
+        from anki_short_story.story_dialog_commands import _handle_toggle_view_mode
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"card_view_mode": "compact"}
+
+        eval_calls: list[str] = []
+        eval_fn = lambda js: eval_calls.append(js)  # noqa: E731
+        _handle_toggle_view_mode(eval_fn, deck_id=1)
+
+        joined = " ".join(eval_calls)
+        assert "_swapViewMode" in joined
+        assert "detailed" in joined

@@ -132,6 +132,10 @@ def handle_story_command(
         _handle_open_settings()
         return True
 
+    if cmd == "toggle_view_mode":
+        _handle_toggle_view_mode(eval_fn, deck_id)
+        return True
+
     return _dispatch_tts_command(cmd, eval_fn)
 
 
@@ -160,6 +164,26 @@ def open_browser(card_id: int) -> None:
 
     browser = Browser(mw, search=(f"cid:{card_id}",))
     browser.show()
+
+
+def _handle_toggle_view_mode(
+    eval_fn: Callable[[str], None],
+    deck_id: int | None,
+) -> None:
+    """Toggle card_view_mode between compact and detailed, save to config, reload UI."""
+    from aqt import mw
+
+    addon_id = mw.addonManager.addonFromModule(__name__)
+    config = mw.addonManager.getConfig(addon_id) or {}
+
+    current = config.get("card_view_mode", "compact")
+    new_mode = "detailed" if current == "compact" else "compact"
+    config["card_view_mode"] = new_mode
+    mw.addonManager.writeConfig(addon_id, config)
+    logger.info("Toggled card_view_mode: %s -> %s", current, new_mode)
+
+    # Swap view client-side — preserves strategy/days_back/suspended selections
+    eval_fn(f"window._swapViewMode('{new_mode}');")
 
 
 def _handle_open_settings() -> None:
