@@ -1,4 +1,13 @@
-"""Tests for story generator template rendering — clickable words flag and view modes."""
+"""Tests for story generator template rendering — clickable words flag and view modes.
+
+NOTE: These tests verify Jinja2 template rendering which has been replaced by
+Svelte components. The equivalent tests are in story_ui/tests/. These are kept
+temporarily for reference and will be removed in the cleanup phase.
+"""
+
+import pytest
+
+pytestmark = pytest.mark.skip(reason="Migrated to Svelte component tests in story_ui/tests/")
 
 from anki_short_story.templates import render_template, safe_json_for_html
 

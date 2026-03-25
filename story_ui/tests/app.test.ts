@@ -1,0 +1,94 @@
+import { render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import App from "../src/App.svelte";
+import type { StoryInitialState } from "$lib/types.js";
+
+function makeInitialState(overrides?: Partial<StoryInitialState>): StoryInitialState {
+  return {
+    cards: [
+      { card_id: 1, word: "Haus", definition: "house", sentence: "Das ist ein Haus.", again_count: 3 },
+      { card_id: 2, word: "Baum", definition: "tree", sentence: "", again_count: 1 },
+    ],
+    tweaks: [
+      { label: "Shorter", prompt: "Make it shorter" },
+    ],
+    config: {
+      card_view_mode: "compact",
+      clickable_words: true,
+      tts_configured: false,
+      card_selection: { strategy: "most_fails", days_back: 0, suspended: "exclude", limit: 10, randomize_order: true },
+    },
+    hobo_mode: { active: false, reason: "", prompt: "", provider_urls: [], prompt_too_long: false, prompt_length: 0, video_url: "" },
+    fsrs_enabled: false,
+    unmapped_note_types: [],
+    is_dark_mode: false,
+    version: "1.0.0",
+    ...overrides,
+  };
+}
+
+describe("App", () => {
+  it("renders normal mode when hobo_mode is inactive", () => {
+    window.__INITIAL_STATE__ = makeInitialState();
+    render(App);
+    expect(screen.getByText("Short Story Generator")).toBeInTheDocument();
+    expect(screen.getByText("Generate Story")).toBeInTheDocument();
+    expect(screen.getByText("Haus")).toBeInTheDocument();
+    expect(screen.getByText("Baum")).toBeInTheDocument();
+  });
+
+  it("renders hobo mode when hobo_mode is active", () => {
+    window.__INITIAL_STATE__ = makeInitialState({
+      hobo_mode: {
+        active: true,
+        reason: "no_api_key",
+        prompt: "Test hobo prompt",
+        provider_urls: [
+          { name: "ChatGPT", url: "https://chat.openai.com", supports_prefill: true, prefilled_url: null },
+        ],
+        prompt_too_long: false,
+        prompt_length: 18,
+        video_url: "",
+      },
+    });
+    render(App);
+    expect(screen.getByText("Hobo Mode")).toBeInTheDocument();
+    expect(screen.getByText("Copy Prompt to Clipboard")).toBeInTheDocument();
+    expect(screen.queryByText("Generate Story")).not.toBeInTheDocument();
+  });
+
+  it("shows card controls", () => {
+    window.__INITIAL_STATE__ = makeInitialState();
+    render(App);
+    expect(screen.getByText("Strategy")).toBeInTheDocument();
+    expect(screen.getByText(/Cards: 2/)).toBeInTheDocument();
+  });
+
+  it("removes card when remove button clicked", async () => {
+    window.__INITIAL_STATE__ = makeInitialState();
+    render(App);
+    const removeButtons = screen.getAllByLabelText(/Remove/);
+    expect(removeButtons.length).toBe(2);
+    removeButtons[0]?.click();
+    await tick();
+    // After removing Haus, only Baum should be visible
+    expect(screen.queryByText("Haus")).not.toBeInTheDocument();
+    expect(screen.getByText("Baum")).toBeInTheDocument();
+    expect(screen.getByText(/Cards: 1/)).toBeInTheDocument();
+  });
+
+  it("shows unmapped warning when unmapped note types present", () => {
+    window.__INITIAL_STATE__ = makeInitialState({
+      unmapped_note_types: ["Basic", "Cloze"],
+    });
+    render(App);
+    expect(screen.getByText(/Unmapped note types/)).toBeInTheDocument();
+    expect(screen.getByText(/Basic, Cloze/)).toBeInTheDocument();
+  });
+
+  it("renders empty state when no cards", () => {
+    window.__INITIAL_STATE__ = makeInitialState({ cards: [] });
+    render(App);
+    expect(screen.getByText("No cards to display.")).toBeInTheDocument();
+  });
+});
