@@ -3,7 +3,10 @@
 import json
 from unittest.mock import patch
 
-from anki_short_story.story_initial_state import build_story_initial_state
+from anki_short_story.story_initial_state import (
+    build_story_initial_state,
+    default_initial_state,
+)
 
 
 def _sample_cards() -> list[dict]:
@@ -172,3 +175,27 @@ class TestBuildStoryInitialState:
             unmapped_note_types=[], is_dark_mode=False, fsrs_enabled=False,
         ))
         assert result["config"]["card_view_mode"] == "detailed"
+
+
+class TestDefaultInitialState:
+    """Tests for default_initial_state() fallback."""
+
+    def test_returns_all_required_keys(self):
+        state = default_initial_state()
+        for key in ("cards", "tweaks", "config", "hobo_mode", "fsrs_enabled",
+                     "unmapped_note_types", "is_dark_mode", "version"):
+            assert key in state
+
+    def test_passes_through_dark_mode_and_version(self):
+        state = default_initial_state(is_dark_mode=True, version="1.2.3")
+        assert state["is_dark_mode"] is True
+        assert state["version"] == "1.2.3"
+
+    def test_hobo_mode_inactive(self):
+        state = default_initial_state()
+        assert state["hobo_mode"]["active"] is False
+
+    def test_config_has_card_selection(self):
+        state = default_initial_state()
+        assert state["config"]["card_selection"]["strategy"] == "most_fails"
+        assert state["config"]["card_selection"]["limit"] == 10

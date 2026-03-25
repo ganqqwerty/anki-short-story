@@ -47,6 +47,7 @@ EXPECTED_USAGES = {
     "llm.max_tokens": ["llm.py"],
     "llm.max_prompt_tokens": ["story_service.py"],
     "tts.provider": ["tts.py", "story_initial_state.py", "story_dialog_commands.py"],
+    "tts.auto_generate": ["story_initial_state.py"],
     "tts.openai.api_key": ["tts.py"],
     "tts.openai.voice": ["tts.py"],
     "tts.openai.model": ["tts.py"],

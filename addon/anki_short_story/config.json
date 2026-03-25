@@ -19,6 +19,7 @@
     },
     "tts": {
         "provider": "",
+        "auto_generate": true,
         "openai": {
             "api_key": "",
             "voice": "alloy",

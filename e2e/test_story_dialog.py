@@ -160,7 +160,7 @@ class TestStoryDialogBridgeCommands:
     def test_generate_story_command_calls_llm(
         self, anki_mw, collection_with_cards, qtbot
     ) -> None:
-        """generate_story pycmd triggers story generation (LLM is mocked)."""
+        """async_cmd generate_story triggers story generation (LLM is mocked)."""
         from anki_short_story.errors import LLMResult
         from anki_short_story.story_dialog import StoryWebDialog
 
@@ -173,7 +173,8 @@ class TestStoryDialogBridgeCommands:
             mock_llm.return_value = LLMResult(content="Es war einmal.", error=None)
 
             card_ids = collection_with_cards["card_ids"][:3]
-            dialog._on_bridge_cmd(f"generate_story:{json.dumps(card_ids)}")
+            cmd = json.dumps({"id": "test-gen", "op": "generate_story", "payload": {"card_ids": card_ids}})
+            dialog._on_bridge_cmd(f"async_cmd:{cmd}")
 
             qtbot.waitUntil(lambda: mock_llm.called, timeout=5000)
 
@@ -183,7 +184,7 @@ class TestStoryDialogBridgeCommands:
     def test_refresh_cards_command_does_not_crash(
         self, anki_mw, collection_with_cards, qtbot
     ) -> None:
-        """refresh_cards pycmd completes without crashing."""
+        """async_cmd refresh_cards completes without crashing."""
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
@@ -191,7 +192,8 @@ class TestStoryDialogBridgeCommands:
         assert dialog is not None
         qtbot.addWidget(dialog)
 
-        dialog._on_bridge_cmd("refresh_cards:{}")
+        cmd = json.dumps({"id": "test-ref", "op": "refresh_cards", "payload": {}})
+        dialog._on_bridge_cmd(f"async_cmd:{cmd}")
         QApplication.processEvents()
 
         dialog.close()

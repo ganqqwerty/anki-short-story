@@ -175,6 +175,39 @@ def _validate_archive(archive: Path) -> None:
     print("  Validation passed.")
 
 
+_BUNDLE_CHECKS = [
+    ("settings_ui/src", ADDON_DIR / "templates" / "settings" / "settings_bundle.js"),
+    ("story_ui/src", ADDON_DIR / "templates" / "story_svelte" / "story_bundle.js"),
+]
+
+
+def _verify_bundles_fresh() -> None:
+    """Check that Svelte bundle files exist and are newer than their sources."""
+    for src_rel, bundle_path in _BUNDLE_CHECKS:
+        src_dir = ROOT / src_rel
+        if not src_dir.is_dir():
+            continue  # Source dir missing — skip (not all devs have both UIs)
+
+        if not bundle_path.exists():
+            print(f"ERROR: Bundle missing: {bundle_path.relative_to(ROOT)}")
+            print("  Run: python3 scripts/dev.py build")
+            sys.exit(1)
+
+        bundle_mtime = bundle_path.stat().st_mtime
+        newest_source = max(
+            (f.stat().st_mtime for f in src_dir.rglob("*") if f.suffix in {".svelte", ".ts"}),
+            default=0.0,
+        )
+
+        if newest_source > bundle_mtime:
+            print(f"ERROR: Bundle is stale: {bundle_path.relative_to(ROOT)}")
+            print(f"  Source in {src_rel}/ is newer than the compiled bundle.")
+            print("  Run: python3 scripts/dev.py build")
+            sys.exit(1)
+
+    print("  Svelte bundles are up to date.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build .ankiaddon package")
     parser.add_argument("--version", help="Override version (default: read from pyproject.toml)")
@@ -188,6 +221,7 @@ def main() -> None:
 
     if not args.skip_checks:
         _run_checks()
+        _verify_bundles_fresh()
     else:
         print("  Skipping checks.")
 

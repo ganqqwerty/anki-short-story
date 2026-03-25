@@ -13,26 +13,27 @@ The add-on uses **Jinja2** (bundled with Anki 25.09) for two purposes:
 
 Renders prompts using Jinja2 template strings from config (user-editable in settings). Templates access `cards` variable with word/definition/sentence/again_count fields. Returns rendered prompt or None if invalid.
 
-### 2. HTML Generation (`templates.py`)
+### 2. Story Dialog UI (Svelte)
 
-Renders HTML for the story dialog from template files:
-- Templates located in `addon/anki_short_story/templates/`
-- Organized by purpose:
-  - `templates/story/` — story generator UI
-  - `templates/components/` — reusable UI elements
-- Jinja2 environment with autoescape enabled (prevents XSS)
-- Template loading cached (no file I/O after first render)
-
-**Template Files**:
-- `story/story_generator.html` - Complete story UI (word tags, generate button, result area, all JS)
-- `components/card_tag.html` - Interactive word tag (clickable to open Browser, X to remove)
+The story dialog UI is a **Svelte 5 application** compiled to a single JS+CSS bundle:
+- Source: `story_ui/src/` (TypeScript + Svelte components)
+- Build output: `addon/anki_short_story/templates/story_svelte/story_bundle.{js,css}`
+- Rebuild after changes: `python3 scripts/dev.py build-story`
+- Bundle files are committed to git (users without Node.js can still install)
 
 **Story Generator Architecture**:
-The `story_generator.html` template is a self-contained UI component rendered by `story_dialog.py` into a `StoryWebDialog` (non-modal `QDialog` with `AnkiWebView`). The dialog fetches its own cards via `StoryWebDialog.open_if_cards(parent, deck_id)` and is opened from both:
+`story_dialog.py._render_story_html()` builds an HTML shell that:
+1. Injects `window.__INITIAL_STATE__` (JSON built by `story_initial_state.py`)
+2. Inlines the compiled `story_bundle.js` and `story_bundle.css`
+3. Mounts the Svelte app on `<div id="app">`
+
+The `StoryWebDialog` (non-modal `QDialog` with `AnkiWebView`) is opened from both:
 - **Congrats page** (automatically via `congrats_page.py` when review session ends)
 - **Reviewer menu** (manually via "Generate Short Story" in the More menu)
 
 Both places are one-liner calls to `StoryWebDialog.open_if_cards()`.
+
+All communication between Svelte and Python goes through `bridge.ts` → `pycmd()` → `story_dialog_commands.py`. Async operations (generate, tweak, refresh, TTS) use the `async_cmd:` dispatch pattern.
 
 ---
 
@@ -98,4 +99,6 @@ The JSON is already safely escaped by Python's `json.dumps()`, so `|safe` is app
 
 ### 4. Current JavaScript location
 
-Interactive JavaScript is defined in `templates/story/story_generator.html` as inline `<script>` tags. The `StoryWebDialog` loads templates via `AnkiWebView.setHtml()`, which executes scripts normally.
+**Story dialog**: JavaScript lives in `story_ui/src/` as Svelte 5 + TypeScript components, compiled to `story_bundle.js`. The `StoryWebDialog` inlines the bundle into the webview HTML.
+
+**Settings dialog**: JavaScript lives in `settings_ui/src/` as Svelte 5 + TypeScript, compiled to `settings_bundle.js`. Same inline approach.

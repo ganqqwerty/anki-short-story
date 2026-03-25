@@ -75,8 +75,8 @@ This is a known gap — `dev.py setup` doesn't do this yet.
 |----------|---------------|------------|---------|
 | Python runtime | `addon/anki_short_story/vendor/` | Vendor manually | Jinja2, MarkupSafe |
 | Python dev | `scripts/dev.py` `DEV_DEPS` + `pyproject.toml` `[dependency-groups] dev` | Edit both files, then `dev.py setup` | ruff, mypy, pytest-cov |
-| Svelte runtime | `settings_ui/package.json` `dependencies` | `cd settings_ui && npm install <pkg>` | bits-ui, clsx |
-| Svelte dev | `settings_ui/package.json` `devDependencies` | `cd settings_ui && npm install --save-dev <pkg>` | vitest, eslint |
+| Svelte runtime | `settings_ui/package.json` or `story_ui/package.json` `dependencies` | `cd <ui_dir> && npm install <pkg>` | bits-ui, clsx |
+| Svelte dev | `settings_ui/package.json` or `story_ui/package.json` `devDependencies` | `cd <ui_dir> && npm install --save-dev <pkg>` | vitest, eslint |
 
 ### Python runtime dependencies (vendored)
 
@@ -122,14 +122,17 @@ python3 scripts/dev.py info
 
 ### Svelte dependencies (npm)
 
-Managed via `settings_ui/package.json`. The lockfile (`package-lock.json`) is committed.
+Managed via `settings_ui/package.json` and `story_ui/package.json`. Lockfiles (`package-lock.json`) are committed.
 
 ```bash
-cd settings_ui && npm install <pkg>              # runtime dep
-cd settings_ui && npm install --save-dev <pkg>   # dev dep
+cd settings_ui && npm install <pkg>              # settings runtime dep
+cd story_ui && npm install <pkg>                 # story runtime dep
 
-python3 scripts/dev.py build-ui      # rebuild bundle after changes
-python3 scripts/dev.py test-svelte   # verify tests
+python3 scripts/dev.py build          # rebuild all Svelte bundles
+python3 scripts/dev.py build-ui       # rebuild settings bundle only
+python3 scripts/dev.py build-story    # rebuild story bundle only
+python3 scripts/dev.py test-svelte    # run settings Svelte tests
+python3 scripts/dev.py test-story-svelte  # run story Svelte tests
 ```
 
 ---

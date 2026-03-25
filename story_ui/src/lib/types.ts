@@ -52,6 +52,7 @@ export interface StoryConfig {
   card_view_mode: "compact" | "detailed";
   clickable_words: boolean;
   tts_configured: boolean;
+  tts_auto_generate: boolean;
   card_selection: CardSelectionConfig;
 }
 

@@ -52,22 +52,23 @@ class TestGenerateStory:
     def test_generate_story_success(
         self, anki_mw, collection_with_cards, local_llm_config, qtbot
     ) -> None:
-        """generate_story makes a real HTTP call; success → onStoryComplete(true)."""
+        """async_cmd generate_story makes a real HTTP call; success → onAsyncDone ok:true."""
         local_llm_config.set_response("Once upon a time, Wort0 and Wort1 met.")
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(f"generate_story:{json.dumps(card_ids)}")
+        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
-            lambda: any("onStoryComplete" in c for c in calls),
+            lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        assert any("onStoryComplete(true)" in c for c in calls), (
-            f"Expected onStoryComplete(true), got: {calls}"
+        done_calls = [c for c in calls if "onAsyncDone" in c]
+        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
+            f"Expected ok:true in: {done_calls}"
         )
 
         dialog.close()
@@ -76,22 +77,23 @@ class TestGenerateStory:
     def test_generate_story_auth_error(
         self, anki_mw, collection_with_cards, local_llm_config, qtbot
     ) -> None:
-        """HTTP 401 from server → generate_story calls onStoryComplete(false)."""
+        """HTTP 401 from server → generate_story onAsyncDone ok:false."""
         local_llm_config.set_error(401, {"error": {"message": "Invalid API key.", "type": "invalid_request_error"}})
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(f"generate_story:{json.dumps(card_ids)}")
+        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
-            lambda: any("onStoryComplete" in c for c in calls),
+            lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        assert any("onStoryComplete(false)" in c for c in calls), (
-            f"Expected onStoryComplete(false), got: {calls}"
+        done_calls = [c for c in calls if "onAsyncDone" in c]
+        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
+            f"Expected ok:false in: {done_calls}"
         )
 
         dialog.close()
@@ -100,22 +102,23 @@ class TestGenerateStory:
     def test_generate_story_server_error(
         self, anki_mw, collection_with_cards, local_llm_config, qtbot
     ) -> None:
-        """HTTP 500 from server → generate_story calls onStoryComplete(false)."""
+        """HTTP 500 from server → generate_story onAsyncDone ok:false."""
         local_llm_config.set_error(500, {"error": {"message": "Internal server error.", "type": "server_error"}})
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(f"generate_story:{json.dumps(card_ids)}")
+        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
-            lambda: any("onStoryComplete" in c for c in calls),
+            lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        assert any("onStoryComplete(false)" in c for c in calls), (
-            f"Expected onStoryComplete(false), got: {calls}"
+        done_calls = [c for c in calls if "onAsyncDone" in c]
+        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
+            f"Expected ok:false in: {done_calls}"
         )
 
         dialog.close()
@@ -132,7 +135,7 @@ class TestTweakStory:
     def test_tweak_story_success(
         self, anki_mw, collection_with_cards, local_llm_config, qtbot
     ) -> None:
-        """tweak_story makes a real HTTP call; success → onStoryComplete(true)."""
+        """async_cmd tweak_story makes a real HTTP call; success → onAsyncDone ok:true."""
         local_llm_config.set_response("Once, shorter. Wort0 appeared.")
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
@@ -145,15 +148,16 @@ class TestTweakStory:
             ],
             "tweak_prompt": "Make it shorter",
         }
-        dialog._on_bridge_cmd(f"tweak_story:{json.dumps(payload)}")
+        dialog._on_bridge_cmd(_async_cmd("tweak_story", payload))
 
         qtbot.waitUntil(
-            lambda: any("onStoryComplete" in c for c in calls),
+            lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        assert any("onStoryComplete(true)" in c for c in calls), (
-            f"Expected onStoryComplete(true), got: {calls}"
+        done_calls = [c for c in calls if "onAsyncDone" in c]
+        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
+            f"Expected ok:true in: {done_calls}"
         )
 
         dialog.close()
@@ -162,7 +166,7 @@ class TestTweakStory:
     def test_tweak_story_rate_limit(
         self, anki_mw, collection_with_cards, local_llm_config, qtbot
     ) -> None:
-        """HTTP 429 from server → tweak_story calls onStoryComplete(false)."""
+        """HTTP 429 from server → tweak_story onAsyncDone ok:false."""
         local_llm_config.set_error(429, {"error": {"message": "Rate limit exceeded.", "type": "rate_limit_error"}})
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
@@ -175,15 +179,16 @@ class TestTweakStory:
             ],
             "tweak_prompt": "Make it funnier",
         }
-        dialog._on_bridge_cmd(f"tweak_story:{json.dumps(payload)}")
+        dialog._on_bridge_cmd(_async_cmd("tweak_story", payload))
 
         qtbot.waitUntil(
-            lambda: any("onStoryComplete" in c for c in calls),
+            lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        assert any("onStoryComplete(false)" in c for c in calls), (
-            f"Expected onStoryComplete(false), got: {calls}"
+        done_calls = [c for c in calls if "onAsyncDone" in c]
+        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
+            f"Expected ok:false in: {done_calls}"
         )
 
         dialog.close()

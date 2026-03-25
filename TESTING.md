@@ -406,23 +406,24 @@ are also caught.
 
 ---
 
-## Svelte UI tests (Settings UI)
+## Svelte UI tests
 
-All 6 settings tabs are implemented as a single Svelte 5 webview. The source lives in `settings_ui/` with a separate test suite using **Vitest** and **@testing-library/svelte**.
+Both the settings dialog and story dialog are Svelte 5 applications with separate test suites using **Vitest** and **@testing-library/svelte**.
 
 ### Running Svelte tests
 
 ```bash
-python3 scripts/dev.py test-svelte    # vitest run (non-interactive, single pass)
+python3 scripts/dev.py test-svelte         # settings UI tests
+python3 scripts/dev.py test-story-svelte   # story UI tests
 ```
 
 First-time setup (only needed after cloning or updating `package.json`):
 
 ```bash
-python3 scripts/dev.py setup    # installs dev deps, symlink, and npm install
+python3 scripts/dev.py setup    # installs dev deps, symlink, and npm install for both UIs
 ```
 
-### Svelte test files
+### Settings UI test files (`settings_ui/tests/`)
 
 | Test file | What it covers |
 |---|---|
@@ -438,15 +439,31 @@ python3 scripts/dev.py setup    # installs dev deps, symlink, and npm install
 | `tests/components/async-status.test.ts` | Async operation status indicator |
 | `tests/components/note-type-mapping.test.ts` | Per-note-type field mapping component |
 
-### Rebuilding the bundle after Svelte changes
+### Story UI test files (`story_ui/tests/`)
+
+| Test file | What it covers |
+|---|---|
+| `tests/bridge.test.ts` | Bridge commands, callback registration |
+| `tests/async-jobs.test.ts` | Async job tracking, progress, completion |
+| `tests/app.test.ts` | App component rendering, mode switching, card removal |
+| `tests/components/card-controls.test.ts` | Card filter controls |
+| `tests/components/card-list.test.ts` | Card list rendering |
+| `tests/components/hobo-mode.test.ts` | Hobo mode UI |
+| `tests/components/normal-mode.test.ts` | Normal mode generate/tweak flow |
+| `tests/components/prompt-display.test.ts` | Prompt display component |
+| `tests/lib/word-highlighter.test.ts` | Word highlighting logic |
+
+### Rebuilding bundles after Svelte changes
 
 Python inlines the compiled JS/CSS into the webview HTML. After editing any `.svelte` or `.ts` source file you **must** rebuild before Anki picks up the changes:
 
 ```bash
-python3 scripts/dev.py build-ui    # outputs to addon/anki_short_story/templates/settings/
+python3 scripts/dev.py build          # rebuild all bundles (settings + story)
+python3 scripts/dev.py build-ui       # settings only → templates/settings/
+python3 scripts/dev.py build-story    # story only → templates/story_svelte/
 ```
 
-Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versions). The two bundle files (`settings_bundle.js`, `settings_bundle.css`) are committed to git so that Anki users without Node.js can still install the add-on.
+Then restart Anki (or use Tools → Add-ons → Reload for supported Anki versions). Bundle files are committed to git so that Anki users without Node.js can still install the add-on.
 
 ---
 

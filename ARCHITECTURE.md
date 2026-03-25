@@ -98,30 +98,35 @@ This regenerates the committed bundle files `addon/anki_short_story/templates/se
 - Slightly more complex initialization code
 - Three separate files instead of one
 
-### 5. Template-based HTML Generation
+### 5. Svelte-based UI Generation
 
-**Decision**: Use Jinja2 template files instead of Python string concatenation.
+**Decision**: Use Svelte 5 compiled bundles for both the story dialog and settings dialog.
 
-**Why**: Future features (regenerate button, word selection, TTS, clickable words) require complex HTML structure. String concatenation becomes unmaintainable.
+**Why**: Complex interactive UIs (card controls, async story generation, TTS, tweaks) are better served by a component framework than Jinja2 templates or string concatenation.
 
 **Structure**:
 ```
+story_ui/src/             — Svelte 5 + TypeScript source for story dialog
+  components/             — UI components (NormalMode, HoboMode, CardList, etc.)
+  lib/                    — bridge.ts, async-jobs.ts, types.ts
+settings_ui/src/          — Svelte 5 + TypeScript source for settings dialog
+
 templates/
-  story/                 — story generator UI
-    story_generator.html  — complete UI with word tags, button, and JS
-  components/            — reusable components
-    card_tag.html         — single word tag with remove button
+  story_svelte/           — compiled story bundle (story_bundle.js, story_bundle.css)
+  settings/               — compiled settings bundle (settings_bundle.js, settings_bundle.css)
 ```
 
+**How it works**: Python builds a `window.__INITIAL_STATE__` JSON object (`story_initial_state.py`) and inlines the compiled JS+CSS bundle into an HTML shell. The Svelte app mounts on `<div id="app">` and communicates back to Python via the `async_cmd:` bridge pattern.
+
 **Benefits**:
-- Clean separation: Python prepares data, templates handle presentation
-- Easy to modify UI without touching Python
-- Reusable components (e.g., card_tag.html used in loop)
-- Future features just add new templates
+- Component-based UI with reactive state management
+- TypeScript for type safety, ESLint rules enforce bridge discipline
+- Same pattern for both settings and story dialog
+- Bundle files are committed — no Node.js needed for Anki users
 
 **Trade-offs**:
-- Template files must be distributed with add-on
-- Two places to look (Python logic + HTML templates)
+- Requires Node.js for development (`python3 scripts/dev.py setup`)
+- Must rebuild bundles after source changes (`python3 scripts/dev.py build`)
 
 ### 6. Background Threading for LLM Calls
 
@@ -241,15 +246,15 @@ See `tests/test_architecture/conftest.py` for layer definitions and `pyproject.t
 
 ### 5. Open Story Dialog
 
-If `show_story_on_congrats` is enabled, `congrats_page.py` calls `StoryWebDialog.open_if_cards(mw, deck_id)`. The class method fetches cards via config defaults — if cards exist it opens the dialog, which renders the `story_generator.html` template in an `AnkiWebView`.
+If `show_story_on_congrats` is enabled, `congrats_page.py` calls `StoryWebDialog.open_if_cards(mw, deck_id)`. The class method fetches cards via config defaults — if cards exist it opens the dialog, which renders the Svelte bundle via `_render_story_html()` in an `AnkiWebView`.
 
 ### 6. User Clicks "Generate Story"
 
-Button's `pycmd('generate_story:[...]')` triggers Anki bridge with selected card IDs as JSON. `StoryWebDialog._on_bridge_cmd()` dispatches via `story_dialog_commands.handle_story_command()`.
+The Svelte UI sends `async_cmd:{"op":"generate_story","payload":{"card_ids":[...]}}` via `bridge.ts`. `StoryWebDialog._on_bridge_cmd()` dispatches via `story_dialog_commands.handle_story_command()` → `_handle_async_cmd()`.
 
 ### 7. Generate Story in Background
 
-`story_dialog_commands` shows status message, spawns background thread that calls `generate_story()` from `story_service.py` (which extracts cards, renders prompt via Jinja2, calls LLM API), then injects response into #story-result via `webview.eval()` on main thread.
+`_handle_async_cmd` spawns a background thread that runs `_op_generate_story()`, which calls `generate_story()` from `story_service.py` (extracts cards, renders prompt via Jinja2, calls LLM API). On completion, it sends the result back to the Svelte UI via `window.onAsyncDone()` on the main thread.
 
 ## Anki Integration Points
 

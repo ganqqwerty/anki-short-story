@@ -29,6 +29,7 @@ export interface TtsProviderConfig {
 
 export interface TtsConfig {
   provider: string;
+  auto_generate: boolean;
   openai: TtsProviderConfig;
   elevenlabs: TtsProviderConfig;
   gemini: TtsProviderConfig;

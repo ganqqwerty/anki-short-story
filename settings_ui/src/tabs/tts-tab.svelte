@@ -39,6 +39,7 @@
   );
 
   let selectedProvider = $state(untrack(() => tts.provider));
+  let autoGenerate = $state(untrack(() => tts.auto_generate ?? true));
 
   // Voice list for current provider
   let voices = $state<VoiceOption[]>([]);
@@ -61,10 +62,16 @@
   function emitChange(): void {
     onchange({
       provider: selectedProvider,
+      auto_generate: autoGenerate,
       openai: _getConfig("openai"),
       elevenlabs: _getConfig("elevenlabs"),
       gemini: _getConfig("gemini"),
     });
+  }
+
+  function handleAutoGenerateToggle(e: Event): void {
+    autoGenerate = (e.target as HTMLInputElement).checked;
+    emitChange();
   }
 
   function _updateProviderField(
@@ -224,6 +231,17 @@
         <option value={p.key}>{p.label}</option>
       {/each}
     </select>
+  </div>
+
+  <div class="field checkbox-field">
+    <label>
+      <input
+        type="checkbox"
+        checked={autoGenerate}
+        onchange={handleAutoGenerateToggle}
+      />
+      Auto-generate audio after story
+    </label>
   </div>
 
   {#if selectedProvider}

@@ -34,11 +34,6 @@ def build_story_initial_state(
     """
     from . import hobo_mode as _hobo
     from ._version import __version__
-    from .story_service import (
-        DEFAULT_PROMPT,
-        build_variable_context,
-        render_story_prompt,
-    )
 
     # --- Card data ---
     cards_data = [
@@ -66,6 +61,7 @@ def build_story_initial_state(
         "card_view_mode": config.get("card_view_mode", "compact"),
         "clickable_words": config.get("clickable_words_in_story", True),
         "tts_configured": bool(tts_provider and tts_has_key),
+        "tts_auto_generate": tts_config.get("auto_generate", True),
         "card_selection": {
             "strategy": card_sel.get("strategy", "most_fails"),
             "days_back": card_sel.get("days_back", 0),
@@ -88,10 +84,7 @@ def build_story_initial_state(
     }
 
     if hobo_state.active:
-        hobo_data = _build_hobo_state(
-            cards, config, hobo_state, render_story_prompt,
-            build_variable_context, DEFAULT_PROMPT,
-        )
+        hobo_data = _build_hobo_state(cards, config, hobo_state)
 
     # --- Tweaks (only for normal mode) ---
     tweaks = config.get("tweaks", []) if not hobo_state.active else []
@@ -110,20 +103,59 @@ def build_story_initial_state(
     return json.dumps(state)
 
 
+def default_initial_state(
+    is_dark_mode: bool = False,
+    version: str = "",
+) -> dict[str, Any]:
+    """Return a safe fallback initial state when build_story_initial_state fails."""
+    return {
+        "cards": [],
+        "tweaks": [],
+        "config": {
+            "card_view_mode": "compact",
+            "clickable_words": True,
+            "tts_configured": False,
+            "tts_auto_generate": True,
+            "card_selection": {
+                "strategy": "most_fails",
+                "days_back": 0,
+                "suspended": "exclude",
+                "limit": 10,
+                "randomize_order": True,
+            },
+        },
+        "hobo_mode": {
+            "active": False,
+            "reason": "",
+            "prompt": "",
+            "provider_urls": [],
+            "prompt_too_long": False,
+            "prompt_length": 0,
+            "video_url": "",
+        },
+        "fsrs_enabled": False,
+        "unmapped_note_types": [],
+        "is_dark_mode": is_dark_mode,
+        "version": version,
+    }
+
+
 def _build_hobo_state(
     cards: list[dict[str, Any]],
     config: dict[str, Any],
     hobo_state: Any,
-    render_story_prompt: Any,
-    build_variable_context: Any,
-    default_prompt: str,
 ) -> dict[str, Any]:
     """Build the hobo_mode sub-object for initial state."""
     from . import hobo_mode as _hobo
+    from .story_service import (
+        DEFAULT_PROMPT,
+        build_variable_context,
+        render_story_prompt,
+    )
 
     template_str = config.get("llm", {}).get("prompt_template", "")
     if not template_str:
-        template_str = default_prompt
+        template_str = DEFAULT_PROMPT
 
     variable_context = build_variable_context(config)
     rendered_prompt = render_story_prompt(

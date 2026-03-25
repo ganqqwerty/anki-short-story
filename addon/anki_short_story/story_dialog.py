@@ -66,19 +66,10 @@ def _render_story_html(
         )
     except Exception:
         logger.exception("build_story_initial_state failed, using fallback")
-        initial_state_json = json.dumps({
-            "cards": [], "tweaks": [],
-            "config": {"card_view_mode": "compact", "clickable_words": True,
-                       "tts_configured": False,
-                       "card_selection": {"strategy": "most_fails", "days_back": 0,
-                                         "suspended": "exclude", "limit": 10,
-                                         "randomize_order": True}},
-            "hobo_mode": {"active": False, "reason": "", "prompt": "",
-                         "provider_urls": [], "prompt_too_long": False,
-                         "prompt_length": 0, "video_url": ""},
-            "fsrs_enabled": False, "unmapped_note_types": [],
-            "is_dark_mode": is_dark_mode, "version": __version__,
-        })
+        from .story_initial_state import default_initial_state
+        initial_state_json = json.dumps(
+            default_initial_state(is_dark_mode, __version__),
+        )
 
     initial_state_json = initial_state_json.replace("</script>", "<\\/script>")
 

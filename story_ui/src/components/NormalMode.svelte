@@ -48,7 +48,7 @@
       conversation = result.conversation;
       statusMessage = "";
 
-      if (config.tts_configured) {
+      if (config.tts_configured && config.tts_auto_generate) {
         await generateTts(result.story);
       }
     } catch (e) {
@@ -78,7 +78,7 @@
       conversation = result.conversation;
       statusMessage = "";
 
-      if (config.tts_configured) {
+      if (config.tts_configured && config.tts_auto_generate) {
         await generateTts(result.story);
       }
     } catch (e) {

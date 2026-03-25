@@ -138,6 +138,11 @@
                     "description": "TTS provider to use. Empty string disables TTS.",
                     "examples": ["", "openai"]
                 },
+                "auto_generate": {
+                    "type": "boolean",
+                    "description": "Automatically generate TTS audio after story generation or tweaking.",
+                    "examples": [true, false]
+                },
                 "openai": {
                     "type": "object",
                     "description": "OpenAI TTS provider settings.",
@@ -208,7 +213,7 @@
                     "additionalProperties": false
                 }
             },
-            "required": ["provider", "openai", "elevenlabs", "gemini"],
+            "required": ["provider", "auto_generate", "openai", "elevenlabs", "gemini"],
             "additionalProperties": false
         },
         "prompt_variables": {
