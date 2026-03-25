@@ -28,9 +28,6 @@ class TestPureModulesNoAnkiImports:
     def test_prompt(self) -> None:
         self._check("prompt")
 
-    def test_templates(self) -> None:
-        self._check("templates")
-
     def test_story_service(self) -> None:
         self._check("story_service")
 

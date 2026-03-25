@@ -17,13 +17,14 @@ After any major refactoring — adding/removing/renaming modules, changing confi
 | `addon/anki_short_story/` | The add-on package (Python source) |
 | `addon/anki_short_story/settings/` | Settings dialog package (QDialog shell + Svelte bridge) |
 | `addon/anki_short_story/settings/auto_mapping/` | LLM-based automatic field mapping |
-| `addon/anki_short_story/templates/` | Jinja2 HTML templates (story UI, components) |
+| `addon/anki_short_story/templates/` | Svelte build output (settings + story bundles) |
 | `addon/anki_short_story/vendor/` | Bundled dependencies (Jinja2, MarkupSafe) |
 | `tests/` | Unit + architecture tests |
 | `tests/test_architecture/` | Architecture boundary enforcement (14 active rules) |
 | `e2e/` | End-to-end tests (real Qt widgets, real Anki runtime) |
 | `scripts/` | `dev.py` (task runner), `release.py` (build .ankiaddon) |
 | `settings_ui/` | Svelte 5 + TypeScript source for settings UI |
+| `story_ui/` | Svelte 5 + TypeScript source for story dialog UI |
 
 ## Key facts
 
