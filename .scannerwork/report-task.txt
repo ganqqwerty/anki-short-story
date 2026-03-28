@@ -2,5 +2,5 @@ projectKey=anki-short-story
 serverUrl=http://localhost:9000
 serverVersion=26.2.0.119303
 dashboardUrl=http://localhost:9000/dashboard?id=anki-short-story
-gitceTaskId=c3c1bd97-6634-4226-ad02-df2e899e0b6c
-ceTaskUrl=http://localhost:9000/api/ce/task?id=c3c1bd97-6634-4226-ad02-df2e899e0b6c
+ceTaskId=c79d4770-52c5-4be2-8503-f1f38e12d227
+ceTaskUrl=http://localhost:9000/api/ce/task?id=c79d4770-52c5-4be2-8503-f1f38e12d227

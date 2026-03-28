@@ -79,7 +79,7 @@ Use `python3 scripts/dev.py check` for the full QC suite, or `/test` for the Cla
 | Type checker | `python3 scripts/dev.py typecheck` |
 | Config schema | `python3 scripts/dev.py config-schema` |
 
-**A feature is NOT complete until e2e tests pass.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests — but does NOT run e2e tests. You must run `python3 scripts/dev.py test-e2e` separately and confirm all pass before considering any feature done.
+**A feature is NOT complete until you ran e2e tests and all of them pass.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests — but does NOT run e2e tests. You must run `python3 scripts/dev.py test-e2e` separately and confirm all pass before considering any feature done. working e2e test is one of the core criteria for completeness. 
 
 **Available skills**: `/test` (full QC suite + coverage), `/doc-maintain` (audit docs after refactoring), `/add-dep` (add or update a dependency).
 
