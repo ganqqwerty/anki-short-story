@@ -253,6 +253,76 @@ describe("FieldsTab", () => {
     });
   });
 
+  describe("search filtering", () => {
+    function renderWithBothNoteTypes() {
+      return render(FieldsTab, {
+        noteTypes: NOTE_TYPES,
+        mappings: {},
+        llm: DEFAULT_LLM,
+        onchange: vi.fn(),
+      });
+    }
+
+    it("filters note types by name", async () => {
+      renderWithBothNoteTypes();
+      const input = screen.getByPlaceholderText("Search note types...");
+      await fireEvent.input(input, { target: { value: "Basic" } });
+      await tick();
+
+      expect(screen.queryByText("Basic")).toBeInTheDocument();
+      expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    });
+
+    it("filters by field name by default", async () => {
+      renderWithBothNoteTypes();
+      const input = screen.getByPlaceholderText("Search note types...");
+      await fireEvent.input(input, { target: { value: "Example" } });
+      await tick();
+
+      // NT2 has "Example" field, NT1 does not
+      expect(screen.queryByText("Advanced")).toBeInTheDocument();
+      expect(screen.queryByText("Basic")).not.toBeInTheDocument();
+    });
+
+    it("checkbox restricts search to note type name only", async () => {
+      renderWithBothNoteTypes();
+      const input = screen.getByPlaceholderText("Search note types...");
+      const checkbox = screen.getByLabelText(/note type only/i);
+
+      await fireEvent.click(checkbox);
+      await fireEvent.input(input, { target: { value: "Example" } });
+      await tick();
+
+      // No note type is named "Example", so neither should appear
+      expect(screen.queryByText("Basic")).not.toBeInTheDocument();
+      expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    });
+
+    it("empty search shows all note types", async () => {
+      renderWithBothNoteTypes();
+      const input = screen.getByPlaceholderText("Search note types...");
+
+      // Type something, then clear
+      await fireEvent.input(input, { target: { value: "Basic" } });
+      await tick();
+      await fireEvent.input(input, { target: { value: "" } });
+      await tick();
+
+      expect(screen.queryByText("Basic")).toBeInTheDocument();
+      expect(screen.queryByText("Advanced")).toBeInTheDocument();
+    });
+
+    it("search is case-insensitive", async () => {
+      renderWithBothNoteTypes();
+      const input = screen.getByPlaceholderText("Search note types...");
+      await fireEvent.input(input, { target: { value: "basic" } });
+      await tick();
+
+      expect(screen.queryByText("Basic")).toBeInTheDocument();
+      expect(screen.queryByText("Advanced")).not.toBeInTheDocument();
+    });
+  });
+
   it("shows error message on auto-detect failure", async () => {
     render(FieldsTab, {
       noteTypes: [NT1],

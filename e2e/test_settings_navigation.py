@@ -156,3 +156,75 @@ class TestSettingsNavigation:
 
         dialog.close()
         QApplication.processEvents()
+
+    def test_fields_tab_search_filters_note_types(self, anki_mw, qtbot) -> None:
+        """Search bar on Fields tab filters note type cards in the DOM."""
+        from anki_short_story.settings import SettingsDialog
+
+        dialog = SettingsDialog(anki_mw)
+        qtbot.addWidget(dialog)
+        dialog.show()
+        QApplication.processEvents()
+
+        _wait_for_tabs(dialog)
+
+        # Navigate to "Fields for the stories" tab (index 2)
+        dialog._webview.eval(
+            "document.querySelectorAll('.tab-btn')[2].click()"
+        )
+        QApplication.processEvents()
+        time.sleep(0.3)
+
+        # Count initial note-type-group elements
+        total_count: list = []
+        dialog._webview.page().runJavaScript(
+            "document.querySelectorAll('.note-type-group').length",
+            lambda n: total_count.append(n),
+        )
+        qtbot.waitUntil(lambda: bool(total_count), timeout=3000)
+        initial = total_count[-1]
+
+        # Type an unlikely search term to filter everything out
+        dialog._webview.eval(
+            "(() => {"
+            "  const input = document.querySelector('.search-input');"
+            "  input.value = 'ZZZZUNLIKELYNOTYPENAME';"
+            "  input.dispatchEvent(new Event('input', {bubbles: true}));"
+            "})()"
+        )
+        QApplication.processEvents()
+        time.sleep(0.3)
+
+        filtered_count: list = []
+        dialog._webview.page().runJavaScript(
+            "document.querySelectorAll('.note-type-group').length",
+            lambda n: filtered_count.append(n),
+        )
+        qtbot.waitUntil(lambda: bool(filtered_count), timeout=3000)
+        assert filtered_count[-1] == 0, (
+            f"Expected 0 note types after filtering, got {filtered_count[-1]}"
+        )
+
+        # Clear search — all note types should reappear
+        dialog._webview.eval(
+            "(() => {"
+            "  const input = document.querySelector('.search-input');"
+            "  input.value = '';"
+            "  input.dispatchEvent(new Event('input', {bubbles: true}));"
+            "})()"
+        )
+        QApplication.processEvents()
+        time.sleep(0.3)
+
+        restored_count: list = []
+        dialog._webview.page().runJavaScript(
+            "document.querySelectorAll('.note-type-group').length",
+            lambda n: restored_count.append(n),
+        )
+        qtbot.waitUntil(lambda: bool(restored_count), timeout=3000)
+        assert restored_count[-1] == initial, (
+            f"Expected {initial} note types after clearing search, got {restored_count[-1]}"
+        )
+
+        dialog.close()
+        QApplication.processEvents()

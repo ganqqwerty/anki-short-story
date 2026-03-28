@@ -11,11 +11,12 @@ Can also be run standalone for manual development testing with the "Local
 
 from __future__ import annotations
 
-import collections
 import http.server
 import json
 import threading
 from typing import Any
+
+_DEFAULT_RESPONSE: tuple = ("ok", "Es war einmal ein Test.")
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -38,8 +39,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.rfile.read(content_length)
 
         llm_server = self.server  # type: ignore[assignment]
-        queue: collections.deque[tuple] = llm_server.queue
-        item: tuple = queue.popleft() if queue else ("ok", "Es war einmal ein Test.")
+        item: tuple = llm_server.response
 
         kind = item[0]
         if kind == "ok":
@@ -64,11 +64,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 
 class _LLMHTTPServer(http.server.HTTPServer):
-    """HTTPServer that carries a shared response queue."""
+    """HTTPServer that carries a sticky response (not a queue)."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self.queue: collections.deque[tuple] = collections.deque()
+        self.response: tuple = _DEFAULT_RESPONSE
 
 
 class LocalLLMServer:
@@ -82,9 +82,10 @@ class LocalLLMServer:
         # ... make HTTP calls to server.base_url ...
         server.stop()
 
-    Each call to ``set_response`` or ``set_error`` enqueues one item.  If the
-    queue is empty when a request arrives, the server returns the default
-    success response.
+    Responses are *sticky*: every request gets the same response until
+    ``set_response``, ``set_error``, or ``reset`` is called.  This avoids
+    race conditions when a session-scoped server is shared across
+    function-scoped tests with background daemon threads.
     """
 
     def __init__(self) -> None:
@@ -108,19 +109,19 @@ class LocalLLMServer:
             self._thread.join(timeout=5)
 
     def set_response(self, content: str) -> None:
-        """Enqueue a 200 OK response with *content* as the assistant message."""
+        """Set the sticky 200 OK response with *content* as the assistant message."""
         assert self._server is not None
-        self._server.queue.append(("ok", content))
+        self._server.response = ("ok", content)
 
     def set_error(self, status: int, body: dict) -> None:
-        """Enqueue an HTTP error response with *status* and JSON *body*."""
+        """Set the sticky HTTP error response with *status* and JSON *body*."""
         assert self._server is not None
-        self._server.queue.append(("error", status, body))
+        self._server.response = ("error", status, body)
 
     def reset(self) -> None:
-        """Drain the response queue so the next request gets the default."""
+        """Restore the default success response."""
         if self._server is not None:
-            self._server.queue.clear()
+            self._server.response = _DEFAULT_RESPONSE
 
     @property
     def base_url(self) -> str:
