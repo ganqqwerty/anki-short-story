@@ -199,6 +199,39 @@ class TestOpenBrowserAndSettings:
         mock_timer.singleShot.assert_called_once()
         assert mock_timer.singleShot.call_args[0][0] == 0
 
+    def test_handle_open_settings_calls_on_settings_closed(self):
+        """After settings dialog closes, the on_settings_closed callback fires."""
+        from anki_short_story.story_dialog_commands import _handle_open_settings
+
+        mock_timer = MagicMock()
+        reload_cb = MagicMock()
+
+        with patch.dict(sys.modules, {"aqt.qt": MagicMock(QTimer=mock_timer)}):
+            _handle_open_settings(on_settings_closed=reload_cb)
+
+        # Extract the deferred callback
+        callback = mock_timer.singleShot.call_args[0][1]
+
+        with patch("anki_short_story.settings.SettingsDialog") as mock_sd:
+            callback()
+            mock_sd.assert_called_once()
+            mock_sd.return_value.exec.assert_called_once()
+            reload_cb.assert_called_once()
+
+    def test_handle_open_settings_no_callback_when_none(self):
+        """No error when on_settings_closed is None."""
+        from anki_short_story.story_dialog_commands import _handle_open_settings
+
+        mock_timer = MagicMock()
+
+        with patch.dict(sys.modules, {"aqt.qt": MagicMock(QTimer=mock_timer)}):
+            _handle_open_settings(on_settings_closed=None)
+
+        callback = mock_timer.singleShot.call_args[0][1]
+
+        with patch("anki_short_story.settings.SettingsDialog"):
+            callback()  # Should not raise
+
 
 class TestGetTtsTempDir:
     """Test _get_tts_temp_dir."""

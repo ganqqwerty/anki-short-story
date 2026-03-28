@@ -54,6 +54,7 @@ def handle_story_command(
     cmd: str,
     eval_fn: Callable[[str], None],
     deck_id: int | None = None,
+    on_settings_closed: Callable[[], None] | None = None,
 ) -> bool:
     """Parse a story dialog pycmd command and dispatch to the appropriate handler.
 
@@ -62,6 +63,8 @@ def handle_story_command(
         eval_fn: Callable to evaluate JavaScript in the webview
                  (e.g. self.webview.eval).
         deck_id: Current deck ID, needed for story generation.
+        on_settings_closed: Optional callback invoked after the settings
+            dialog closes (save or cancel), used to reload the story UI.
 
     Returns:
         True if the command was handled, False otherwise.
@@ -71,7 +74,7 @@ def handle_story_command(
         return True
 
     if cmd == "open_settings":
-        _handle_open_settings()
+        _handle_open_settings(on_settings_closed)
         return True
 
     if cmd == "toggle_view_mode":
@@ -120,12 +123,17 @@ def _handle_toggle_view_mode() -> None:
     logger.info("Toggled card_view_mode: %s -> %s", current, new_mode)
 
 
-def _handle_open_settings() -> None:
-    """Open the add-on settings dialog.
+def _handle_open_settings(
+    on_settings_closed: Callable[[], None] | None = None,
+) -> None:
+    """Open the add-on settings dialog, then reload the story UI.
 
     Deferred to the next event loop tick because this is called from a
     webview bridge callback — calling exec() directly from a bridge
     handler prevents the new webview from loading its HTML.
+
+    After the settings dialog closes (save or cancel), *on_settings_closed*
+    is invoked so config changes take effect immediately.
     """
     logger.debug("Opening settings dialog")
     from aqt import mw
@@ -136,6 +144,10 @@ def _handle_open_settings() -> None:
 
         dialog = SettingsDialog(mw)
         dialog.exec()
+
+        if on_settings_closed is not None:
+            logger.debug("Reloading story dialog after settings change")
+            on_settings_closed()
 
     QTimer.singleShot(0, _open)
 

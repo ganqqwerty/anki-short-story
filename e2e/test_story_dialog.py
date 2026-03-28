@@ -331,3 +331,125 @@ class TestDetailedViewMode:
             "card_view_mode": "compact",
             "always_show_hobo_mode": False,
         })
+
+
+# ---------------------------------------------------------------------------
+# Tests: settings round-trip reload
+# ---------------------------------------------------------------------------
+
+class TestSettingsRoundTripReload:
+    """Verify the story dialog reloads after settings dialog closes."""
+
+    ADDON_ID = "1000000001"
+
+    def _set_config(self, anki_mw, overrides: dict) -> None:
+        config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
+        config.update(overrides)
+        anki_mw.addonManager.writeConfig(self.ADDON_ID, config)
+
+    def test_story_reloads_after_settings_close(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """Opening settings and closing reloads the story dialog HTML."""
+        from aqt.webview import AnkiWebView
+
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+        dialog = StoryWebDialog._instance
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        # Track setHtml calls after initial load
+        reload_calls: list[str] = []
+        original_setHtml = AnkiWebView.setHtml
+
+        def capturing_setHtml(self, html, context=None):
+            reload_calls.append(html)
+            if context is None:
+                original_setHtml(self, html)
+            else:
+                original_setHtml(self, html, context)
+
+        # Mock SettingsDialog.exec to return immediately (simulates save/cancel)
+        with (
+            patch.object(AnkiWebView, "setHtml", capturing_setHtml),
+            patch("anki_short_story.settings.SettingsDialog"),
+        ):
+            dialog._on_bridge_cmd("open_settings")
+            # The command is deferred via QTimer.singleShot(0, ...)
+            QApplication.processEvents()
+            qtbot.waitUntil(lambda: len(reload_calls) > 0, timeout=3000)
+
+        assert len(reload_calls) >= 1, "Story dialog should have been reloaded"
+        assert "window.__INITIAL_STATE__" in reload_calls[-1]
+
+        dialog.close()
+        QApplication.processEvents()
+
+    def test_unmapped_warning_clears_after_mapping_in_settings(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """Unmapped note types warning disappears after mapping in settings."""
+        from aqt.webview import AnkiWebView
+
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        model_id = collection_with_cards["model_id"]
+
+        # Remove mappings so note type appears unmapped
+        config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
+        saved_mapping = config["mappings"].pop(model_id, None)
+        anki_mw.addonManager.writeConfig(self.ADDON_ID, config)
+
+        try:
+            StoryWebDialog.open_if_cards(
+                anki_mw, collection_with_cards["deck_id"],
+            )
+            dialog = StoryWebDialog._instance
+            assert dialog is not None
+            qtbot.addWidget(dialog)
+
+            # Verify unmapped warning is present in initial state
+            assert len(dialog.unmapped_note_types) > 0
+            assert "TestLang" in dialog.unmapped_note_types
+
+            # Simulate: user maps the note type in settings, saves, dialog closes
+            # Restore mappings in config (as if user did it in settings UI)
+            config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
+            config["mappings"][model_id] = saved_mapping
+            anki_mw.addonManager.writeConfig(self.ADDON_ID, config)
+
+            # Track the reloaded HTML
+            reload_calls: list[str] = []
+            original_setHtml = AnkiWebView.setHtml
+
+            def capturing_setHtml(self, html, context=None):
+                reload_calls.append(html)
+                if context is None:
+                    original_setHtml(self, html)
+                else:
+                    original_setHtml(self, html, context)
+
+            with (
+                patch.object(AnkiWebView, "setHtml", capturing_setHtml),
+                patch("anki_short_story.settings.SettingsDialog"),
+            ):
+                dialog._on_bridge_cmd("open_settings")
+                QApplication.processEvents()
+                qtbot.waitUntil(lambda: len(reload_calls) > 0, timeout=3000)
+
+            # After reload, unmapped_note_types should be empty
+            state = _extract_initial_state(reload_calls[-1])
+            assert state["unmapped_note_types"] == [], (
+                f"Expected empty unmapped_note_types after mapping, "
+                f"got {state['unmapped_note_types']}"
+            )
+
+            dialog.close()
+            QApplication.processEvents()
+        finally:
+            # Restore original config
+            config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
+            config["mappings"][model_id] = saved_mapping
+            anki_mw.addonManager.writeConfig(self.ADDON_ID, config)

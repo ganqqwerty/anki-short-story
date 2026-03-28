@@ -91,4 +91,10 @@ describe("App", () => {
     render(App);
     expect(screen.getByText("No cards to display.")).toBeInTheDocument();
   });
+
+  it("renders settings gear button in header", () => {
+    window.__INITIAL_STATE__ = makeInitialState();
+    render(App);
+    expect(screen.getByTitle("Settings")).toBeInTheDocument();
+  });
 });

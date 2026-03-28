@@ -163,10 +163,27 @@ class StoryWebDialog(QDialog):
         self._load_ui()
 
     def _load_ui(self) -> None:
-        """Render and load the story Svelte UI."""
+        """Render and load the story Svelte UI.
+
+        Re-fetches cards and unmapped note types from the database so that
+        config changes (e.g. new field mappings added in settings) are
+        reflected immediately.
+        """
         config = mw.addonManager.getConfig(
             mw.addonManager.addonFromModule(__name__),
         ) or {}
+
+        from .story_service import get_cards_for_story_with_strategy
+
+        card_sel = config.get("card_selection", {})
+        self.cards, self.unmapped_note_types = get_cards_for_story_with_strategy(
+            mw.col,
+            config,
+            strategy=card_sel.get("strategy", "most_fails"),
+            days_back=card_sel.get("days_back", 0),
+            suspended=card_sel.get("suspended", "exclude"),
+            deck_id=self.deck_id,
+        )
 
         html = _render_story_html(
             self.cards, config, self.deck_id, self.unmapped_note_types,
@@ -183,7 +200,10 @@ class StoryWebDialog(QDialog):
         from .story_dialog_commands import handle_story_command
 
         logger.debug("StoryWebDialog bridge received: %s", cmd[:80])
-        handle_story_command(cmd, self.webview.eval, deck_id=self.deck_id)
+        handle_story_command(
+            cmd, self.webview.eval, deck_id=self.deck_id,
+            on_settings_closed=self._load_ui,
+        )
 
     def closeEvent(self, event: object) -> None:
         """Clean up TTS temp files and clear singleton instance."""
