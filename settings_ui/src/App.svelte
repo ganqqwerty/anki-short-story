@@ -19,6 +19,7 @@
     ValidationResultPayload,
   } from "$lib/types.js";
   import AiTab from "./tabs/ai-tab.svelte";
+  import AnnotatedTab from "./tabs/annotated-tab.svelte";
   import FieldsTab from "./tabs/fields-tab.svelte";
   import PromptTab from "./tabs/prompt-tab.svelte";
   import TtsTab from "./tabs/tts-tab.svelte";
@@ -55,6 +56,7 @@
     { id: "tts", label: "Text-to-Speech" },
     { id: "params", label: "Story generation params" },
     { id: "tweaks", label: "Tweak buttons" },
+    { id: "annotated", label: "Annotated mode" },
   ] as const;
 
   type TabId = (typeof TABS)[number]["id"];
@@ -151,7 +153,6 @@
         cardSelection={config.card_selection}
         showStoryOnCongrats={config.show_story_on_congrats}
         debugLogging={config.debug_logging}
-        clickableWords={config.clickable_words_in_story}
         alwaysHoboMode={config.always_show_hobo_mode}
         cardViewMode={config.card_view_mode}
         logFilePath={initialState.log_file_path}
@@ -160,7 +161,6 @@
           config.card_selection = p.cardSelection;
           config.show_story_on_congrats = p.showStoryOnCongrats;
           config.debug_logging = p.debugLogging;
-          config.clickable_words_in_story = p.clickableWords;
           config.always_show_hobo_mode = p.alwaysHoboMode;
           config.card_view_mode = p.cardViewMode;
         }}
@@ -171,6 +171,23 @@
         llm={config.llm}
         defaultTweaks={initialState.config.tweaks}
         onchange={(t) => { config.tweaks = t; }}
+      />
+    {:else if activeTab === "annotated"}
+      <AnnotatedTab
+        annotatedMode={config.annotated_mode ?? false}
+        targetLanguage={config.target_language ?? ""}
+        translationLanguage={config.translation_language ?? ""}
+        tooltipTrigger={config.tooltip_trigger ?? "click"}
+        providerSupportsStructuredOutput={
+          initialState.providers.find((p) => p.key === config.llm.provider)
+            ?.supports_structured_output ?? false
+        }
+        onchange={(s) => {
+          config.annotated_mode = s.annotatedMode;
+          config.target_language = s.targetLanguage;
+          config.translation_language = s.translationLanguage;
+          config.tooltip_trigger = s.tooltipTrigger;
+        }}
       />
     {/if}
   </main>

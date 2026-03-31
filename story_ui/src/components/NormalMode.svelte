@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type { Card, Message, StoryConfig, StoryGenerateResult, TtsReadyResult, Tweak } from "$lib/types.js";
+  import type { AnnotatedStory, Card, CardMap, Message, StoryConfig, StoryGenerateResult, TtsReadyResult, Tweak } from "$lib/types.js";
   import { startAsyncOp } from "$lib/async-jobs.js";
   import { ttsDownload } from "$lib/bridge.js";
   import { logger } from "$lib/logger.js";
   import { ttsState, loadAudio, setFilePath, play as ttsPlay, stop as ttsStop, invalidate as ttsInvalidate } from "$lib/tts-player.svelte.js";
+  import AnnotatedStoryComponent from "./AnnotatedStory.svelte";
   import GenerateButton from "./GenerateButton.svelte";
   import StoryResult from "./StoryResult.svelte";
   import TweakButtons from "./TweakButtons.svelte";
@@ -22,10 +23,13 @@
   let isTweaking = $state(false);
   let statusMessage = $state("");
   let storyHtml = $state("");
+  let storyData = $state<AnnotatedStory | undefined>();
+  let cardMap = $state<CardMap | undefined>();
+  let isAnnotated = $state(false);
   let conversation = $state<Message[] | null>(null);
   let ttsStatusMessage = $state("");
 
-  let hasStory = $derived(storyHtml.length > 0);
+  let hasStory = $derived(storyHtml.length > 0 || storyData != null);
 
   async function handleGenerate(): Promise<void> {
     const cardIds = getVisibleCardIds();
@@ -34,6 +38,9 @@
     isGenerating = true;
     statusMessage = "Preparing...";
     storyHtml = "";
+    storyData = undefined;
+    cardMap = undefined;
+    isAnnotated = false;
     conversation = null;
     ttsInvalidate();
 
@@ -45,11 +52,15 @@
       ) as StoryGenerateResult;
 
       storyHtml = result.story;
+      storyData = result.story_data;
+      cardMap = result.card_map;
+      isAnnotated = result.annotated ?? false;
       conversation = result.conversation;
       statusMessage = "";
 
+      const ttsText = result.story_text ?? result.story;
       if (config.tts_configured && config.tts_auto_generate) {
-        await generateTts(result.story);
+        await generateTts(ttsText);
       }
     } catch (e) {
       statusMessage = e instanceof Error ? e.message : "Generation failed";
@@ -75,11 +86,15 @@
       ) as StoryGenerateResult;
 
       storyHtml = result.story;
+      storyData = result.story_data;
+      cardMap = result.card_map;
+      isAnnotated = result.annotated ?? false;
       conversation = result.conversation;
       statusMessage = "";
 
+      const ttsText = result.story_text ?? result.story;
       if (config.tts_configured && config.tts_auto_generate) {
-        await generateTts(result.story);
+        await generateTts(ttsText);
       }
     } catch (e) {
       statusMessage = e instanceof Error ? e.message : "Tweak failed";
@@ -130,11 +145,15 @@
     ongenerate={handleGenerate}
   />
 
-  <StoryResult
-    {storyHtml}
-    {cards}
-    clickableWords={config.clickable_words}
-  />
+  {#if isAnnotated && storyData}
+    <AnnotatedStoryComponent storyData={storyData} {cardMap} />
+  {:else}
+    <StoryResult
+      {storyHtml}
+      {cards}
+      clickableWords={config.clickable_words}
+    />
+  {/if}
 
   {#if hasStory}
     <TweakButtons

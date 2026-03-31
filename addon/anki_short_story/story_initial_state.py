@@ -59,7 +59,7 @@ def build_story_initial_state(
 
     story_config = {
         "card_view_mode": config.get("card_view_mode", "compact"),
-        "clickable_words": config.get("clickable_words_in_story", True),
+        "clickable_words": not config.get("annotated_mode", False),
         "tts_configured": bool(tts_provider and tts_has_key),
         "tts_auto_generate": tts_config.get("auto_generate", True),
         "card_selection": {

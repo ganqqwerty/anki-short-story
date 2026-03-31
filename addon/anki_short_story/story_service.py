@@ -7,10 +7,27 @@ reused by different UI contexts (congrats page, reviewer menu, etc.).
 
 from __future__ import annotations
 
+import json
 import logging
 import random
+import threading
+from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Thread-local storage for annotated data passing between generate_story
+# and _op_generate_story (which run on the same background thread).
+_tls = threading.local()
+
+
+def get_last_story_data() -> dict[str, Any] | None:
+    """Return the last annotated story data from generate_story, or None."""
+    return getattr(_tls, "last_story_data", None)
+
+
+def get_last_card_map() -> dict[int, dict[str, str]] | None:
+    """Return the last card map from generate_story, or None."""
+    return getattr(_tls, "last_card_map", None)
 
 # Default prompt template used when user hasn't configured a custom one
 DEFAULT_PROMPT = """Please create a short story with the words I need to learn.
@@ -188,6 +205,12 @@ def generate_story(
         logger.debug("generate_story: No API key configured")
         return None, None, "API key not configured. Open Settings to add it.", False
 
+    if config.get("annotated_mode"):
+        if not config.get("target_language"):
+            return None, None, "Annotated mode requires target_language. Set it in Settings \u2192 Annotated mode tab.", False
+        if not config.get("translation_language"):
+            return None, None, "Annotated mode requires translation_language. Set it in Settings \u2192 Annotated mode tab.", False
+
     if card_data is None:
         card_data, _unmapped = _fetch_card_data(col, config, deck_id)
         logger.debug("queried card_data: %d cards", len(card_data))
@@ -219,19 +242,74 @@ def generate_story(
             "Reduce card count or increase the limit in Settings → AI tab."
         ), False
 
+    # Inject structured output schema for annotated mode
+    if config.get("annotated_mode"):
+        from .annotated_schema import ANNOTATED_STORY_SCHEMA
+        llm_config = {**llm_config, "structured_output": {"schema": ANNOTATED_STORY_SCHEMA}}
+
     result = call_llm_v2(prompt, llm_config)
 
     if result.error:
         logger.debug("generate_story: LLM call failed: %s", result.error)
+        _tls.last_story_data = None
+        _tls.last_card_map = None
         return None, prompt, str(result.error), False
 
     if result.content is None:
         logger.debug("generate_story: Empty response from LLM")
+        _tls.last_story_data = None
+        _tls.last_card_map = None
         return None, prompt, "Empty response from LLM", False
 
     logger.info("Story generation completed: %d cards, %d chars, truncated=%s",
                 len(card_data), len(result.content), result.truncated)
+
+    if config.get("annotated_mode"):
+        return _process_annotated_response(
+            result.content, prompt, result.truncated, card_data,
+        )
+
+    _tls.last_story_data = None
+    _tls.last_card_map = None
     return result.content, prompt, None, result.truncated
+
+
+def _process_annotated_response(
+    content: str,
+    prompt: str | None,
+    truncated: bool,
+    card_data: list[dict],
+) -> tuple[str | None, str | None, str | None, bool]:
+    """Parse, validate, mark, and resolve card links for annotated response."""
+    from .annotated_parsing import mark_sentences, reconstruct_story_text
+    from .annotated_schema import validate_annotated_response
+    from .card_linker import build_card_map, resolve_card_links
+    from .llm import strip_llm_fences
+
+    raw = strip_llm_fences(content)
+    try:
+        story_data = json.loads(raw)
+    except json.JSONDecodeError:
+        logger.debug("Annotated mode: invalid JSON from LLM")
+        _tls.last_story_data = None
+        _tls.last_card_map = None
+        return None, prompt, "Annotated mode: LLM returned invalid JSON.", False
+
+    try:
+        validate_annotated_response(story_data)
+    except ValueError as e:
+        logger.debug("Annotated mode: schema validation failed: %s", e)
+        _tls.last_story_data = None
+        _tls.last_card_map = None
+        return None, prompt, f"Annotated mode: Invalid response schema: {e}", False
+
+    marked = mark_sentences(story_data)
+    resolved = resolve_card_links(marked, card_data)
+    plain_text = reconstruct_story_text(resolved)
+
+    _tls.last_story_data = resolved
+    _tls.last_card_map = build_card_map(card_data)
+    return plain_text, prompt, None, truncated
 
 
 def refine_story(
@@ -338,6 +416,16 @@ def build_variable_context(config: dict) -> dict[str, str]:
             # Normalize display name to a valid Jinja2 identifier (spaces → underscores)
             jinja_key = name.replace(" ", "_")
             context[jinja_key] = random.choice(values)
+
+    # Annotated mode: inject target_language and translation_language as template variables
+    if config.get("annotated_mode"):
+        tl = config.get("target_language", "")
+        if tl:
+            context["target_language"] = tl
+        tr = config.get("translation_language", "")
+        if tr:
+            context["translation_language"] = tr
+
     return context
 
 

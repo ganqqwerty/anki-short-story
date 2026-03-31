@@ -27,10 +27,11 @@ _TAB_LABELS = [
     "Text-to-Speech",
     "Story generation params",
     "Tweak buttons",
+    "Annotated mode",
 ]
 
 
-def _wait_for_tabs(dialog, n_expected: int = 6, timeout_s: float = 5.0) -> None:
+def _wait_for_tabs(dialog, n_expected: int = 7, timeout_s: float = 5.0) -> None:
     """Poll until n_expected .tab-btn elements appear in the webview DOM.
 
     AnkiWebView loads content via its internal HTTP server; the Svelte app

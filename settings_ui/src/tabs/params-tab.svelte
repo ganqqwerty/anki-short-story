@@ -7,7 +7,6 @@
     cardSelection: CardSelection;
     showStoryOnCongrats: boolean;
     debugLogging: boolean;
-    clickableWords: boolean;
     alwaysHoboMode: boolean;
     cardViewMode: "compact" | "detailed";
   }
@@ -16,7 +15,6 @@
     cardSelection: CardSelection;
     showStoryOnCongrats: boolean;
     debugLogging: boolean;
-    clickableWords: boolean;
     alwaysHoboMode: boolean;
     cardViewMode: "compact" | "detailed";
     logFilePath: string;
@@ -28,7 +26,6 @@
     cardSelection,
     showStoryOnCongrats,
     debugLogging,
-    clickableWords,
     alwaysHoboMode,
     cardViewMode,
     logFilePath,
@@ -42,7 +39,6 @@
   let randomizeOrder = $state(untrack(() => cardSelection.randomize_order));
   let showOnCongrats = $state(untrack(() => showStoryOnCongrats));
   let debugLog = $state(untrack(() => debugLogging));
-  let clickable = $state(untrack(() => clickableWords));
   let hoboMode = $state(untrack(() => alwaysHoboMode));
   let viewMode = $state(untrack(() => cardViewMode));
 
@@ -58,7 +54,6 @@
       },
       showStoryOnCongrats: showOnCongrats,
       debugLogging: debugLog,
-      clickableWords: clickable,
       alwaysHoboMode: hoboMode,
       cardViewMode: viewMode,
     });
@@ -82,11 +77,6 @@
 
   function handleRandomizeChange(): void {
     randomizeOrder = !randomizeOrder;
-    emitChange();
-  }
-
-  function handleClickableChange(): void {
-    clickable = !clickable;
     emitChange();
   }
 
@@ -179,15 +169,6 @@
         onchange={handleRandomizeChange}
       />
       Send words in random order
-    </label>
-
-    <label class="checkbox-row">
-      <input
-        type="checkbox"
-        checked={clickable}
-        onchange={handleClickableChange}
-      />
-      Make vocabulary words clickable in story
     </label>
 
     <label class="checkbox-row">

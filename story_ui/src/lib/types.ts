@@ -54,6 +54,7 @@ export interface StoryConfig {
   tts_configured: boolean;
   tts_auto_generate: boolean;
   card_selection: CardSelectionConfig;
+  annotated_mode?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -69,6 +70,60 @@ export interface StoryInitialState {
   unmapped_note_types: string[];
   is_dark_mode: boolean;
   version: string;
+}
+
+// ---------------------------------------------------------------------------
+// Annotated mode — structured story data
+// ---------------------------------------------------------------------------
+
+export interface AnnotatedToken {
+  word: string;
+  pos:
+    | "NOUN"
+    | "VERB"
+    | "ADJ"
+    | "ADV"
+    | "DET"
+    | "PRON"
+    | "ADP"
+    | "AUX"
+    | "CCONJ"
+    | "SCONJ"
+    | "PART"
+    | "INTJ"
+    | "NUM"
+    | "PUNCT"
+    | "SYM"
+    | "X";
+  translation?: string;
+  lemma?: string;
+  ipa?: string;
+  group?: number;
+  card_id?: number;
+  space_after?: boolean;
+}
+
+export interface AnnotatedGroup {
+  id: number;
+  phrase: string;
+  translation: string;
+}
+
+export interface AnnotatedSentence {
+  original: string;
+  translation: string;
+  tokens: AnnotatedToken[];
+  groups: AnnotatedGroup[];
+  /** Set by the backend after reconstruction validation. */
+  _interactive?: boolean;
+}
+
+export interface AnnotatedParagraph {
+  sentences: AnnotatedSentence[];
+}
+
+export interface AnnotatedStory {
+  paragraphs: AnnotatedParagraph[];
 }
 
 // ---------------------------------------------------------------------------
@@ -101,10 +156,27 @@ export interface AsyncDonePayload {
 // Async operation result types
 // ---------------------------------------------------------------------------
 
+/** Card metadata for tooltip card tab. Keyed by card_id. */
+export interface CardMapEntry {
+  word: string;
+  definition: string;
+  sentence: string;
+}
+
+export type CardMap = Record<number, CardMapEntry>;
+
 export interface StoryGenerateResult {
   story: string;
   conversation: Message[];
   truncated: boolean;
+  /** Present when annotated mode is active. */
+  story_data?: AnnotatedStory;
+  /** Reconstructed plain text for TTS/conversation (annotated mode). */
+  story_text?: string;
+  /** Whether this result was generated in annotated mode. */
+  annotated?: boolean;
+  /** Card metadata for tooltip card tab (annotated mode). */
+  card_map?: CardMap;
 }
 
 export interface CardsRefreshResult {

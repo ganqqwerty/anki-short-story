@@ -19,13 +19,14 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # LLM provider metadata — canonical source (ai_tab.py will be deleted Phase 2)
 # ---------------------------------------------------------------------------
-PROVIDERS: dict[str, dict[str, str]] = {
+PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {
         "label": "OpenAI",
         "api_key_label": "OpenAI API Key:",
         "default_model": "gpt-4o-mini",
         "api_key_url": "https://platform.openai.com/api-keys",
         "pricing_url": "https://openai.com/api/pricing/",
+        "supports_structured_output": True,
     },
     "gemini": {
         "label": "Gemini",
@@ -33,6 +34,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "gemini-2.0-flash",
         "api_key_url": "https://aistudio.google.com/apikey",
         "pricing_url": "https://ai.google.dev/pricing",
+        "supports_structured_output": True,
     },
     "anthropic": {
         "label": "Anthropic",
@@ -40,6 +42,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "claude-sonnet-4-5-20250929",
         "api_key_url": "https://console.anthropic.com/settings/keys",
         "pricing_url": "https://www.anthropic.com/pricing",
+        "supports_structured_output": False,
     },
     "grok": {
         "label": "Grok (xAI)",
@@ -47,6 +50,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "grok-4-1-fast",
         "api_key_url": "https://console.x.ai/",
         "pricing_url": "https://x.ai/api",
+        "supports_structured_output": False,
     },
     "deepseek": {
         "label": "DeepSeek",
@@ -54,6 +58,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "deepseek-chat",
         "api_key_url": "https://platform.deepseek.com/",
         "pricing_url": "https://api-docs.deepseek.com/quick_start/pricing",
+        "supports_structured_output": False,
     },
     "qwen": {
         "label": "Qwen (Alibaba Cloud)",
@@ -61,6 +66,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "qwen-max",
         "api_key_url": "https://bailian.console.aliyun.com/?apiKey=1",
         "pricing_url": "https://www.alibabacloud.com/help/en/model-studio/developer-reference/qwen-vl-plus-api-pricing-details",
+        "supports_structured_output": False,
     },
     "gigachat": {
         "label": "GigaChat (Sber)",
@@ -68,6 +74,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "GigaChat",
         "api_key_url": "https://developers.sber.ru/studio/workspaces",
         "pricing_url": "https://developers.sber.ru/portal/products/gigachat-api",
+        "supports_structured_output": False,
     },
     "local": {
         "label": "Local (test server)",
@@ -75,6 +82,7 @@ PROVIDERS: dict[str, dict[str, str]] = {
         "default_model": "local",
         "api_key_url": "",
         "pricing_url": "",
+        "supports_structured_output": True,
     },
 }
 PROVIDER_KEYS: list[str] = list(PROVIDERS.keys())
@@ -167,7 +175,7 @@ def _build_note_types(mw: Any) -> list[dict[str, Any]]:
     return note_types
 
 
-def _build_providers_list() -> list[dict[str, str]]:
+def _build_providers_list() -> list[dict[str, Any]]:
     """Return list of LLM provider dicts with 'key' field added."""
     return [{"key": k, **v} for k, v in PROVIDERS.items()]
 

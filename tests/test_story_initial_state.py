@@ -22,7 +22,7 @@ def _base_config(**overrides) -> dict:
         "tts": {"provider": "openai", "openai": {"api_key": "sk-tts"}},
         "card_selection": {"strategy": "most_fails", "days_back": 0, "suspended": "exclude", "limit": 10, "randomize_order": True},
         "card_view_mode": "compact",
-        "clickable_words_in_story": True,
+        "annotated_mode": False,
         "always_show_hobo_mode": False,
         "tweaks": [{"label": "Shorter", "prompt": "Make it shorter"}],
     }

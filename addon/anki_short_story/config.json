@@ -1158,7 +1158,10 @@
     ],
     "show_story_on_congrats": true,
     "always_show_hobo_mode": false,
-    "clickable_words_in_story": true,
+    "annotated_mode": false,
+    "target_language": "",
+    "translation_language": "",
+    "tooltip_trigger": "click",
     "card_view_mode": "compact",
     "debug_logging": false,
     "tweaks": [

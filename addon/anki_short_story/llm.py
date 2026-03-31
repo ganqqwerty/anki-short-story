@@ -166,6 +166,17 @@ def _call_openai(
         "max_tokens": max_tokens,
     }
 
+    structured = config.get("structured_output")
+    if structured and "schema" in structured:
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "annotated_story",
+                "strict": True,
+                "schema": structured["schema"],
+            },
+        }
+
     try:
         req = urllib.request.Request(
             url,
@@ -222,6 +233,11 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
         "contents": contents,
         "generationConfig": {"maxOutputTokens": max_tokens},
     }
+
+    structured = config.get("structured_output")
+    if structured and "schema" in structured:
+        body["generationConfig"]["responseMimeType"] = "application/json"
+        body["generationConfig"]["responseSchema"] = structured["schema"]
 
     try:
         req = urllib.request.Request(

@@ -255,10 +255,26 @@
             "description": "Show the Hobo Mode option (copy prompt to clipboard instead of calling LLM) even when an API key is configured.",
             "examples": [false]
         },
-        "clickable_words_in_story": {
+        "annotated_mode": {
             "type": "boolean",
-            "description": "Make target vocabulary words in the generated story clickable, showing their definition and example sentence on click.",
-            "examples": [true]
+            "description": "Enable annotated mode with word-level and sentence-level annotations.",
+            "examples": [false]
+        },
+        "target_language": {
+            "type": "string",
+            "description": "The language the story is written in (e.g., 'German'). Required when annotated_mode is true.",
+            "examples": ["German", "Spanish", "French"]
+        },
+        "translation_language": {
+            "type": "string",
+            "description": "The user's native language for translations (e.g., 'English'). Required when annotated_mode is true.",
+            "examples": ["English", "Russian"]
+        },
+        "tooltip_trigger": {
+            "type": "string",
+            "description": "How word tooltips are opened in annotated mode: 'click' (click on word) or 'modifier_hover' (hold Shift + hover).",
+            "enum": ["click", "modifier_hover"],
+            "examples": ["click"]
         },
         "card_view_mode": {
             "type": "string",
@@ -299,6 +315,6 @@
             "examples": [false]
         }
     },
-    "required": ["_config_version", "mappings", "llm", "card_selection", "tts", "prompt_variables", "show_story_on_congrats", "always_show_hobo_mode", "clickable_words_in_story", "tweaks", "debug_logging"],
+    "required": ["_config_version", "mappings", "llm", "card_selection", "tts", "prompt_variables", "show_story_on_congrats", "always_show_hobo_mode", "tweaks", "debug_logging"],
     "additionalProperties": false
 }

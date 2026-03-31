@@ -29,7 +29,6 @@ const DEFAULT_PROPS = {
   cardSelection: DEFAULT_CARD_SELECTION,
   showStoryOnCongrats: true,
   debugLogging: false,
-  clickableWords: true,
   alwaysHoboMode: false,
   cardViewMode: "compact" as "compact" | "detailed",
   logFilePath: "/path/to/anki_short_story.log",
@@ -61,19 +60,17 @@ describe("ParamsTab", () => {
     expect(input).toHaveValue(3);
   });
 
-  it("all 5 checkboxes render with correct initial checked states", () => {
+  it("all 4 checkboxes render with correct initial checked states", () => {
     render(ParamsTab, {
       ...DEFAULT_PROPS,
       showStoryOnCongrats: true,
       debugLogging: false,
-      clickableWords: true,
       alwaysHoboMode: false,
       cardSelection: { ...DEFAULT_CARD_SELECTION, randomize_order: false },
     });
 
     expect(screen.getByRole("checkbox", { name: /show story dialog/i })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /random order/i })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /clickable/i })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /hobo mode/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /debug logging/i })).not.toBeChecked();
   });

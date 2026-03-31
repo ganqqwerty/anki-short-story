@@ -277,7 +277,20 @@ def _op_generate_story(
     ]
 
     progress_fn(100, "Done")
-    return {"story": result_story, "conversation": conversation, "truncated": truncated}
+    result = {"story": result_story, "conversation": conversation, "truncated": truncated}
+
+    from .story_service import get_last_card_map, get_last_story_data
+
+    story_data = get_last_story_data()
+    if story_data is not None:
+        result["story_data"] = story_data
+        result["story_text"] = story or ""
+        result["annotated"] = True
+        card_map = get_last_card_map()
+        if card_map is not None:
+            result["card_map"] = card_map
+
+    return result
 
 
 def _op_tweak_story(

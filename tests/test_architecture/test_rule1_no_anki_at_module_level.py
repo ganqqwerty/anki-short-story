@@ -67,6 +67,15 @@ class TestPureModulesNoAnkiImports:
     def test_story_initial_state(self) -> None:
         self._check("story_initial_state")
 
+    def test_annotated_schema(self) -> None:
+        self._check("annotated_schema")
+
+    def test_annotated_parsing(self) -> None:
+        self._check("annotated_parsing")
+
+    def test_card_linker(self) -> None:
+        self._check("card_linker")
+
 
 def test_all_pure_modules_covered() -> None:
     """Ensure the test class covers every pure module."""

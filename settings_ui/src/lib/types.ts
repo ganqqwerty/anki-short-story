@@ -68,10 +68,15 @@ export interface Config {
   prompt_variables: PromptVariable[];
   show_story_on_congrats: boolean;
   always_show_hobo_mode: boolean;
-  clickable_words_in_story: boolean;
+  /** @deprecated Removed in Stage 2 — annotated_mode replaces this. Kept for backward compat. */
+  clickable_words_in_story?: boolean;
   card_view_mode: "compact" | "detailed";
   debug_logging: boolean;
   tweaks: Tweak[];
+  annotated_mode?: boolean;
+  target_language?: string;
+  translation_language?: string;
+  tooltip_trigger?: "click" | "modifier_hover";
 }
 
 // ---------------------------------------------------------------------------
@@ -91,6 +96,7 @@ export interface ProviderMetadata {
   default_model: string;
   api_key_url: string;
   pricing_url: string;
+  supports_structured_output?: boolean;
 }
 
 export interface TtsProviderMetadata {

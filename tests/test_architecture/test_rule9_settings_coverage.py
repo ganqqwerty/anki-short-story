@@ -21,6 +21,7 @@ CONFIG_PATH = ADDON_DIR / "config.json"
 IGNORED_SETTINGS = {
     "_config_version",  # Only used by config_migration.py
     "$schema",          # JSON Schema reference for IDE validation
+    "tooltip_trigger",  # Used only in Svelte annotated-tab component
 }
 
 

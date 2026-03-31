@@ -15,6 +15,7 @@ PURE_MODULES = {
     "prompt_validator", "prompt_enhancer", "tts",
     "card_strategies", "config_migration", "db_helpers",
     "hobo_mode", "errors", "_version", "story_initial_state",
+    "annotated_schema", "annotated_parsing", "card_linker",
 }
 UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu", "story_dialog_commands"}
 SETTINGS_MODULES = {"settings"}

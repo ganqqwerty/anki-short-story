@@ -61,7 +61,10 @@ EXPECTED_USAGES = {
     "prompt_variables": ["story_service.py"],
     "show_story_on_congrats": ["congrats_page.py", "settings/params_tab.py"],
     "always_show_hobo_mode": ["hobo_mode.py", "settings/params_tab.py"],
-    "clickable_words_in_story": ["story_initial_state.py", "settings/params_tab.py"],
+    "annotated_mode": ["story_initial_state.py", "story_service.py"],
+    "target_language": ["story_service.py"],
+    "translation_language": ["story_service.py"],
+    "tooltip_trigger": [],
     "card_view_mode": ["story_initial_state.py", "story_dialog_commands.py"],
     "debug_logging": ["__init__.py", "settings/params_tab.py"],
 }
