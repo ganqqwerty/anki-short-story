@@ -152,6 +152,62 @@ class TestSchemaValidation:
         }
         validate_annotated_response(fixture)
 
+    def test_nullable_token_fields_accept_null(self) -> None:
+        """Provider-style nulls for optional token fields are accepted."""
+        fixture = {
+            "paragraphs": [
+                {
+                    "sentences": [
+                        {
+                            "original": "Hallo.",
+                            "translation": "Hello.",
+                            "tokens": [
+                                {
+                                    "word": "Hallo",
+                                    "translation": None,
+                                    "pos": "INTJ",
+                                    "lemma": None,
+                                    "ipa": None,
+                                    "group": None,
+                                    "card_id": None,
+                                    "space_after": False,
+                                },
+                                {
+                                    "word": ".",
+                                    "translation": None,
+                                    "pos": "PUNCT",
+                                    "lemma": None,
+                                    "ipa": None,
+                                    "group": None,
+                                    "card_id": None,
+                                    "space_after": None,
+                                },
+                            ],
+                            "groups": [],
+                        }
+                    ]
+                }
+            ]
+        }
+        validate_annotated_response(fixture)
+
+    def test_provider_schema_requires_all_token_keys(self) -> None:
+        """OpenAI strict mode needs every token field listed in required."""
+        token_schema = (
+            ANNOTATED_STORY_SCHEMA["properties"]["paragraphs"]["items"]["properties"]["sentences"]
+            ["items"]["properties"]["tokens"]["items"]
+        )
+        assert token_schema["required"] == [
+            "word",
+            "translation",
+            "pos",
+            "lemma",
+            "ipa",
+            "group",
+            "card_id",
+            "space_after",
+        ]
+
     def test_empty_groups_array_valid(self) -> None:
         """Sentence with groups: [] passes validation."""
         fixture = make_minimal_valid_fixture()
@@ -240,34 +296,39 @@ class TestSentenceMarking:
     """Test mark_sentences() which adds _interactive to each sentence."""
 
     def test_mark_sentences_interactive_or_degraded(self) -> None:
-        """mark_sentences adds _interactive boolean to each sentence."""
+        """mark_sentences keeps token rendering when only reconstruction drifts."""
         fixture = make_degraded_fixture()
         marked = mark_sentences(fixture)
 
         # Sentence 0 (paragraph 0) should be interactive (tokens match original)
         s0 = marked["paragraphs"][0]["sentences"][0]
         assert s0["_interactive"] is True
+        assert s0["_reconstruction_ok"] is True
 
-        # Sentence 1 (paragraph 0) should be degraded (tokens mismatch)
+        # Sentence 1 (paragraph 0) should still be interactive, but flagged
         s1 = marked["paragraphs"][0]["sentences"][1]
-        assert s1["_interactive"] is False
+        assert s1["_interactive"] is True
+        assert s1["_reconstruction_ok"] is False
 
         # Sentence 0 (paragraph 1) should be interactive
         s2 = marked["paragraphs"][1]["sentences"][0]
         assert s2["_interactive"] is True
+        assert s2["_reconstruction_ok"] is True
 
-    def test_degraded_sentence_does_not_affect_neighbors(self) -> None:
+    def test_mismatch_sentence_does_not_affect_neighbors(self) -> None:
         """In a story with one broken sentence, neighbors remain interactive."""
         fixture = make_degraded_fixture()
         marked = mark_sentences(fixture)
 
         interactive_flags = []
+        reconstruction_flags = []
         for para in marked["paragraphs"]:
             for s in para["sentences"]:
                 interactive_flags.append(s["_interactive"])
+                reconstruction_flags.append(s["_reconstruction_ok"])
 
-        # [True, False, True] — only sentence 1 is degraded
-        assert interactive_flags == [True, False, True]
+        assert interactive_flags == [True, True, True]
+        assert reconstruction_flags == [True, False, True]
 
     def test_all_good_sentences_are_interactive(self) -> None:
         """When all sentences are well-formed, all are marked interactive."""
@@ -277,3 +338,29 @@ class TestSentenceMarking:
         for para in marked["paragraphs"]:
             for s in para["sentences"]:
                 assert s["_interactive"] is True
+                assert s["_reconstruction_ok"] is True
+
+    def test_reconstruction_tolerates_unicode_and_whitespace_normalization(self) -> None:
+        """Unicode composition and NBSP differences should not degrade a sentence."""
+        sentence = {
+            "original": "Cafe\u0301\u00A0ist gut.",
+            "translation": "Cafe is good.",
+            "tokens": [
+                {"word": "Café", "pos": "NOUN"},
+                {"word": "ist", "pos": "AUX"},
+                {"word": "gut", "pos": "ADJ", "space_after": False},
+                {"word": ".", "pos": "PUNCT"},
+            ],
+            "groups": [],
+        }
+        assert validate_sentence_reconstruction(sentence) is True
+
+    def test_sentence_with_no_tokens_is_not_interactive(self) -> None:
+        fixture = copy.deepcopy(make_annotated_fixture())
+        fixture["paragraphs"][0]["sentences"][0]["tokens"] = []
+
+        marked = mark_sentences(fixture)
+
+        sentence = marked["paragraphs"][0]["sentences"][0]
+        assert sentence["_interactive"] is False
+        assert sentence["_reconstruction_ok"] is False

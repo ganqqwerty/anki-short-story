@@ -9,11 +9,8 @@ All tests use mocked urllib — no real API calls.
 
 from __future__ import annotations
 
-import io
 import json
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 from anki_short_story.llm import _call_openai
 
@@ -29,6 +26,32 @@ def _mock_response(data: dict) -> MagicMock:
 
 _OPENAI_SUCCESS = {
     "choices": [{"message": {"content": "test story"}, "finish_reason": "stop"}]
+}
+
+_OPENAI_CONTENT_PARTS = {
+    "choices": [
+        {
+            "message": {
+                "content": [
+                    {"type": "output_text", "text": "structured "},
+                    {"type": "output_text", "text": "story"},
+                ]
+            },
+            "finish_reason": "stop",
+        }
+    ]
+}
+
+_OPENAI_REFUSAL = {
+    "choices": [
+        {
+            "message": {
+                "content": None,
+                "refusal": "I can't comply with that request.",
+            },
+            "finish_reason": "stop",
+        }
+    ]
 }
 
 
@@ -108,3 +131,42 @@ class TestStructuredOutputRequestFormatting:
         body = json.loads(request.data.decode("utf-8"))
 
         assert "response_format" in body
+
+    @patch("urllib.request.urlopen")
+    def test_call_openai_accepts_content_part_arrays(
+        self, mock_urlopen: MagicMock
+    ) -> None:
+        """OpenAI-compatible content-part arrays are flattened into text."""
+        mock_urlopen.return_value = _mock_response(_OPENAI_CONTENT_PARTS)
+
+        config = {
+            "api_key": "sk-test",
+            "model": "gpt-4o",
+            "max_tokens": 2000,
+        }
+
+        content, error, truncated = _call_openai("Write a story", config)
+
+        assert error is None
+        assert content == "structured story"
+        assert truncated is False
+
+    @patch("urllib.request.urlopen")
+    def test_call_openai_returns_user_facing_error_on_refusal(
+        self, mock_urlopen: MagicMock
+    ) -> None:
+        """Model refusals should not flow into downstream JSON parsing as 'None'."""
+        mock_urlopen.return_value = _mock_response(_OPENAI_REFUSAL)
+
+        config = {
+            "api_key": "sk-test",
+            "model": "gpt-4o",
+            "max_tokens": 2000,
+        }
+
+        content, error, truncated = _call_openai("Write a story", config)
+
+        assert content is None
+        assert error is not None
+        assert "refused" in error.user_message.lower()
+        assert truncated is False

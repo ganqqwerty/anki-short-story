@@ -16,9 +16,20 @@ VALID_POS_TAGS = frozenset({
     "CCONJ", "SCONJ", "PART", "INTJ", "NUM", "PUNCT", "SYM", "X",
 })
 
+_TOKEN_PROPERTY_ORDER = (
+    "word",
+    "translation",
+    "pos",
+    "lemma",
+    "ipa",
+    "group",
+    "card_id",
+    "space_after",
+)
 _TOKEN_REQUIRED = {"word", "pos"}
 _TOKEN_OPTIONAL = {"translation", "lemma", "ipa", "group", "card_id", "space_after"}
 _TOKEN_ALL = _TOKEN_REQUIRED | _TOKEN_OPTIONAL
+_TOKEN_PROVIDER_REQUIRED = list(_TOKEN_PROPERTY_ORDER)
 
 _SENTENCE_REQUIRED = {"original", "translation", "tokens", "groups"}
 _SENTENCE_ALL = _SENTENCE_REQUIRED
@@ -31,6 +42,10 @@ _PARAGRAPH_ALL = _PARAGRAPH_REQUIRED
 
 _ROOT_REQUIRED = {"paragraphs"}
 _ROOT_ALL = _ROOT_REQUIRED
+
+_NULLABLE_STRING_SCHEMA = {"type": ["string", "null"]}
+_NULLABLE_INTEGER_SCHEMA = {"type": ["integer", "null"]}
+_NULLABLE_BOOLEAN_SCHEMA = {"type": ["boolean", "null"]}
 
 # Full JSON Schema dict for provider-side enforcement
 ANNOTATED_STORY_SCHEMA: dict[str, Any] = {
@@ -54,18 +69,18 @@ ANNOTATED_STORY_SCHEMA: dict[str, Any] = {
                                         "type": "object",
                                         "properties": {
                                             "word": {"type": "string"},
-                                            "translation": {"type": "string"},
+                                            "translation": _NULLABLE_STRING_SCHEMA,
                                             "pos": {
                                                 "type": "string",
                                                 "enum": sorted(VALID_POS_TAGS),
                                             },
-                                            "lemma": {"type": "string"},
-                                            "ipa": {"type": "string"},
-                                            "group": {"type": "integer"},
-                                            "card_id": {"type": "integer"},
-                                            "space_after": {"type": "boolean"},
+                                            "lemma": _NULLABLE_STRING_SCHEMA,
+                                            "ipa": _NULLABLE_STRING_SCHEMA,
+                                            "group": _NULLABLE_INTEGER_SCHEMA,
+                                            "card_id": _NULLABLE_INTEGER_SCHEMA,
+                                            "space_after": _NULLABLE_BOOLEAN_SCHEMA,
                                         },
-                                        "required": ["word", "pos"],
+                                        "required": _TOKEN_PROVIDER_REQUIRED,
                                         "additionalProperties": False,
                                     },
                                 },
@@ -167,15 +182,17 @@ def _validate_token(tok: Any, ctx: str) -> None:
     if not isinstance(pos, str) or pos not in VALID_POS_TAGS:
         raise ValueError(f"{ctx}.pos must be one of {sorted(VALID_POS_TAGS)}, got {pos!r}")
 
-    # Optional field type checks
+    # Optional field type checks. The provider-facing schema requires these
+    # keys and allows null, but we also accept omission for backward
+    # compatibility with older fixtures and local test payloads.
     for field in ("translation", "lemma", "ipa"):
-        if field in tok and not isinstance(tok[field], str):
+        if field in tok and tok[field] is not None and not isinstance(tok[field], str):
             raise ValueError(f"{ctx}.{field} must be a string")
-    if "group" in tok and not isinstance(tok["group"], int):
+    if "group" in tok and tok["group"] is not None and not _is_int(tok["group"]):
         raise ValueError(f"{ctx}.group must be an integer")
-    if "card_id" in tok and not isinstance(tok["card_id"], int):
+    if "card_id" in tok and tok["card_id"] is not None and not _is_int(tok["card_id"]):
         raise ValueError(f"{ctx}.card_id must be an integer")
-    if "space_after" in tok and not isinstance(tok["space_after"], bool):
+    if "space_after" in tok and tok["space_after"] is not None and not isinstance(tok["space_after"], bool):
         raise ValueError(f"{ctx}.space_after must be a boolean")
 
 
@@ -203,3 +220,8 @@ def _check_additional_properties(obj: dict, allowed: set[str], ctx: str) -> None
     extra = obj.keys() - allowed
     if extra:
         raise ValueError(f"{ctx} has unexpected properties: {sorted(extra)}")
+
+
+def _is_int(value: Any) -> bool:
+    """Return True for int values while rejecting bools."""
+    return isinstance(value, int) and not isinstance(value, bool)

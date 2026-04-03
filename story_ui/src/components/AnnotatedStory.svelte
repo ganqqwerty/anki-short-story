@@ -98,7 +98,14 @@
     <div data-paragraph class="mb-4 last:mb-0">
       {#each paragraph.sentences as sentence, si}
         {@const sKey = sentenceKey(pi, si)}
-        <span data-sentence class="inline">
+        <span
+          data-sentence
+          data-reconstruction-mismatch={sentence._reconstruction_ok === false ? "true" : undefined}
+          class="inline"
+          title={sentence._reconstruction_ok === false
+            ? "Some token annotations were salvaged even though token reconstruction no longer exactly matches the sentence text."
+            : undefined}
+        >
           {#if sentence._interactive !== false}
             {#each sentence.tokens as token, ti}
               {@const tKey = tokenKey(pi, si, ti)}
@@ -110,6 +117,7 @@
                 <span
                   data-pos={token.pos}
                   data-card-id={token.card_id ?? undefined}
+                  title={token.translation ?? token.lemma ?? token.word}
                   class="token-clickable"
                   class:token-card={token.card_id != null}
                   class:token-active={selectedTokenIndex === tKey}
@@ -118,7 +126,11 @@
               {/if}{#if shouldAddSpace(token, ti, sentence.tokens)}{" "}{/if}
             {/each}
           {:else}
-            <span data-degraded class="text-gray-400 italic">{sentence.original}</span>
+            <span
+              data-degraded
+              class="text-gray-400 italic"
+              title="Word-level annotations were hidden because token reconstruction did not exactly match this sentence."
+            >{sentence.original}</span>
           {/if}
 
           <!-- Sentence translation trigger -->
@@ -154,11 +166,14 @@
     cursor: pointer;
     border-radius: 2px;
     transition: background-color 0.1s;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-decoration-color: rgba(107, 114, 128, 0.7);
+    text-underline-offset: 3px;
   }
 
   .token-clickable:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    background-color: rgba(107, 114, 128, 0.08);
   }
 
   .token-card {

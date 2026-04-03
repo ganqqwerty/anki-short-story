@@ -187,3 +187,42 @@ class TestAnnotatedPipeline:
 
         assert error is not None
         assert story is None
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    def test_generate_story_annotated_rewrites_legacy_prompt_and_appends_suffix(
+        self, mock_llm: MagicMock
+    ) -> None:
+        """Annotated mode should not send legacy HTML-link instructions to the LLM."""
+        captured: dict = {}
+
+        def _capture(prompt: str, llm_config: dict) -> LLMResult:
+            captured["prompt"] = prompt
+            captured["llm_config"] = llm_config
+            return LLMResult(
+                content=make_annotated_fixture_json(), error=None, truncated=False,
+            )
+
+        mock_llm.side_effect = _capture
+
+        config = _annotated_config()
+        config["llm"]["prompt_template"] = (
+            "Create a story in {{ Language }}.\n\n"
+            "Links formation: \n"
+            "When you use one of the words from the list I gave you need to wrap it "
+            "a span with onclick: <span class=\"story-word\">WORD</span>."
+        )
+
+        story, prompt, error, truncated = generate_story(
+            _mock_col(), config, card_data=_CARD_DATA,
+        )
+
+        assert error is None
+        assert story is not None
+        sent_prompt = captured["prompt"]
+        sent_config = captured["llm_config"]
+        assert "{{ Language }}" not in sent_prompt
+        assert "Create a story in German." in sent_prompt
+        assert "story-word" not in sent_prompt
+        assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in sent_prompt
+        assert "Selected cards with authoritative ids" in sent_prompt
+        assert sent_config["structured_output"]["schema"]["type"] == "object"

@@ -156,7 +156,7 @@ def parse_error(
     response_preview: str = "",
 ) -> ErrorInfo:
     """Create a parse error."""
-    preview = response_preview[:200] if response_preview else ""
+    preview = response_preview or ""
     return ErrorInfo(
         category=ErrorCategory.PARSE,
         user_message=f"Received malformed response from {provider}. Try again.",

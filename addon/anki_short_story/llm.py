@@ -26,7 +26,10 @@ logger = logging.getLogger(__name__)
 
 # HTTP header constants
 _CONTENT_TYPE_JSON = "application/json"
-_TIMEOUT_MSG = "Request timed out. Try again."
+_OPENAI_BASE_URL = "https://api.openai.com/v1"
+_REQUEST_TIMEOUT_SECONDS = 180
+_TOKEN_EXCHANGE_TIMEOUT_SECONDS = 30
+_TIMEOUT_MSG = f"Request timed out after {_REQUEST_TIMEOUT_SECONDS} seconds. Try again."
 
 
 def _err(caller: str, error: ErrorInfo) -> tuple[None, ErrorInfo, bool]:
@@ -50,6 +53,101 @@ def strip_llm_fences(text: str) -> str:
             lines = lines[1:]
         text = "\n".join(lines).strip()
     return text
+
+
+def _truncate_for_log(value: object, limit: int = 300) -> str:
+    """Return a string form for logging.
+
+    ``limit`` is ignored intentionally so provider errors and malformed
+    responses are logged in full.
+    """
+    del limit
+    return value if isinstance(value, str) else repr(value)
+
+
+def _serialize_for_log(value: object) -> str:
+    """Serialize request/response payloads for full logging without truncation."""
+    if isinstance(value, str):
+        return value
+    try:
+        return json.dumps(value, ensure_ascii=False)
+    except TypeError:
+        return repr(value)
+
+
+def _openai_completion_limit_field(model: str, base_url: str) -> str:
+    """Return the token-limit field expected by the target OpenAI endpoint/model."""
+    normalized_base = base_url.rstrip("/")
+    normalized_model = model.strip().lower()
+    if normalized_base == _OPENAI_BASE_URL and normalized_model.startswith("gpt-5"):
+        return "max_completion_tokens"
+    return "max_tokens"
+
+
+def _extract_openai_message_text(
+    message: dict[str, object],
+) -> tuple[str | None, ErrorInfo | None]:
+    """Extract assistant text from an OpenAI chat-completions message.
+
+    OpenAI-compatible APIs usually return ``message.content`` as a string, but
+    some responses can use content-part arrays or include a top-level refusal.
+    """
+    refusal = message.get("refusal")
+    if isinstance(refusal, str) and refusal.strip():
+        logger.warning("OpenAI refusal received: %s", _truncate_for_log(refusal))
+        return None, ErrorInfo(
+            category=ErrorCategory.PROVIDER,
+            user_message=(
+                "OpenAI refused the structured-output request. "
+                "Try adjusting the prompt or model."
+            ),
+            debug_message=f"openai refusal: {refusal}",
+            retryable=False,
+            provider="openai",
+        )
+
+    content = message.get("content")
+    if isinstance(content, str):
+        return content, None
+
+    if isinstance(content, dict):
+        text = content.get("text")
+        if isinstance(text, str):
+            return text, None
+
+    if isinstance(content, list):
+        text_parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                text_parts.append(part)
+                continue
+            if not isinstance(part, dict):
+                continue
+
+            text = part.get("text")
+            if isinstance(text, str):
+                text_parts.append(text)
+                continue
+            if isinstance(text, dict):
+                nested = text.get("value")
+                if isinstance(nested, str):
+                    text_parts.append(nested)
+                    continue
+            if part.get("type") == "output_text":
+                nested_output = part.get("content")
+                if isinstance(nested_output, str):
+                    text_parts.append(nested_output)
+
+        if text_parts:
+            return "".join(text_parts), None
+
+    preview = _truncate_for_log(message)
+    logger.warning("OpenAI returned unsupported message.content shape: %s", preview)
+    return None, parse_error(
+        "openai",
+        ValueError("Unsupported message.content shape"),
+        response_preview=preview,
+    )
 
 
 def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInfo:
@@ -81,14 +179,16 @@ def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInf
         from .errors import rate_limit_error
         return rate_limit_error(provider, e.code, retry_after)
     elif 400 <= e.code < 500:
-        return provider_error(provider, f"HTTP {e.code}: {body[:100]}", e.code)
+        full_body = _truncate_for_log(body)
+        logger.warning("%s HTTP %s body: %s", provider, e.code, full_body)
+        return provider_error(provider, f"HTTP {e.code}: {full_body}", e.code)
     elif 500 <= e.code < 600:
         return provider_error(provider, f"Server error (HTTP {e.code})", e.code)
     else:
         return ErrorInfo(
             category=ErrorCategory.UNKNOWN,
             user_message=f"Unexpected error from {provider}. Try again.",
-            debug_message=f"{provider} HTTP {e.code}: {body[:200]}",
+            debug_message=f"{provider} HTTP {e.code}: {body}",
             retryable=True,
             http_status=e.code,
             provider=provider,
@@ -111,9 +211,24 @@ def call_llm_v2(
     """
     provider = config.get("provider", "openai")
     model = config.get("model", "")
+    max_tokens = config.get("max_tokens", 4096)
     prompt_length = len(prompt) if isinstance(prompt, str) else sum(len(m.get("content", "")) for m in prompt)
-    logger.info("Calling LLM: provider=%s, model=%s, prompt_length=%d", provider, model, prompt_length)
-    logger.debug("call_llm_v2: prompt=%s", prompt)
+    logger.info(
+        "Calling LLM: provider=%s, model=%s, prompt_length=%d, max_tokens=%s",
+        provider,
+        model,
+        prompt_length,
+        max_tokens,
+    )
+    logger.info("call_llm_v2: prompt=%s", _serialize_for_log(prompt))
+    if config.get("structured_output"):
+        schema = config["structured_output"].get("schema", {})
+        logger.info(
+            "call_llm_v2: structured_output enabled, provider=%s, schema_keys=%s, schema=%s",
+            provider,
+            sorted(schema.keys()) if isinstance(schema, dict) else type(schema).__name__,
+            _serialize_for_log(schema),
+        )
 
     truncated = False
     if provider == "local":
@@ -160,10 +275,11 @@ def _call_openai(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": _CONTENT_TYPE_JSON,
     }
+    limit_field = _openai_completion_limit_field(model, base_url)
     body = {
         "model": model,
         "messages": messages,
-        "max_tokens": max_tokens,
+        limit_field: max_tokens,
     }
 
     structured = config.get("structured_output")
@@ -176,6 +292,16 @@ def _call_openai(
                 "schema": structured["schema"],
             },
         }
+        logger.debug(
+            "_call_openai: structured response_format enabled, schema_name=%s",
+            body["response_format"]["json_schema"]["name"],
+        )
+    logger.info(
+        "_call_openai: request url=%s token_field=%s body=%s",
+        url,
+        limit_field,
+        _serialize_for_log(body),
+    )
 
     try:
         req = urllib.request.Request(
@@ -183,19 +309,47 @@ def _call_openai(
             data=json.dumps(body).encode("utf-8"),
             headers=headers,
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
+        with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
+            raw_body = resp.read().decode("utf-8")
+            logger.info("_call_openai: raw_response=%s", raw_body)
+            data = json.loads(raw_body)
             choice = data["choices"][0]
-            content = str(choice["message"]["content"])
+            message = choice["message"]
+            finish_reason = choice.get("finish_reason")
+            content, extraction_error = _extract_openai_message_text(message)
+            logger.info(
+                "_call_openai: finish_reason=%s, has_refusal=%s, content_type=%s",
+                finish_reason,
+                bool(message.get("refusal")),
+                type(message.get("content")).__name__,
+            )
+            if extraction_error is not None:
+                return _err("_call_openai", extraction_error)
+            if content is None:
+                return _err(
+                    "_call_openai",
+                    parse_error(
+                        "openai",
+                        ValueError("OpenAI response did not contain assistant text"),
+                        response_preview=_truncate_for_log(raw_body),
+                    ),
+                )
             truncated = choice.get("finish_reason") == "length"
-            logger.debug("_call_openai: response length=%d, truncated=%s", len(content), truncated)
+            logger.info("_call_openai: response length=%d, truncated=%s", len(content), truncated)
             return content, None, truncated
     except urllib.error.HTTPError as e:
         return _err("_call_openai", _categorize_http_error("openai", e))
     except urllib.error.URLError as e:
         return _err("_call_openai", network_error("openai", e))
-    except (KeyError, IndexError, json.JSONDecodeError) as e:
-        return _err("_call_openai", parse_error("openai", e))
+    except (KeyError, IndexError, json.JSONDecodeError, ValueError) as e:
+        return _err(
+            "_call_openai",
+            parse_error(
+                "openai",
+                e,
+                response_preview=_truncate_for_log(locals().get("raw_body", "")),
+            ),
+        )
     except TimeoutError as e:
         return _err("_call_openai", network_error("openai", e, _TIMEOUT_MSG))
 
@@ -245,7 +399,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
             data=json.dumps(body).encode("utf-8"),
             headers=headers,
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             candidate = data["candidates"][0]
             content = str(candidate["content"]["parts"][0]["text"])
@@ -297,7 +451,7 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[s
             data=json.dumps(body).encode("utf-8"),
             headers=headers,
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             content = str(data["content"][0]["text"])
             truncated = data.get("stop_reason") == "max_tokens"
@@ -375,7 +529,7 @@ def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
 
     try:
         req = urllib.request.Request(url, data=body.encode(), headers=headers)
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with urllib.request.urlopen(req, timeout=_TOKEN_EXCHANGE_TIMEOUT_SECONDS) as resp:
             data = json.loads(resp.read().decode())
             token = data.get("access_token")
             if token:
@@ -441,7 +595,7 @@ def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[st
             data=json.dumps(body).encode("utf-8"),
             headers=headers,
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             choice = data["choices"][0]
             content = str(choice["message"]["content"])

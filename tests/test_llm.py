@@ -77,6 +77,7 @@ class TestCategorizeHttpError:
         result = _categorize_http_error("openai", e)
         assert result.category == ErrorCategory.PROVIDER
         assert result.http_status == 400
+        assert "bad request" in result.user_message
 
     def test_403_returns_provider_error(self):
         e = _make_http_error(403)
@@ -91,9 +92,10 @@ class TestCategorizeHttpError:
 
     def test_unknown_code_returns_unknown(self):
         # 601 is outside all handled ranges (401, 429, 400-499, 500-599)
-        e = _make_http_error(601)
+        e = _make_http_error(601, body=b"full unknown body")
         result = _categorize_http_error("openai", e)
         assert result.category == ErrorCategory.UNKNOWN
+        assert "full unknown body" in result.debug_message
 
     def test_body_read_exception_does_not_raise(self):
         # fp=None causes e.read() to fail; the try/except in the code handles it
@@ -324,6 +326,36 @@ class TestCallOpenai:
 
         req = mock_urlopen.call_args[0][0]
         assert req.full_url == "https://custom.api.com/v1/chat/completions"
+
+    @patch("urllib.request.urlopen")
+    def test_gpt5_uses_max_completion_tokens(self, mock_urlopen):
+        """OpenAI GPT-5 family should use max_completion_tokens."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        config = {"api_key": "k", "model": "gpt-5.4-mini", "max_tokens": 321}
+
+        _call_openai("hi", config)
+
+        req = mock_urlopen.call_args[0][0]
+        body = json.loads(req.data.decode("utf-8"))
+        assert body["max_completion_tokens"] == 321
+        assert "max_tokens" not in body
+
+    @patch("urllib.request.urlopen")
+    def test_openai_compatible_base_url_keeps_max_tokens(self, mock_urlopen):
+        """Compatible endpoints should keep max_tokens even for GPT-5-like names."""
+        mock_urlopen.return_value = _mock_response({
+            "choices": [{"message": {"content": "ok"}}]
+        })
+        config = {"api_key": "k", "model": "gpt-5.4-mini", "max_tokens": 222}
+
+        _call_openai("hi", config, base_url="http://127.0.0.1:8765/v1")
+
+        req = mock_urlopen.call_args[0][0]
+        body = json.loads(req.data.decode("utf-8"))
+        assert body["max_tokens"] == 222
+        assert "max_completion_tokens" not in body
 
     @patch("urllib.request.urlopen")
     def test_timeout_returns_network_error(self, mock_urlopen):

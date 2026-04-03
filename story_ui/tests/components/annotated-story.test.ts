@@ -78,6 +78,14 @@ function makeDegradedFixture(): AnnotatedStoryType {
   return fixture;
 }
 
+function makeMismatchButInteractiveFixture(): AnnotatedStoryType {
+  const fixture = makeFixture();
+  fixture.paragraphs[0].sentences[1]._interactive = true;
+  fixture.paragraphs[0].sentences[1]._reconstruction_ok = false;
+  fixture.paragraphs[0].sentences[1].tokens[1].word = "Sone";
+  return fixture;
+}
+
 // ---------------------------------------------------------------------------
 // 4b. Structured rendering tests
 // ---------------------------------------------------------------------------
@@ -238,5 +246,15 @@ describe("AnnotatedStory — degraded sentences", () => {
     const sentence = degraded!.closest("[data-sentence]") || degraded!.parentElement;
     const translateIcon = sentence?.querySelector("[data-sentence-translate]");
     expect(translateIcon).not.toBeNull();
+  });
+
+  it("reconstruction mismatch still renders clickable tokens", () => {
+    render(AnnotatedStory, { props: { storyData: makeMismatchButInteractiveFixture() } });
+
+    const mismatchSentence = document.querySelector("[data-reconstruction-mismatch='true']");
+    expect(mismatchSentence).not.toBeNull();
+
+    const tokens = mismatchSentence?.querySelectorAll("[data-pos]:not([data-pos='PUNCT'])");
+    expect(tokens?.length).toBeGreaterThan(0);
   });
 });

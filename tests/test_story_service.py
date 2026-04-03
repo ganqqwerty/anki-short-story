@@ -3,6 +3,7 @@
 These tests run outside Anki via mocks in conftest.py.
 """
 
+import json
 from unittest.mock import MagicMock, patch
 
 from anki_short_story.errors import LLMResult, auth_error
@@ -167,6 +168,240 @@ class TestGenerateStory:
         assert story == "Once upon a time there was an apple."
         assert prompt == "rendered prompt"
         assert error is None
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_raises_completion_budget_floor(self, mock_render, mock_llm):
+        """Annotated mode should use a safer completion budget than the plain default."""
+        captured: dict = {}
+        mock_render.return_value = "short prompt"
+
+        def _capture(prompt, llm_config):
+            captured["llm_config"] = llm_config
+            return LLMResult(
+                content=json.dumps(
+                    {
+                        "paragraphs": [
+                            {
+                                "sentences": [
+                                    {
+                                        "original": "Hallo.",
+                                        "translation": "Hello.",
+                                        "tokens": [
+                                            {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                            {"word": ".", "pos": "PUNCT"},
+                                        ],
+                                        "groups": [],
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                )
+            )
+
+        mock_llm.side_effect = _capture
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+            },
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "Hallo."
+        assert captured["llm_config"]["max_tokens"] == 4000
+        assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_preserves_large_configured_completion_budget(self, mock_render, mock_llm):
+        """Annotated mode should respect a user-configured max_tokens above the auto floor."""
+        captured: dict = {}
+        mock_render.return_value = "short prompt"
+
+        def _capture(prompt, llm_config):
+            captured["llm_config"] = llm_config
+            return LLMResult(
+                content=json.dumps(
+                    {
+                        "paragraphs": [
+                            {
+                                "sentences": [
+                                    {
+                                        "original": "Hallo.",
+                                        "translation": "Hello.",
+                                        "tokens": [
+                                            {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                            {"word": ".", "pos": "PUNCT"},
+                                        ],
+                                        "groups": [],
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                )
+            )
+
+        mock_llm.side_effect = _capture
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 16384,
+            },
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "Hallo."
+        assert captured["llm_config"]["max_tokens"] == 16384
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_salvages_response_with_schema_issues(self, mock_render, mock_llm):
+        """Strict-schema issues should not fail generation when the payload is salvageable."""
+        mock_render.return_value = "short prompt"
+        payload = {
+            "paragraphs": [
+                {
+                    "sentences": [
+                        {
+                            "original": "Hallo.",
+                            "translation": "Hello.",
+                            "tokens": [
+                                {
+                                    "word": "Hallo",
+                                    "translation": None,
+                                    "pos": "BROKEN",
+                                    "lemma": None,
+                                    "ipa": None,
+                                    "group": None,
+                                    "card_id": None,
+                                    "space_after": False,
+                                    "extra": "ignored",
+                                },
+                                {"word": ".", "pos": "PUNCT"},
+                            ],
+                            "groups": [],
+                        }
+                    ]
+                }
+            ]
+        }
+        mock_llm.return_value = LLMResult(content=json.dumps(payload))
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+            },
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "Hallo."
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_retries_once_on_truncation(self, mock_render, mock_llm):
+        """Annotated mode should retry once with a larger budget when JSON is cut off."""
+        mock_render.return_value = "short prompt"
+        budgets: list[int] = []
+        full_response = json.dumps(
+            {
+                "paragraphs": [
+                    {
+                        "sentences": [
+                            {
+                                "original": "Hallo.",
+                                "translation": "Hello.",
+                                "tokens": [
+                                    {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                    {"word": ".", "pos": "PUNCT"},
+                                ],
+                                "groups": [],
+                            }
+                        ]
+                    }
+                ]
+            }
+        )
+
+        def _capture(prompt, llm_config):
+            budgets.append(llm_config["max_tokens"])
+            if len(budgets) == 1:
+                return LLMResult(content='{"paragraphs":[', truncated=True)
+            return LLMResult(content=full_response, truncated=False)
+
+        mock_llm.side_effect = _capture
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+            },
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "Hallo."
+        assert budgets == [4000, 8000]
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_reports_token_limit_when_retry_still_truncates(self, mock_render, mock_llm):
+        """Annotated truncation should explain the real cause instead of reporting generic invalid JSON."""
+        mock_render.return_value = "short prompt"
+        mock_llm.side_effect = [
+            LLMResult(content='{"paragraphs":[', truncated=True),
+            LLMResult(content='{"paragraphs":[{"sentences":[', truncated=True),
+        ]
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+            },
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert story is None
+        assert "cut off by the token limit" in error
+        assert truncated is True
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
@@ -385,6 +620,128 @@ class TestRefineStory:
         refine_story(config, conversation, "tweak")
 
         assert len(conversation) == original_len
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    def test_annotated_mode_adds_structured_output_to_refine_call(self, mock_llm):
+        """Annotated tweaks should request structured output from the provider."""
+        captured: dict = {}
+        annotated_response = json.dumps(
+            {
+                "paragraphs": [
+                    {
+                        "sentences": [
+                            {
+                                "original": "Hallo.",
+                                "translation": "Hello.",
+                                "tokens": [
+                                    {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                    {"word": ".", "pos": "PUNCT"},
+                                ],
+                                "groups": [],
+                            }
+                        ]
+                    }
+                ]
+            }
+        )
+
+        def _capture(messages, llm_config):
+            captured["messages"] = json.loads(json.dumps(messages))
+            captured["llm_config"] = llm_config
+            return LLMResult(content=annotated_response)
+
+        mock_llm.side_effect = _capture
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+            },
+        }
+        conversation = [
+            {
+                "role": "user",
+                "content": (
+                    "annotated prompt with suffix\n"
+                    "BEGIN_SELECTED_CARDS_JSON\n"
+                    '[{"card_id": 1, "word": "Hallo", "definition": "hello", "sentence": "Hallo."}]\n'
+                    "END_SELECTED_CARDS_JSON"
+                ),
+            },
+            {"role": "assistant", "content": "plain story"},
+        ]
+
+        story, conv, error, truncated = refine_story(config, conversation, "Make it shorter")
+
+        assert error is None
+        assert story == "Hallo."
+        assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
+        assert captured["messages"][-1] == {"role": "user", "content": "Make it shorter"}
+        assert conv[-1] == {"role": "assistant", "content": "Hallo."}
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    def test_annotated_refine_retries_once_on_truncation(self, mock_llm):
+        """Annotated tweaks should retry once with a larger completion budget on truncation."""
+        budgets: list[int] = []
+        full_response = json.dumps(
+            {
+                "paragraphs": [
+                    {
+                        "sentences": [
+                            {
+                                "original": "Hallo.",
+                                "translation": "Hello.",
+                                "tokens": [
+                                    {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                    {"word": ".", "pos": "PUNCT"},
+                                ],
+                                "groups": [],
+                            }
+                        ]
+                    }
+                ]
+            }
+        )
+
+        def _capture(messages, llm_config):
+            budgets.append(llm_config["max_tokens"])
+            if len(budgets) == 1:
+                return LLMResult(content='{"paragraphs":[', truncated=True)
+            return LLMResult(content=full_response, truncated=False)
+
+        mock_llm.side_effect = _capture
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+            },
+        }
+        conversation = [
+            {
+                "role": "user",
+                "content": (
+                    "annotated prompt with suffix\n"
+                    "BEGIN_SELECTED_CARDS_JSON\n"
+                    '[{"card_id": 1, "word": "Hallo", "definition": "hello", "sentence": "Hallo."}]\n'
+                    "END_SELECTED_CARDS_JSON"
+                ),
+            },
+            {"role": "assistant", "content": "plain story"},
+        ]
+
+        story, conv, error, truncated = refine_story(config, conversation, "Make it shorter")
+
+        assert error is None
+        assert story == "Hallo."
+        assert budgets == [4000, 8000]
 
 
 # ---------------------------------------------------------------------------
@@ -722,4 +1079,3 @@ class TestGetCardsForStoryWithStrategy:
 
         assert cards == []
         mock_fsrs.assert_called_once()
-

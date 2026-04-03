@@ -218,15 +218,13 @@ class TestParseError:
         assert "KeyError" in error.debug_message
         assert error.retryable is True
 
-    def test_truncates_long_response_preview(self):
-        """Test parse_error truncates long responses to 200 chars."""
+    def test_keeps_full_response_preview(self):
+        """Test parse_error keeps the full response preview."""
         exc = ValueError("test")
         long_response = "x" * 300
         error = parse_error("openai", exc, long_response)
 
-        # Response preview should be truncated to 200 chars
-        assert long_response[:200] in error.debug_message
-        assert len(error.debug_message) < len(long_response) + 100
+        assert long_response in error.debug_message
 
 
 class TestConfigError:

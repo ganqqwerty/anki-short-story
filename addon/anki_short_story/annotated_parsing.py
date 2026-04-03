@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import copy
 import logging
+import re
+import unicodedata
 from typing import Any
 
 logger = logging.getLogger(__name__)
+_WHITESPACE_RE = re.compile(r"\s+")
 
 
 def reconstruct_sentence_text(tokens: list[dict[str, Any]]) -> str:
@@ -36,7 +39,10 @@ def reconstruct_story_text(data: dict[str, Any]) -> str:
     for para in data["paragraphs"]:
         sentences: list[str] = []
         for sent in para["sentences"]:
-            sentences.append(reconstruct_sentence_text(sent["tokens"]))
+            if sent.get("_reconstruction_ok") is False and isinstance(sent.get("original"), str):
+                sentences.append(sent["original"])
+            else:
+                sentences.append(reconstruct_sentence_text(sent["tokens"]))
         paragraphs.append(" ".join(sentences))
     return "\n\n".join(paragraphs)
 
@@ -46,19 +52,38 @@ def validate_sentence_reconstruction(sentence: dict[str, Any]) -> bool:
 
     Returns True if the reconstructed text (stripped) matches ``original`` (stripped).
     """
-    reconstructed = reconstruct_sentence_text(sentence["tokens"]).strip()
-    original = sentence["original"].strip()
-    return reconstructed == original
+    reconstructed = reconstruct_sentence_text(sentence["tokens"])
+    original = sentence["original"]
+    if _normalize_visible_text(reconstructed) == _normalize_visible_text(original):
+        return True
+
+    logger.info(
+        "Annotated mode: sentence degraded due to token reconstruction mismatch | original=%r | reconstructed=%r",
+        original,
+        reconstructed,
+    )
+    return False
 
 
 def mark_sentences(data: dict[str, Any]) -> dict[str, Any]:
     """Deep-copy story data and add ``_interactive`` flag to each sentence.
 
-    Sentences where token reconstruction matches ``original`` get
-    ``_interactive: True``. Others get ``_interactive: False`` (degraded).
+    ``_interactive`` means the sentence still has token-level rendering data.
+    ``_reconstruction_ok`` tracks whether tokens reproduce ``original`` exactly.
     """
     result = copy.deepcopy(data)
     for para in result["paragraphs"]:
         for sent in para["sentences"]:
-            sent["_interactive"] = validate_sentence_reconstruction(sent)
+            has_tokens = bool(sent.get("tokens"))
+            reconstruction_ok = has_tokens and validate_sentence_reconstruction(sent)
+            sent["_interactive"] = has_tokens
+            sent["_reconstruction_ok"] = reconstruction_ok
     return result
+
+
+def _normalize_visible_text(text: str) -> str:
+    """Normalize visible text for tolerant reconstruction comparison."""
+    normalized = unicodedata.normalize("NFC", text)
+    normalized = normalized.replace("\u00A0", " ")
+    normalized = _WHITESPACE_RE.sub(" ", normalized).strip()
+    return normalized

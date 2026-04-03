@@ -10,10 +10,21 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import threading
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+_ANNOTATED_SUPPORTED_PROVIDERS = frozenset({"openai", "gemini", "local"})
+_LANGUAGE_VAR_RE = re.compile(r"{{\s*Language\s*}}")
+_LEGACY_LINKS_MARKER = "\n\nLinks formation:"
+_CARD_JSON_START = "BEGIN_SELECTED_CARDS_JSON"
+_CARD_JSON_END = "END_SELECTED_CARDS_JSON"
+_ANNOTATED_MIN_MAX_TOKENS = 4000
+_ANNOTATED_AUTO_MAX_TOKENS_CAP = 12000
+_ANNOTATED_RETRY_MIN_MAX_TOKENS = 8000
+_ANNOTATED_RETRY_MAX_TOKENS_CAP = 16000
 
 # Thread-local storage for annotated data passing between generate_story
 # and _op_generate_story (which run on the same background thread).
@@ -28,6 +39,267 @@ def get_last_story_data() -> dict[str, Any] | None:
 def get_last_card_map() -> dict[int, dict[str, str]] | None:
     """Return the last card map from generate_story, or None."""
     return getattr(_tls, "last_card_map", None)
+
+
+def _supports_annotated_mode(provider: str) -> bool:
+    """Return whether the provider supports enforced structured output."""
+    return provider in _ANNOTATED_SUPPORTED_PROVIDERS
+
+
+def _rewrite_template_for_annotated_mode(template: str) -> tuple[str, list[str]]:
+    """Remove plain-mode prompt instructions that contradict annotated mode."""
+    updated = template
+    changes: list[str] = []
+
+    if _LANGUAGE_VAR_RE.search(updated):
+        updated = _LANGUAGE_VAR_RE.sub("{{ target_language }}", updated)
+        changes.append("replaced_legacy_language_variable")
+
+    if _LEGACY_LINKS_MARKER in updated:
+        updated = updated.split(_LEGACY_LINKS_MARKER, 1)[0].rstrip()
+        changes.append("removed_legacy_html_linking_block")
+
+    return updated, changes
+
+
+def _build_annotated_prompt_suffix(
+    card_data: list[dict],
+    target_language: str,
+    translation_language: str,
+) -> str:
+    """Return the system-managed annotated-mode suffix appended to the prompt."""
+    from .annotated_schema import VALID_POS_TAGS
+
+    pos_values = ", ".join(sorted(VALID_POS_TAGS))
+    prompt_card_data = [
+        {
+            "card_id": card["card_id"],
+            "word": card.get("word", ""),
+            "definition": card.get("definition", ""),
+            "sentence": card.get("sentence", ""),
+        }
+        for card in card_data
+    ]
+
+    return (
+        "\n\nSYSTEM ANNOTATED MODE REQUIREMENTS\n"
+        "- Return ONLY one JSON object. Do not return prose, markdown, HTML, XML, or code fences.\n"
+        f"- The story itself must be written in {target_language}.\n"
+        f"- All translation fields must be written in {translation_language}.\n"
+        "- JSON shape: "
+        '{"paragraphs":[{"sentences":[{"original":"...","translation":"...",'
+        '"tokens":[{"word":"...","pos":"...","translation":"...","lemma":"...","ipa":"...",'
+        '"group":1,"card_id":123,"space_after":true}],"groups":[{"id":1,"phrase":"...","translation":"..."}]}]}]}\n'
+        "- Every token object must include all token keys shown above. Use null when a value is unknown or not applicable.\n"
+        f"- Allowed POS values: {pos_values}.\n"
+        "- Each token.word must match the visible surface text in original exactly.\n"
+        "- Do not split decimals, abbreviations, or hyphenated words into multiple tokens.\n"
+        "- Punctuation must be separate tokens unless it belongs to one of those unsplittable tokens.\n"
+        "- Set group=null for ordinary tokens. Use a positive group id only when the token belongs to an entry in groups.\n"
+        "- Leave groups=[] unless the sentence contains a real multi-word or discontinuous expression.\n"
+        "- Set space_after=false whenever the next visible character has no separating space.\n"
+        "- Reconstructing tokens with space_after must exactly reproduce original.\n"
+        "- Use ipa=null when you are unsure. Do not invent pronunciations.\n"
+        "- Keep token and group translations concise, usually 1-3 words.\n"
+        "- Honor the requested story length and paragraph count. If space is tight, prefer null optional metadata and concise translations before shortening the story itself.\n"
+        "- Preserve source card_id on every token or grouped realization derived from a selected card.\n"
+        "- Use groups for separable verbs or multi-word expressions when needed.\n"
+        "Selected cards with authoritative ids:\n"
+        f"{_CARD_JSON_START}\n"
+        f"{json.dumps(prompt_card_data, ensure_ascii=False)}\n"
+        f"{_CARD_JSON_END}"
+    )
+
+
+def _payload_char_count(payload: str | list[dict[str, str]]) -> int:
+    """Return the total character count of the prompt/messages payload."""
+    if isinstance(payload, str):
+        return len(payload)
+    return sum(len(message.get("content", "")) for message in payload)
+
+
+def _recommended_annotated_max_tokens(
+    configured_max_tokens: object,
+    payload_chars: int,
+    card_count: int,
+) -> int:
+    """Return a safer completion budget for annotated structured output."""
+    try:
+        configured = int(configured_max_tokens)
+    except (TypeError, ValueError):
+        configured = 0
+
+    heuristic = max(
+        _ANNOTATED_MIN_MAX_TOKENS,
+        payload_chars // 2,
+        card_count * 400,
+    )
+    if configured >= heuristic:
+        return configured
+    return min(heuristic, _ANNOTATED_AUTO_MAX_TOKENS_CAP)
+
+
+def _retry_annotated_max_tokens(current_max_tokens: int) -> int:
+    """Return the one-shot retry budget for truncated annotated responses."""
+    retry_budget = max(_ANNOTATED_RETRY_MIN_MAX_TOKENS, current_max_tokens * 2)
+    if retry_budget <= current_max_tokens:
+        return current_max_tokens
+    return min(retry_budget, _ANNOTATED_RETRY_MAX_TOKENS_CAP)
+
+
+def _prepare_annotated_llm_config(
+    llm_config: dict,
+    payload: str | list[dict[str, str]],
+    visible_cards: list[dict[str, Any]],
+    caller: str,
+) -> dict:
+    """Attach schema and raise completion budget for annotated requests."""
+    from .annotated_schema import ANNOTATED_STORY_SCHEMA
+
+    payload_chars = _payload_char_count(payload)
+    configured_max_tokens = llm_config.get("max_tokens", 0)
+    effective_max_tokens = _recommended_annotated_max_tokens(
+        configured_max_tokens,
+        payload_chars,
+        len(visible_cards),
+    )
+    updated = {
+        **llm_config,
+        "max_tokens": effective_max_tokens,
+        "structured_output": {"schema": ANNOTATED_STORY_SCHEMA},
+    }
+    if effective_max_tokens != configured_max_tokens:
+        logger.info(
+            "%s: annotated mode raised max_tokens from %s to %d (card_count=%d payload_chars=%d)",
+            caller,
+            configured_max_tokens,
+            effective_max_tokens,
+            len(visible_cards),
+            payload_chars,
+        )
+    else:
+        logger.info(
+            "%s: annotated mode using configured max_tokens=%d (card_count=%d payload_chars=%d)",
+            caller,
+            effective_max_tokens,
+            len(visible_cards),
+            payload_chars,
+        )
+    logger.info(
+        "%s: annotated mode enabled, provider=%s, structured schema attached",
+        caller,
+        updated.get("provider", "openai"),
+    )
+    return updated
+
+
+def _call_annotated_llm_with_retry(
+    payload: str | list[dict[str, str]],
+    llm_config: dict,
+    visible_cards: list[dict[str, Any]],
+    caller: str,
+):
+    """Call annotated structured-output LLM with one retry on truncation."""
+    from .llm import call_llm_v2
+
+    prepared_config = _prepare_annotated_llm_config(llm_config, payload, visible_cards, caller)
+    result = call_llm_v2(payload, prepared_config)
+    if result.error or not result.truncated:
+        return result
+
+    retry_max_tokens = _retry_annotated_max_tokens(prepared_config.get("max_tokens", 0))
+    if retry_max_tokens <= prepared_config.get("max_tokens", 0):
+        logger.warning(
+            "%s: annotated structured response hit token limit at max_tokens=%s and no larger retry budget is available",
+            caller,
+            prepared_config.get("max_tokens"),
+        )
+        return result
+
+    retry_config = {**prepared_config, "max_tokens": retry_max_tokens}
+    logger.warning(
+        "%s: annotated structured response hit token limit at max_tokens=%s; retrying once with max_tokens=%d",
+        caller,
+        prepared_config.get("max_tokens"),
+        retry_max_tokens,
+    )
+    retry_result = call_llm_v2(payload, retry_config)
+    if retry_result.truncated:
+        logger.warning(
+            "%s: annotated structured response still truncated after retry at max_tokens=%d",
+            caller,
+            retry_max_tokens,
+        )
+    return retry_result
+
+
+def _extract_visible_cards_from_conversation(
+    conversation: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    """Recover visible card metadata from the original annotated prompt."""
+    if not conversation:
+        return []
+
+    prompt = conversation[0].get("content", "")
+    if _CARD_JSON_START not in prompt or _CARD_JSON_END not in prompt:
+        return []
+
+    raw_block = prompt.split(_CARD_JSON_START, 1)[1].split(_CARD_JSON_END, 1)[0].strip()
+    try:
+        data = json.loads(raw_block)
+    except json.JSONDecodeError:
+        logger.warning("refine_story: failed to parse visible-card JSON from prompt")
+        return []
+
+    if not isinstance(data, list):
+        return []
+
+    visible_cards: list[dict[str, Any]] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        card_id = item.get("card_id")
+        if not isinstance(card_id, int):
+            continue
+        visible_cards.append(
+            {
+                "card_id": card_id,
+                "word": item.get("word", ""),
+                "definition": item.get("definition", ""),
+                "sentence": item.get("sentence", ""),
+            }
+        )
+    return visible_cards
+
+
+def _build_story_prompt(
+    config: dict,
+    card_data: list[dict],
+    variable_context: dict[str, str],
+) -> tuple[str | None, list[str]]:
+    """Render the final prompt that will be sent to the LLM."""
+    from .prompt import render_prompt
+
+    llm_config = config.get("llm", {})
+    template = llm_config.get("prompt_template", "")
+    changes: list[str] = []
+
+    if config.get("annotated_mode"):
+        template, changes = _rewrite_template_for_annotated_mode(template)
+
+    prompt = render_prompt(card_data, template, extra_context=variable_context)
+    if prompt is None:
+        return None, changes
+
+    if config.get("annotated_mode"):
+        prompt += _build_annotated_prompt_suffix(
+            card_data,
+            config.get("target_language", ""),
+            config.get("translation_language", ""),
+        )
+        changes.append("appended_annotated_suffix")
+
+    return prompt, changes
 
 # Default prompt template used when user hasn't configured a custom one
 DEFAULT_PROMPT = """Please create a short story with the words I need to learn.
@@ -194,9 +466,6 @@ def generate_story(
         - On success: (story, prompt, None, truncated)
         - On failure: (None, None, error_message, False)
     """
-    from .llm import call_llm_v2
-    from .prompt import render_prompt
-
     logger.info("Generating story: deck_id=%s, card_ids=%s, card_data=%s",
                 deck_id, card_ids, "provided" if card_data is not None else "None")
 
@@ -206,6 +475,12 @@ def generate_story(
         return None, None, "API key not configured. Open Settings to add it.", False
 
     if config.get("annotated_mode"):
+        provider = llm_config.get("provider", "openai")
+        if not _supports_annotated_mode(provider):
+            return None, None, (
+                f"Annotated mode is not supported by {provider}. "
+                "Switch to OpenAI, Gemini, or Local in Settings → AI services."
+            ), False
         if not config.get("target_language"):
             return None, None, "Annotated mode requires target_language. Set it in Settings \u2192 Annotated mode tab.", False
         if not config.get("translation_language"):
@@ -222,13 +497,13 @@ def generate_story(
         logger.debug("generate_story: No card_data after filtering")
         return None, None, "No problematic cards found.", False
 
-    # Render prompt
-    template = llm_config.get("prompt_template", "")
     variable_context = build_variable_context(config)
-    prompt = render_prompt(card_data, template, extra_context=variable_context)
+    prompt, prompt_changes = _build_story_prompt(config, card_data, variable_context)
     if prompt is None:
         logger.debug("generate_story: render_prompt returned None (invalid template)")
         return None, None, "Invalid prompt template.", False
+    if prompt_changes:
+        logger.info("generate_story: prompt adjustments=%s", ",".join(prompt_changes))
 
     logger.info("Final prompt to send to LLM (length=%d):\n%s", len(prompt), prompt)
 
@@ -242,12 +517,16 @@ def generate_story(
             "Reduce card count or increase the limit in Settings → AI tab."
         ), False
 
-    # Inject structured output schema for annotated mode
     if config.get("annotated_mode"):
-        from .annotated_schema import ANNOTATED_STORY_SCHEMA
-        llm_config = {**llm_config, "structured_output": {"schema": ANNOTATED_STORY_SCHEMA}}
-
-    result = call_llm_v2(prompt, llm_config)
+        result = _call_annotated_llm_with_retry(
+            prompt,
+            llm_config,
+            card_data,
+            "generate_story",
+        )
+    else:
+        from .llm import call_llm_v2
+        result = call_llm_v2(prompt, llm_config)
 
     if result.error:
         logger.debug("generate_story: LLM call failed: %s", result.error)
@@ -282,7 +561,7 @@ def _process_annotated_response(
 ) -> tuple[str | None, str | None, str | None, bool]:
     """Parse, validate, mark, and resolve card links for annotated response."""
     from .annotated_parsing import mark_sentences, reconstruct_story_text
-    from .annotated_schema import validate_annotated_response
+    from .annotated_validation import sanitize_annotated_response
     from .card_linker import build_card_map, resolve_card_links
     from .llm import strip_llm_fences
 
@@ -290,22 +569,94 @@ def _process_annotated_response(
     try:
         story_data = json.loads(raw)
     except json.JSONDecodeError:
-        logger.debug("Annotated mode: invalid JSON from LLM")
+        logger.warning(
+            "Annotated mode: invalid JSON from LLM. response=%s",
+            raw,
+        )
         _tls.last_story_data = None
         _tls.last_card_map = None
+        if truncated:
+            return None, prompt, (
+                "Annotated mode response was cut off by the token limit before the JSON object finished. "
+                "Increase Max tokens or shorten the story prompt."
+            ), True
         return None, prompt, "Annotated mode: LLM returned invalid JSON.", False
 
-    try:
-        validate_annotated_response(story_data)
-    except ValueError as e:
-        logger.debug("Annotated mode: schema validation failed: %s", e)
+    validated_story_data, validation_report = sanitize_annotated_response(story_data)
+    if validation_report.issue_count:
+        logger.warning(
+            "Annotated mode: validation summary strict_schema_ok=%s salvageable=%s paragraphs=%d sentences=%d tokens=%d groups=%d dropped_paragraphs=%d dropped_sentences=%d dropped_tokens=%d dropped_groups=%d issues=%d",
+            validation_report.strict_schema_ok,
+            validation_report.salvageable,
+            validation_report.paragraph_count,
+            validation_report.sentence_count,
+            validation_report.token_count,
+            validation_report.group_count,
+            validation_report.dropped_paragraphs,
+            validation_report.dropped_sentences,
+            validation_report.dropped_tokens,
+            validation_report.dropped_groups,
+            validation_report.issue_count,
+        )
+        for issue in validation_report.issues:
+            logger.warning(
+                "Annotated mode: validation issue level=%s path=%s message=%s",
+                issue.level,
+                issue.path,
+                issue.message,
+            )
+    if validated_story_data is None:
+        logger.warning(
+            "Annotated mode: validation could not salvage response. response=%s",
+            raw,
+        )
         _tls.last_story_data = None
         _tls.last_card_map = None
-        return None, prompt, f"Annotated mode: Invalid response schema: {e}", False
+        if truncated:
+            return None, prompt, (
+                "Annotated mode response was cut off by the token limit before the JSON object finished. "
+                "Increase Max tokens or shorten the story prompt."
+            ), True
+        return None, prompt, "Annotated mode: Response structure was too broken to salvage.", False
 
-    marked = mark_sentences(story_data)
+    marked = mark_sentences(validated_story_data)
     resolved = resolve_card_links(marked, card_data)
     plain_text = reconstruct_story_text(resolved)
+    paragraph_count = len(resolved.get("paragraphs", []))
+    sentence_count = sum(len(p.get("sentences", [])) for p in resolved.get("paragraphs", []))
+    degraded_sentences = [
+        sent.get("original", "")
+        for para in resolved.get("paragraphs", [])
+        for sent in para.get("sentences", [])
+        if sent.get("_interactive") is False
+    ]
+    reconstruction_mismatches = [
+        sent.get("original", "")
+        for para in resolved.get("paragraphs", [])
+        for sent in para.get("sentences", [])
+        if sent.get("_interactive") is not False and sent.get("_reconstruction_ok") is False
+    ]
+    linked_tokens = sum(
+        1
+        for para in resolved.get("paragraphs", [])
+        for sent in para.get("sentences", [])
+        for tok in sent.get("tokens", [])
+        if tok.get("card_id") is not None
+    )
+    logger.info(
+        "Annotated mode: parsed story paragraphs=%d sentences=%d linked_tokens=%d degraded_sentences=%d reconstruction_mismatches=%d plain_text_chars=%d",
+        paragraph_count, sentence_count, linked_tokens, len(degraded_sentences), len(reconstruction_mismatches), len(plain_text),
+    )
+    if degraded_sentences:
+        logger.info(
+            "Annotated mode: degraded sentence originals=%s",
+            degraded_sentences,
+        )
+    if reconstruction_mismatches:
+        logger.info(
+            "Annotated mode: reconstruction mismatch sentence originals=%s",
+            reconstruction_mismatches,
+        )
 
     _tls.last_story_data = resolved
     _tls.last_card_map = build_card_map(card_data)
@@ -329,13 +680,19 @@ def refine_story(
         - On success: (story, conversation_with_response, None, truncated)
         - On failure: (None, None, error_message, False)
     """
-    from .llm import call_llm_v2
-
     llm_config = config.get("llm", {})
     api_key = llm_config.get("api_key", "")
 
     if not api_key:
         return None, None, "API key not configured. Open Settings to add it.", False
+
+    if config.get("annotated_mode"):
+        provider = llm_config.get("provider", "openai")
+        if not _supports_annotated_mode(provider):
+            return None, None, (
+                f"Annotated mode is not supported by {provider}. "
+                "Switch to OpenAI, Gemini, or Local in Settings → AI services."
+            ), False
 
     logger.info("Refining story with tweak: %.50s", tweak_prompt)
 
@@ -353,8 +710,23 @@ def refine_story(
             "Start a new story or increase the limit in Settings → AI tab."
         ), False
 
-    # Call LLM with full conversation history
-    result = call_llm_v2(messages, llm_config)
+    visible_cards: list[dict[str, Any]] = []
+    if config.get("annotated_mode"):
+        visible_cards = _extract_visible_cards_from_conversation(conversation)
+        if not visible_cards:
+            logger.warning(
+                "refine_story: no visible-card metadata recovered from prompt before generation; "
+                "card relinking may be incomplete",
+            )
+        result = _call_annotated_llm_with_retry(
+            messages,
+            llm_config,
+            visible_cards,
+            "refine_story",
+        )
+    else:
+        from .llm import call_llm_v2
+        result = call_llm_v2(messages, llm_config)
 
     if result.error:
         logger.debug("refine_story: LLM call failed: %s", result.error)
@@ -363,6 +735,24 @@ def refine_story(
     if result.content is None:
         logger.debug("refine_story: Empty response from LLM")
         return None, None, "Empty response from LLM", False
+
+    if config.get("annotated_mode"):
+        refined_story, _prompt, parse_error, _truncated = _process_annotated_response(
+            result.content,
+            None,
+            result.truncated,
+            visible_cards,
+        )
+        if parse_error:
+            return None, None, parse_error, False
+
+        messages.append({"role": "assistant", "content": refined_story or ""})
+        logger.info(
+            "Story refinement completed: %d chars, truncated=%s",
+            len(refined_story or ""),
+            result.truncated,
+        )
+        return refined_story, messages, None, result.truncated
 
     # Append assistant response to conversation
     messages.append({"role": "assistant", "content": result.content})

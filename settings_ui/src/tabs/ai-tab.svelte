@@ -37,6 +37,13 @@
     onchange({ ...llm, model: (e.currentTarget as HTMLInputElement).value });
   }
 
+  function handleMaxTokensInput(e: Event): void {
+    const val = parseInt((e.currentTarget as HTMLInputElement).value, 10);
+    if (!isNaN(val) && val > 0) {
+      onchange({ ...llm, max_tokens: val });
+    }
+  }
+
   function handleMaxPromptTokensInput(e: Event): void {
     const val = parseInt((e.currentTarget as HTMLInputElement).value, 10);
     if (!isNaN(val) && val > 0) {
@@ -117,6 +124,22 @@
       value={llm.model}
       oninput={handleModelInput}
     />
+  </div>
+
+  <div class="field">
+    <label for="max-tokens-input">Max completion tokens:</label>
+    <input
+      id="max-tokens-input"
+      type="number"
+      min="100"
+      step="100"
+      value={llm.max_tokens}
+      oninput={handleMaxTokensInput}
+    />
+    <span class="hint">
+      Maximum size of the model response. Annotated mode may temporarily raise this
+      floor for large structured replies.
+    </span>
   </div>
 
   <div class="field">

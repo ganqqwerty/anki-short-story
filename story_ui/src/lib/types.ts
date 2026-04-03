@@ -114,8 +114,10 @@ export interface AnnotatedSentence {
   translation: string;
   tokens: AnnotatedToken[];
   groups: AnnotatedGroup[];
-  /** Set by the backend after reconstruction validation. */
+  /** Set by the backend when token-level rendering is still possible. */
   _interactive?: boolean;
+  /** False when tokens no longer reproduce original exactly. */
+  _reconstruction_ok?: boolean;
 }
 
 export interface AnnotatedParagraph {

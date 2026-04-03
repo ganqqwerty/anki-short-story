@@ -264,6 +264,12 @@ def _op_generate_story(
         raise RuntimeError(error)
 
     result_story = story or ""
+    logger.info(
+        "_op_generate_story: annotated_mode=%s truncated=%s story_length=%d",
+        bool(config.get("annotated_mode")),
+        truncated,
+        len(result_story),
+    )
     if truncated:
         result_story += (
             '<p style="color:#b58900;font-style:italic;margin-top:1em">'
@@ -301,7 +307,7 @@ def _op_tweak_story(
     """Refine an existing story with a tweak prompt."""
     from aqt import mw
 
-    from .story_service import refine_story
+    from .story_service import get_last_card_map, get_last_story_data, refine_story
 
     conversation = payload.get("conversation", [])
     tweak_prompt = payload.get("tweak_prompt", "")
@@ -320,6 +326,12 @@ def _op_tweak_story(
         raise RuntimeError(error)
 
     result_story = story or ""
+    logger.info(
+        "_op_tweak_story: annotated_mode=%s truncated=%s story_length=%d",
+        bool(config.get("annotated_mode")),
+        truncated,
+        len(result_story),
+    )
     if truncated:
         result_story += (
             '<p style="color:#b58900;font-style:italic;margin-top:1em">'
@@ -328,7 +340,18 @@ def _op_tweak_story(
         )
 
     progress_fn(100, "Done")
-    return {"story": result_story, "conversation": updated_conversation, "truncated": truncated}
+    result = {"story": result_story, "conversation": updated_conversation, "truncated": truncated}
+
+    story_data = get_last_story_data()
+    if story_data is not None:
+        result["story_data"] = story_data
+        result["story_text"] = story or ""
+        result["annotated"] = True
+        card_map = get_last_card_map()
+        if card_map is not None:
+            result["card_map"] = card_map
+
+    return result
 
 
 def _op_refresh_cards(

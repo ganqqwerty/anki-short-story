@@ -199,4 +199,18 @@ describe("AiTab", () => {
       expect.objectContaining({ provider: "anthropic" }),
     );
   });
+
+  it("propagates max completion tokens via onchange", async () => {
+    const onchange = vi.fn();
+    render(AiTab, {
+      llm: DEFAULT_LLM,
+      providers: PROVIDERS,
+      onchange,
+    });
+    const input = screen.getByLabelText(/max completion tokens/i);
+    await fireEvent.input(input, { target: { value: "3500" } });
+    expect(onchange).toHaveBeenCalledWith(
+      expect.objectContaining({ max_tokens: 3500 }),
+    );
+  });
 });
