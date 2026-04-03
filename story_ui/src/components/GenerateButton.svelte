@@ -11,6 +11,8 @@
 
 <div class="flex items-center gap-3">
   <button
+    type="button"
+    data-generate-story
     class="rounded bg-blue-600 px-6 py-2.5 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
     disabled={isGenerating || disabled}
     onclick={ongenerate}

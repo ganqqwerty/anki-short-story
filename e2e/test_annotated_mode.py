@@ -92,7 +92,7 @@ def _wait_for_svelte_mount(dialog, timeout_s: float = 5.0) -> None:
     while time.time() < deadline:
         result: list = []
         dialog.webview.page().runJavaScript(
-            "document.querySelector('button')?.textContent?.includes('Generate') ?? false",
+            "document.querySelector('[data-generate-story]') !== null",
             lambda v, _r=result: _r.append(v),
         )
         for _ in range(20):
@@ -104,26 +104,12 @@ def _wait_for_svelte_mount(dialog, timeout_s: float = 5.0) -> None:
     raise TimeoutError("Svelte story app did not mount in time")
 
 
-def _trigger_generate_via_pycmd(dialog, card_ids: list[int]) -> None:
-    """Trigger story generation by calling pycmd() directly in the webview JS context.
-
-    Uses page().runJavaScript() which bypasses AnkiWebView's _domDone queue,
-    ensuring execution even if the queue hasn't drained yet. The result flows
-    back via eval_fn → window.onAsyncDone → Svelte re-render.
-
-    IMPORTANT: The eval_fn callback from _handle_async_cmd uses
-    dialog.webview.eval() which is queued behind _domDone. To ensure
-    the callback reaches the webview, we also patch eval to use
-    runJavaScript directly.
-    """
-    # Patch eval to bypass the _domDone queue for this dialog
+def _click_generate_in_webview(dialog) -> None:
+    """Click the real Generate Story button inside the mounted Svelte app."""
+    _wait_for_svelte_mount(dialog)
     page = dialog.webview.page()
-    original_eval = dialog.webview.eval
     dialog.webview.eval = lambda js: page.runJavaScript(js)
-
-    cmd_json = json.dumps({"id": str(uuid.uuid4()), "op": "generate_story", "payload": {"card_ids": card_ids}})
-    escaped = cmd_json.replace("\\", "\\\\").replace("'", "\\'")
-    page.runJavaScript(f"pycmd('async_cmd:{escaped}')")
+    page.runJavaScript("document.querySelector('[data-generate-story]')?.click()")
     for _ in range(10):
         QApplication.processEvents()
         time.sleep(0.05)
@@ -241,8 +227,7 @@ class TestAnnotatedRendering:
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
 
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         # Wait for annotated tokens to appear in DOM
         assert _poll_for_element(
@@ -307,8 +292,7 @@ class TestSentenceTranslation:
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
@@ -328,8 +312,7 @@ class TestSentenceTranslation:
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
@@ -364,8 +347,7 @@ class TestSentenceTranslation:
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
@@ -410,8 +392,7 @@ class TestDegradedSentence:
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
@@ -439,8 +420,7 @@ class TestDegradedSentence:
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
@@ -460,8 +440,7 @@ class TestDegradedSentence:
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
         _wait_for_svelte_mount(dialog)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
