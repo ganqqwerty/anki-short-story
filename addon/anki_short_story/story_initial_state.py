@@ -60,6 +60,10 @@ def build_story_initial_state(
     story_config = {
         "card_view_mode": config.get("card_view_mode", "compact"),
         "clickable_words": not config.get("annotated_mode", False),
+        "annotated_mode": bool(config.get("annotated_mode", False)),
+        "target_language": config.get("target_language", ""),
+        "translation_language": config.get("translation_language", ""),
+        "tooltip_trigger": config.get("tooltip_trigger", "click"),
         "tts_configured": bool(tts_provider and tts_has_key),
         "tts_auto_generate": tts_config.get("auto_generate", True),
         "card_selection": {
@@ -114,6 +118,10 @@ def default_initial_state(
         "config": {
             "card_view_mode": "compact",
             "clickable_words": True,
+            "annotated_mode": False,
+            "target_language": "",
+            "translation_language": "",
+            "tooltip_trigger": "click",
             "tts_configured": False,
             "tts_auto_generate": True,
             "card_selection": {

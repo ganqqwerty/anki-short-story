@@ -192,4 +192,26 @@ describe("AnnotatedTab — provider gating", () => {
     expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(false);
   });
+
+  it("syncs text inputs from updated parent props", async () => {
+    const { rerender } = render(AnnotatedTab, {
+      props: makeProps({
+        targetLanguage: "",
+        translationLanguage: "",
+      }),
+    });
+
+    await rerender(
+      makeProps({
+        targetLanguage: "German",
+        translationLanguage: "English",
+      }),
+    );
+    await tick();
+
+    const target = document.querySelector("[data-target-language]") as HTMLInputElement;
+    const translation = document.querySelector("[data-translation-language]") as HTMLInputElement;
+    expect(target.value).toBe("German");
+    expect(translation.value).toBe("English");
+  });
 });

@@ -65,8 +65,30 @@ class TestBuildStoryInitialState:
         cfg = result["config"]
         assert cfg["card_view_mode"] == "compact"
         assert cfg["clickable_words"] is True
+        assert cfg["annotated_mode"] is False
+        assert cfg["target_language"] == ""
+        assert cfg["translation_language"] == ""
+        assert cfg["tooltip_trigger"] == "click"
         assert cfg["tts_configured"] is True
         assert cfg["card_selection"]["strategy"] == "most_fails"
+
+    def test_annotated_mode_config_fields_pass_through(self):
+        config = _base_config(
+            annotated_mode=True,
+            target_language="German",
+            translation_language="English",
+            tooltip_trigger="modifier_hover",
+        )
+        result = json.loads(build_story_initial_state(
+            cards=_sample_cards(), config=config,
+            unmapped_note_types=[], is_dark_mode=False, fsrs_enabled=False,
+        ))
+        cfg = result["config"]
+        assert cfg["clickable_words"] is False
+        assert cfg["annotated_mode"] is True
+        assert cfg["target_language"] == "German"
+        assert cfg["translation_language"] == "English"
+        assert cfg["tooltip_trigger"] == "modifier_hover"
 
     def test_normal_mode_hobo_inactive(self):
         config = _base_config()
@@ -199,3 +221,10 @@ class TestDefaultInitialState:
         state = default_initial_state()
         assert state["config"]["card_selection"]["strategy"] == "most_fails"
         assert state["config"]["card_selection"]["limit"] == 10
+
+    def test_default_config_includes_annotated_fields(self):
+        state = default_initial_state()
+        assert state["config"]["annotated_mode"] is False
+        assert state["config"]["target_language"] == ""
+        assert state["config"]["translation_language"] == ""
+        assert state["config"]["tooltip_trigger"] == "click"

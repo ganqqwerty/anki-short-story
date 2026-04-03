@@ -58,6 +58,10 @@ def _default_config() -> dict:
         "show_story_on_congrats": False,  # don't auto-open during tests
         "always_show_hobo_mode": False,
         "clickable_words_in_story": True,
+        "annotated_mode": False,
+        "target_language": "",
+        "translation_language": "",
+        "tooltip_trigger": "click",
         "tweaks": [{"label": "Shorter", "prompt": "Make it shorter"}],
         "debug_logging": False,
     }
@@ -245,6 +249,10 @@ def local_llm_config(anki_mw, local_llm_server, collection_with_cards):
             "model": "local",
         }
     )
+    cfg["annotated_mode"] = False
+    cfg["target_language"] = ""
+    cfg["translation_language"] = ""
+    cfg["tooltip_trigger"] = "click"
     anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, cfg)
     local_llm_server.reset()
 
@@ -258,4 +266,8 @@ def local_llm_config(anki_mw, local_llm_server, collection_with_cards):
         }
     )
     cfg["llm"].pop("base_url", None)
+    cfg["annotated_mode"] = False
+    cfg["target_language"] = ""
+    cfg["translation_language"] = ""
+    cfg["tooltip_trigger"] = "click"
     anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, cfg)

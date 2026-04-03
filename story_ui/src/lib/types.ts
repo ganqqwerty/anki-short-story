@@ -55,6 +55,9 @@ export interface StoryConfig {
   tts_auto_generate: boolean;
   card_selection: CardSelectionConfig;
   annotated_mode?: boolean;
+  target_language?: string;
+  translation_language?: string;
+  tooltip_trigger?: "click" | "modifier_hover";
 }
 
 // ---------------------------------------------------------------------------

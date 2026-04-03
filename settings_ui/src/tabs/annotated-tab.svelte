@@ -31,6 +31,22 @@
   let transLang = $state(untrack(() => translationLanguage));
   let trigger = $state(untrack(() => tooltipTrigger));
 
+  $effect(() => {
+    enabled = annotatedMode;
+  });
+
+  $effect(() => {
+    targetLang = targetLanguage;
+  });
+
+  $effect(() => {
+    transLang = translationLanguage;
+  });
+
+  $effect(() => {
+    trigger = tooltipTrigger;
+  });
+
   // When provider switches to unsupported, auto-disable annotated mode
   $effect(() => {
     if (!providerSupportsStructuredOutput && enabled) {
