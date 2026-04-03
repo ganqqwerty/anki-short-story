@@ -333,20 +333,27 @@ def cmd_sonar() -> int:
     if not scanner_path:
         _die("sonar-scanner not found. Install: brew install sonar-scanner")
     scanner: str = scanner_path
-    if not os.environ.get("SONAR_TOKEN"):
-        _die("SONAR_TOKEN env var not set. Generate a token at http://localhost:9000.")
-    # Generate coverage XML
-    rc = _run([
+    dotenv = _load_dotenv()
+    token = os.environ.get("SONAR_TOKEN") or dotenv.get("SONAR_TOKEN")
+    if not token:
+        _die("SONAR_TOKEN not set. Add it to .env or export it. Generate at http://localhost:9000.")
+    # Generate coverage XML (proceed to scanner even if some tests fail)
+    coverage_xml = ROOT / "coverage.xml"
+    _run([
         str(anki_python), "-m", "pytest", "tests/",
         "--cov", "--cov-report=xml", "-q",
     ])
-    if rc != 0:
-        return rc
-    return _run([scanner])
+    if not coverage_xml.is_file():
+        print("WARNING: coverage.xml not generated, sonar will run without coverage data.")
+    return _run([scanner], env={"SONAR_TOKEN": token})
 
 
 def cmd_check() -> int:
-    """Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte tests."""
+    """Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte + sonar.
+
+    All steps run regardless of failures. The final exit code is non-zero if
+    any step failed.
+    """
     steps: list[tuple[str, Callable[[], int]]] = [
         ("config-schema", cmd_config_schema),
         ("lint", cmd_lint),
@@ -358,19 +365,24 @@ def cmd_check() -> int:
         ("test", cmd_test),
         ("test-svelte", cmd_test_svelte),
         ("test-story-svelte", cmd_test_story_svelte),
+        ("sonar", cmd_sonar),
     ]
+    failed: list[str] = []
     for name, func in steps:
         print(f"\n{'='*60}")
         print(f"  {name}")
         print(f"{'='*60}\n")
         rc = func()
         if rc != 0:
-            print(f"\nFAILED at step: {name}")
-            return rc
+            failed.append(name)
+            print(f"\n  FAILED: {name}")
     print(f"\n{'='*60}")
-    print("  All checks passed!")
+    if failed:
+        print(f"  {len(failed)} step(s) failed: {', '.join(failed)}")
+    else:
+        print("  All checks passed!")
     print(f"{'='*60}")
-    return 0
+    return 1 if failed else 0
 
 
 def cmd_config_schema() -> int:
@@ -470,7 +482,7 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "deadcode":    (cmd_deadcode,    "Find dead code (vulture)"),
     "security":    (cmd_security,    "Run bandit security linter"),
     "deps":        (cmd_deps,        "Check dependencies (deptry)"),
-    "check":       (cmd_check,       "Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte"),
+    "check":       (cmd_check,       "Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte + sonar"),
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
     "sonar":       (cmd_sonar,       "SonarQube analysis (needs SONAR_TOKEN)"),
     "muttest":     (cmd_muttest,     "Mutation testing (slow, opt-in)"),
