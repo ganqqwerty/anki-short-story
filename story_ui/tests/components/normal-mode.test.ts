@@ -51,6 +51,19 @@ describe("NormalMode", () => {
     expect(btn.disabled).toBe(false);
   });
 
+  it("exposes a stable selector for the generate button", () => {
+    const { container } = render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: sampleConfig,
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    expect(container.querySelector("[data-generate-story]")).toBeInTheDocument();
+  });
+
   it("does not show tweak buttons before story is generated", () => {
     render(NormalMode, {
       props: {

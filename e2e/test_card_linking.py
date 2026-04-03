@@ -72,7 +72,7 @@ def _wait_for_svelte_mount(dialog, timeout_s: float = 5.0) -> None:
     while time.time() < deadline:
         result: list = []
         dialog.webview.page().runJavaScript(
-            "document.querySelector('button')?.textContent?.includes('Generate') ?? false",
+            "document.querySelector('[data-generate-story]') !== null",
             lambda v, _r=result: _r.append(v),
         )
         for _ in range(20):
@@ -84,14 +84,12 @@ def _wait_for_svelte_mount(dialog, timeout_s: float = 5.0) -> None:
     raise TimeoutError("Svelte story app did not mount in time")
 
 
-def _trigger_generate_via_pycmd(dialog, card_ids: list[int]) -> None:
-    """Trigger generation via pycmd in the webview, bypassing AnkiWebView queue."""
+def _click_generate_in_webview(dialog) -> None:
+    """Click the real Generate Story button inside the mounted Svelte app."""
+    _wait_for_svelte_mount(dialog)
     page = dialog.webview.page()
     dialog.webview.eval = lambda js: page.runJavaScript(js)
-
-    cmd_json = json.dumps({"id": str(uuid.uuid4()), "op": "generate_story", "payload": {"card_ids": card_ids}})
-    escaped = cmd_json.replace("\\", "\\\\").replace("'", "\\'")
-    page.runJavaScript(f"pycmd('async_cmd:{escaped}')")
+    page.runJavaScript("document.querySelector('[data-generate-story]')?.click()")
     for _ in range(10):
         QApplication.processEvents()
         time.sleep(0.05)
@@ -178,8 +176,7 @@ class TestWordTooltip:
         local_llm_config.set_response(make_annotated_fixture_json())
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
-        card_ids = collection_with_cards["card_ids"][:3]
-        _trigger_generate_via_pycmd(dialog, card_ids)
+        _click_generate_in_webview(dialog)
 
         assert _poll_for_element(
             dialog,
