@@ -76,6 +76,9 @@ class TestPureModulesNoAnkiImports:
     def test_card_linker(self) -> None:
         self._check("card_linker")
 
+    def test_annotated_validation(self) -> None:
+        self._check("annotated_validation")
+
 
 def test_all_pure_modules_covered() -> None:
     """Ensure the test class covers every pure module."""

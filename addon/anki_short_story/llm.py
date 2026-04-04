@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 # HTTP header constants
 _CONTENT_TYPE_JSON = "application/json"
+_GIGACHAT_AUTH_LOG = "_get_gigachat_token: %s"
 _OPENAI_BASE_URL = "https://api.openai.com/v1"
 _REQUEST_TIMEOUT_SECONDS = 180
 _TOKEN_EXCHANGE_TIMEOUT_SECONDS = 30
@@ -95,51 +96,12 @@ def _extract_openai_message_text(
     refusal = message.get("refusal")
     if isinstance(refusal, str) and refusal.strip():
         logger.warning("OpenAI refusal received: %s", _truncate_for_log(refusal))
-        return None, ErrorInfo(
-            category=ErrorCategory.PROVIDER,
-            user_message=(
-                "OpenAI refused the structured-output request. "
-                "Try adjusting the prompt or model."
-            ),
-            debug_message=f"openai refusal: {refusal}",
-            retryable=False,
-            provider="openai",
-        )
+        return None, _openai_refusal_error(refusal)
 
     content = message.get("content")
-    if isinstance(content, str):
-        return content, None
-
-    if isinstance(content, dict):
-        text = content.get("text")
-        if isinstance(text, str):
-            return text, None
-
-    if isinstance(content, list):
-        text_parts: list[str] = []
-        for part in content:
-            if isinstance(part, str):
-                text_parts.append(part)
-                continue
-            if not isinstance(part, dict):
-                continue
-
-            text = part.get("text")
-            if isinstance(text, str):
-                text_parts.append(text)
-                continue
-            if isinstance(text, dict):
-                nested = text.get("value")
-                if isinstance(nested, str):
-                    text_parts.append(nested)
-                    continue
-            if part.get("type") == "output_text":
-                nested_output = part.get("content")
-                if isinstance(nested_output, str):
-                    text_parts.append(nested_output)
-
-        if text_parts:
-            return "".join(text_parts), None
+    text = _extract_openai_content_text(content)
+    if text is not None:
+        return text, None
 
     preview = _truncate_for_log(message)
     logger.warning("OpenAI returned unsupported message.content shape: %s", preview)
@@ -148,6 +110,68 @@ def _extract_openai_message_text(
         ValueError("Unsupported message.content shape"),
         response_preview=preview,
     )
+
+
+def _openai_refusal_error(refusal: str) -> ErrorInfo:
+    return ErrorInfo(
+        category=ErrorCategory.PROVIDER,
+        user_message=(
+            "OpenAI refused the structured-output request. "
+            "Try adjusting the prompt or model."
+        ),
+        debug_message=f"openai refusal: {refusal}",
+        retryable=False,
+        provider="openai",
+    )
+
+
+def _extract_openai_content_text(content: object) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        return _extract_openai_dict_text(content)
+    if isinstance(content, list):
+        return _extract_openai_list_text(content)
+    return None
+
+
+def _extract_openai_dict_text(content: dict[str, object]) -> str | None:
+    text = content.get("text")
+    if isinstance(text, str):
+        return text
+    if isinstance(text, dict):
+        nested = text.get("value")
+        if isinstance(nested, str):
+            return nested
+    return None
+
+
+def _extract_openai_list_text(content: list[object]) -> str | None:
+    text_parts = [
+        text
+        for part in content
+        for text in [_extract_openai_part_text(part)]
+        if text
+    ]
+    if text_parts:
+        return "".join(text_parts)
+    return None
+
+
+def _extract_openai_part_text(part: object) -> str | None:
+    if isinstance(part, str):
+        return part
+    if not isinstance(part, dict):
+        return None
+
+    text = _extract_openai_dict_text(part)
+    if text is not None:
+        return text
+    if part.get("type") == "output_text":
+        nested_output = part.get("content")
+        if isinstance(nested_output, str):
+            return nested_output
+    return None
 
 
 def _categorize_http_error(provider: str, e: urllib.error.HTTPError) -> ErrorInfo:
@@ -383,15 +407,16 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
     )
     logger.debug("_call_gemini: model=%s", model)
     headers = {"Content-Type": _CONTENT_TYPE_JSON}
-    body = {
+    generation_config: dict[str, object] = {"maxOutputTokens": max_tokens}
+    body: dict[str, object] = {
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": max_tokens},
+        "generationConfig": generation_config,
     }
 
     structured = config.get("structured_output")
     if structured and "schema" in structured:
-        body["generationConfig"]["responseMimeType"] = "application/json"
-        body["generationConfig"]["responseSchema"] = structured["schema"]
+        generation_config["responseMimeType"] = _CONTENT_TYPE_JSON
+        generation_config["responseSchema"] = structured["schema"]
 
     try:
         req = urllib.request.Request(
@@ -518,7 +543,7 @@ def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
     url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
     headers = {
         "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json",
+        "Accept": _CONTENT_TYPE_JSON,
         "RqUID": str(uuid.uuid4()),  # Unique request ID
     }
     # Use client credentials grant with scope
@@ -540,19 +565,19 @@ def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
                     "GigaChat token response missing access_token",
                     f"OAuth response: {data}"
                 )
-                logger.warning("_get_gigachat_token: %s", error.debug_message)
+                logger.warning(_GIGACHAT_AUTH_LOG, error.debug_message)
                 return None, error
     except urllib.error.HTTPError as e:
         err = _categorize_http_error("gigachat", e)
-        logger.warning("_get_gigachat_token: %s", err.debug_message)
+        logger.warning(_GIGACHAT_AUTH_LOG, err.debug_message)
         return None, err
     except urllib.error.URLError as e:
         err = network_error("gigachat", e)
-        logger.warning("_get_gigachat_token: %s", err.debug_message)
+        logger.warning(_GIGACHAT_AUTH_LOG, err.debug_message)
         return None, err
     except (KeyError, json.JSONDecodeError) as e:
         err = parse_error("gigachat", e)
-        logger.warning("_get_gigachat_token: %s", err.debug_message)
+        logger.warning(_GIGACHAT_AUTH_LOG, err.debug_message)
         return None, err
 
 

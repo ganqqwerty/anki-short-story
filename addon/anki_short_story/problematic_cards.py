@@ -46,7 +46,10 @@ def extract_single_card(
     mappings: dict[str, dict[str, str]],
 ) -> dict[str, str | int] | None:
     """Extract data for one card, or None if the card should be skipped."""
-    from anki.errors import NotFoundError
+    try:
+        from anki.errors import NotFoundError
+    except ModuleNotFoundError:  # pragma: no cover - only for pure unit tests outside Anki
+        NotFoundError = LookupError  # type: ignore[misc,assignment]
 
     try:
         card = col.get_card(cast("CardId", cid))
@@ -87,6 +90,5 @@ def extract_single_card(
         "sentence": sentence,
         "again_count": str(again_count),
     }
-
 
 
