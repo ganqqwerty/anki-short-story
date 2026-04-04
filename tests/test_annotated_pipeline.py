@@ -15,19 +15,15 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 # Allow importing fixtures from e2e/
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from e2e.fixtures.annotated_story import (
-    make_annotated_fixture,
     make_annotated_fixture_json,
 )
 
 from anki_short_story.errors import LLMResult
 from anki_short_story.story_service import generate_story
-
 
 # ---------------------------------------------------------------------------
 # Helpers

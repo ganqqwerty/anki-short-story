@@ -236,7 +236,7 @@ class TestFullStoryResolution:
         resolved = resolve_card_links(fixture, visible_cards)
         resolved_tokens = _get_all_tokens(resolved)
 
-        for orig, res in zip(original_tokens, resolved_tokens):
+        for orig, res in zip(original_tokens, resolved_tokens, strict=True):
             assert orig["word"] == res["word"]
             assert orig["pos"] == res["pos"]
             if "translation" in orig:

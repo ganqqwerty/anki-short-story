@@ -34,8 +34,9 @@ def fetch_sample_cards(
     """
     logger.debug("fetch_sample_cards: model_id=%s, limit=%d", model_id, limit)
     assert col.db is not None
-    rows: list[tuple[int]] = col.db.all(  # type: ignore[assignment]
-        "SELECT id FROM notes WHERE mid = ? LIMIT ?", model_id, limit
+    rows = cast(
+        list[tuple[int]],
+        col.db.all("SELECT id FROM notes WHERE mid = ? LIMIT ?", model_id, limit),
     )
     if not rows:
         logger.debug("fetch_sample_cards: no notes found")

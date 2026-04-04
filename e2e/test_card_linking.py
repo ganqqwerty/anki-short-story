@@ -12,14 +12,9 @@ import json
 import time
 import uuid
 
-import pytest
 from PyQt6.QtWidgets import QApplication
 
 from e2e.fixtures.annotated_story import (
-    CARD_ID_AUFSTEHEN,
-    CARD_ID_BANK_BENCH,
-    CARD_ID_BANK_FINANCIAL,
-    CARD_ID_GEHEN,
     make_annotated_fixture_json,
     make_fixture_with_ambiguous_cards_json,
     make_fixture_with_card_recovery_json,

@@ -13,6 +13,8 @@ from typing import Any
 
 from .annotated_schema import VALID_POS_TAGS, validate_annotated_response
 
+_EXPECTED_ARRAY_MSG = "expected array"
+
 
 @dataclass
 class ValidationIssue:
@@ -62,7 +64,7 @@ def sanitize_annotated_response(data: Any) -> tuple[dict[str, Any] | None, Valid
 
     paragraphs = data.get("paragraphs")
     if not isinstance(paragraphs, list):
-        report.add("root.paragraphs", "expected array", level="error")
+        report.add("root.paragraphs", _EXPECTED_ARRAY_MSG, level="error")
         return None, report
 
     normalized_paragraphs: list[dict[str, Any]] = []
@@ -90,7 +92,7 @@ def _sanitize_paragraph(para: Any, pi: int, report: ValidationReport) -> dict[st
 
     sentences = para.get("sentences")
     if not isinstance(sentences, list):
-        report.add(f"{path}.sentences", "expected array")
+        report.add(f"{path}.sentences", _EXPECTED_ARRAY_MSG)
         return None
 
     normalized_sentences: list[dict[str, Any]] = []
@@ -119,45 +121,12 @@ def _sanitize_sentence(
         report.add(path, f"expected object, got {type(sent).__name__}")
         return None
 
-    original = sent.get("original")
-    translation = sent.get("translation")
-    tokens_raw = sent.get("tokens")
-    groups_raw = sent.get("groups")
-
-    if not isinstance(tokens_raw, list):
-        report.add(f"{path}.tokens", "expected array")
-        tokens_raw = []
-    if not isinstance(groups_raw, list):
-        report.add(f"{path}.groups", "expected array")
-        groups_raw = []
-
-    tokens: list[dict[str, Any]] = []
-    for ti, tok in enumerate(tokens_raw):
-        normalized = _sanitize_token(tok, f"{path}.tokens[{ti}]", report)
-        if normalized is None:
-            report.dropped_tokens += 1
-            continue
-        tokens.append(normalized)
-
-    groups: list[dict[str, Any]] = []
-    for gi, grp in enumerate(groups_raw):
-        normalized = _sanitize_group(grp, f"{path}.groups[{gi}]", report)
-        if normalized is None:
-            report.dropped_groups += 1
-            continue
-        groups.append(normalized)
-
-    if not isinstance(original, str):
-        if tokens:
-            report.add(f"{path}.original", "missing/invalid original; reconstructed text will be used")
-            original = _reconstruct_from_tokens(tokens)
-        else:
-            report.add(f"{path}.original", "missing/invalid original and no salvageable tokens remain")
-            return None
-
-    if not isinstance(translation, str):
-        report.add(f"{path}.translation", "missing/invalid translation; using empty string")
-        translation = ""
+    tokens = _sanitize_sentence_tokens(sent.get("tokens"), path, report)
+    groups = _sanitize_sentence_groups(sent.get("groups"), path, report)
+    original = _sanitize_sentence_original(sent.get("original"), tokens, path, report)
+    if original is None:
+        return None
+    translation = _sanitize_sentence_translation(sent.get("translation"), path, report)
 
     if not tokens and not original:
         report.add(path, "sentence dropped because it has neither original text nor salvageable tokens")
@@ -172,6 +141,70 @@ def _sanitize_sentence(
         "tokens": tokens,
         "groups": groups,
     }
+
+
+def _sanitize_sentence_tokens(
+    tokens_raw: Any,
+    path: str,
+    report: ValidationReport,
+) -> list[dict[str, Any]]:
+    if not isinstance(tokens_raw, list):
+        report.add(f"{path}.tokens", _EXPECTED_ARRAY_MSG)
+        return []
+
+    tokens: list[dict[str, Any]] = []
+    for ti, tok in enumerate(tokens_raw):
+        normalized = _sanitize_token(tok, f"{path}.tokens[{ti}]", report)
+        if normalized is None:
+            report.dropped_tokens += 1
+            continue
+        tokens.append(normalized)
+    return tokens
+
+
+def _sanitize_sentence_groups(
+    groups_raw: Any,
+    path: str,
+    report: ValidationReport,
+) -> list[dict[str, Any]]:
+    if not isinstance(groups_raw, list):
+        report.add(f"{path}.groups", _EXPECTED_ARRAY_MSG)
+        return []
+
+    groups: list[dict[str, Any]] = []
+    for gi, grp in enumerate(groups_raw):
+        normalized = _sanitize_group(grp, f"{path}.groups[{gi}]", report)
+        if normalized is None:
+            report.dropped_groups += 1
+            continue
+        groups.append(normalized)
+    return groups
+
+
+def _sanitize_sentence_original(
+    original: Any,
+    tokens: list[dict[str, Any]],
+    path: str,
+    report: ValidationReport,
+) -> str | None:
+    if isinstance(original, str):
+        return original
+    if tokens:
+        report.add(f"{path}.original", "missing/invalid original; reconstructed text will be used")
+        return _reconstruct_from_tokens(tokens)
+    report.add(f"{path}.original", "missing/invalid original and no salvageable tokens remain")
+    return None
+
+
+def _sanitize_sentence_translation(
+    translation: Any,
+    path: str,
+    report: ValidationReport,
+) -> str:
+    if isinstance(translation, str):
+        return translation
+    report.add(f"{path}.translation", "missing/invalid translation; using empty string")
+    return ""
 
 
 def _sanitize_token(tok: Any, path: str, report: ValidationReport) -> dict[str, Any] | None:

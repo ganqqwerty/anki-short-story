@@ -31,7 +31,6 @@ card_linker = pytest.importorskip(
 from anki_short_story.errors import LLMResult
 from anki_short_story.story_service import generate_story
 
-
 _CARD_DATA = [
     {
         "card_id": CARD_ID_AUFSTEHEN,

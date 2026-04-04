@@ -15,7 +15,6 @@ import json
 import time
 import uuid
 
-import pytest
 from PyQt6.QtWidgets import QApplication
 
 from e2e.fixtures.annotated_story import (

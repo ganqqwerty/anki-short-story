@@ -118,16 +118,27 @@ def _payload_char_count(payload: str | list[dict[str, str]]) -> int:
     return sum(len(message.get("content", "")) for message in payload)
 
 
+def _coerce_int(value: object, default: int = 0) -> int:
+    """Return int(value) when possible, otherwise *default*."""
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return default
+    return default
+
+
 def _recommended_annotated_max_tokens(
     configured_max_tokens: object,
     payload_chars: int,
     card_count: int,
 ) -> int:
     """Return a safer completion budget for annotated structured output."""
-    try:
-        configured = int(configured_max_tokens)
-    except (TypeError, ValueError):
-        configured = 0
+    configured = _coerce_int(configured_max_tokens)
 
     heuristic = max(
         _ANNOTATED_MIN_MAX_TOKENS,
@@ -440,6 +451,86 @@ def _prepare_cards(config: dict, card_data: list[dict]) -> list[dict]:
     return card_data
 
 
+def _annotated_generation_config_error(config: dict, llm_config: dict) -> str | None:
+    if not config.get("annotated_mode"):
+        return None
+
+    provider = llm_config.get("provider", "openai")
+    if not _supports_annotated_mode(provider):
+        return (
+            f"Annotated mode is not supported by {provider}. "
+            "Switch to OpenAI, Gemini, or Local in Settings → AI services."
+        )
+    if not config.get("target_language"):
+        return "Annotated mode requires target_language. Set it in Settings → Annotated mode tab."
+    if not config.get("translation_language"):
+        return "Annotated mode requires translation_language. Set it in Settings → Annotated mode tab."
+    return None
+
+
+def _prompt_length_error(prompt: str, llm_config: dict) -> str | None:
+    max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)
+    estimated_tokens = len(prompt) // 4
+    if estimated_tokens <= max_prompt_tokens:
+        return None
+    return (
+        f"Prompt too long: ~{estimated_tokens} tokens "
+        f"(limit: {max_prompt_tokens}). "
+        "Reduce card count or increase the limit in Settings → AI tab."
+    )
+
+
+def _conversation_length_error(
+    messages: list[dict[str, str]],
+    llm_config: dict,
+) -> str | None:
+    max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)
+    total_chars = sum(len(m.get("content", "")) for m in messages)
+    estimated_tokens = total_chars // 4
+    if estimated_tokens <= max_prompt_tokens:
+        return None
+    return (
+        f"Conversation too long: ~{estimated_tokens} tokens "
+        f"(limit: {max_prompt_tokens}). "
+        "Start a new story or increase the limit in Settings → AI tab."
+    )
+
+
+def _call_story_llm(
+    prompt: str,
+    llm_config: dict,
+    card_data: list[dict],
+    annotated_mode: bool,
+):
+    if annotated_mode:
+        return _call_annotated_llm_with_retry(
+            prompt,
+            llm_config,
+            card_data,
+            "generate_story",
+        )
+    from .llm import call_llm_v2
+    return call_llm_v2(prompt, llm_config)
+
+
+def _story_result_error(
+    result: Any,
+    caller: str,
+    prompt: str | None,
+) -> tuple[str | None, str | None, str | None, bool] | None:
+    if result.error:
+        logger.debug("%s: LLM call failed: %s", caller, result.error)
+        _tls.last_story_data = None
+        _tls.last_card_map = None
+        return None, prompt, str(result.error), False
+    if result.content is None:
+        logger.debug("%s: Empty response from LLM", caller)
+        _tls.last_story_data = None
+        _tls.last_card_map = None
+        return None, prompt, "Empty response from LLM", False
+    return None
+
+
 def generate_story(
     col,
     config: dict,
@@ -474,17 +565,9 @@ def generate_story(
         logger.debug("generate_story: No API key configured")
         return None, None, "API key not configured. Open Settings to add it.", False
 
-    if config.get("annotated_mode"):
-        provider = llm_config.get("provider", "openai")
-        if not _supports_annotated_mode(provider):
-            return None, None, (
-                f"Annotated mode is not supported by {provider}. "
-                "Switch to OpenAI, Gemini, or Local in Settings → AI services."
-            ), False
-        if not config.get("target_language"):
-            return None, None, "Annotated mode requires target_language. Set it in Settings \u2192 Annotated mode tab.", False
-        if not config.get("translation_language"):
-            return None, None, "Annotated mode requires translation_language. Set it in Settings \u2192 Annotated mode tab.", False
+    annotated_error = _annotated_generation_config_error(config, llm_config)
+    if annotated_error is not None:
+        return None, None, annotated_error, False
 
     if card_data is None:
         card_data, _unmapped = _fetch_card_data(col, config, deck_id)
@@ -507,38 +590,14 @@ def generate_story(
 
     logger.info("Final prompt to send to LLM (length=%d):\n%s", len(prompt), prompt)
 
-    # Estimate token count (~4 chars per token) and enforce limit
-    max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)
-    estimated_tokens = len(prompt) // 4
-    if estimated_tokens > max_prompt_tokens:
-        return None, prompt, (
-            f"Prompt too long: ~{estimated_tokens} tokens "
-            f"(limit: {max_prompt_tokens}). "
-            "Reduce card count or increase the limit in Settings → AI tab."
-        ), False
+    prompt_error = _prompt_length_error(prompt, llm_config)
+    if prompt_error is not None:
+        return None, prompt, prompt_error, False
 
-    if config.get("annotated_mode"):
-        result = _call_annotated_llm_with_retry(
-            prompt,
-            llm_config,
-            card_data,
-            "generate_story",
-        )
-    else:
-        from .llm import call_llm_v2
-        result = call_llm_v2(prompt, llm_config)
-
-    if result.error:
-        logger.debug("generate_story: LLM call failed: %s", result.error)
-        _tls.last_story_data = None
-        _tls.last_card_map = None
-        return None, prompt, str(result.error), False
-
-    if result.content is None:
-        logger.debug("generate_story: Empty response from LLM")
-        _tls.last_story_data = None
-        _tls.last_card_map = None
-        return None, prompt, "Empty response from LLM", False
+    result = _call_story_llm(prompt, llm_config, card_data, bool(config.get("annotated_mode")))
+    early_error = _story_result_error(result, "generate_story", prompt)
+    if early_error is not None:
+        return early_error
 
     logger.info("Story generation completed: %d cards, %d chars, truncated=%s",
                 len(card_data), len(result.content), result.truncated)
@@ -686,29 +745,18 @@ def refine_story(
     if not api_key:
         return None, None, "API key not configured. Open Settings to add it.", False
 
-    if config.get("annotated_mode"):
-        provider = llm_config.get("provider", "openai")
-        if not _supports_annotated_mode(provider):
-            return None, None, (
-                f"Annotated mode is not supported by {provider}. "
-                "Switch to OpenAI, Gemini, or Local in Settings → AI services."
-            ), False
+    annotated_error = _annotated_generation_config_error(config, llm_config)
+    if annotated_error is not None:
+        return None, None, annotated_error, False
 
     logger.info("Refining story with tweak: %.50s", tweak_prompt)
 
     # Build updated conversation with the tweak prompt
     messages = list(conversation) + [{"role": "user", "content": tweak_prompt}]
 
-    # Estimate token count (~4 chars per token) and enforce limit
-    max_prompt_tokens = llm_config.get("max_prompt_tokens", 20000)
-    total_chars = sum(len(m.get("content", "")) for m in messages)
-    estimated_tokens = total_chars // 4
-    if estimated_tokens > max_prompt_tokens:
-        return None, None, (
-            f"Conversation too long: ~{estimated_tokens} tokens "
-            f"(limit: {max_prompt_tokens}). "
-            "Start a new story or increase the limit in Settings → AI tab."
-        ), False
+    conversation_error = _conversation_length_error(messages, llm_config)
+    if conversation_error is not None:
+        return None, None, conversation_error, False
 
     visible_cards: list[dict[str, Any]] = []
     if config.get("annotated_mode"):

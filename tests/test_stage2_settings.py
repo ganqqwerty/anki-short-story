@@ -11,12 +11,10 @@ All tests are expected to FAIL until Stage 2 implementation lands.
 
 from __future__ import annotations
 
-import io
 import json
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 
 # ===========================================================================
 # 1a. Provider metadata — supports_structured_output
@@ -28,7 +26,10 @@ class TestProviderStructuredOutputFlag:
 
     @pytest.fixture(autouse=True)
     def _import_providers(self):
-        from anki_short_story.settings.initial_state import PROVIDERS, _build_providers_list
+        from anki_short_story.settings.initial_state import (
+            PROVIDERS,
+            _build_providers_list,
+        )
         self.PROVIDERS = PROVIDERS
         self._build_providers_list = _build_providers_list
 
@@ -75,7 +76,6 @@ class TestConfigSchemaStage2:
 
     @pytest.fixture(autouse=True)
     def _load_schema(self):
-        import importlib.resources
         from pathlib import Path
 
         schema_path = (

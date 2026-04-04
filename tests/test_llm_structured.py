@@ -124,7 +124,7 @@ class TestStructuredOutputRequestFormatting:
             "structured_output": {"schema": schema},
         }
 
-        result = call_llm_v2("Write a story", config)
+        call_llm_v2("Write a story", config)
 
         call_args = mock_urlopen.call_args
         request = call_args[0][0]

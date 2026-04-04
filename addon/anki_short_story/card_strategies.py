@@ -110,7 +110,7 @@ def _score_by_sql(
     """
 
     assert col.db is not None
-    rows: list[tuple[int, str]] = col.db.all(sql, *params)  # type: ignore[assignment]
+    rows = cast(list[tuple[int, str]], col.db.all(sql, *params))
     logger.debug("_score_by_sql(%s): found %d rows", strategy, len(rows))
     return rows
 
@@ -147,7 +147,7 @@ def _get_candidates_sql(
     """
 
     assert col.db is not None
-    rows: list[tuple[int]] = col.db.all(sql, *params)  # type: ignore[assignment]
+    rows = cast(list[tuple[int]], col.db.all(sql, *params))
     cids = [row[0] for row in rows]
     logger.debug("_get_candidates_sql: found %d candidate cids", len(cids))
     return cids

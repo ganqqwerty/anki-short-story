@@ -19,7 +19,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from e2e.fixtures.annotated_story import (
-    CARD_ID_AUFSTEHEN,
     make_annotated_fixture,
     make_degraded_fixture,
     make_minimal_valid_fixture,
@@ -67,68 +66,68 @@ class TestSchemaValidation:
         """Token with an unknown key is rejected (additionalProperties: false)."""
         fixture = make_annotated_fixture()
         fixture["paragraphs"][0]["sentences"][0]["tokens"][0]["foo"] = "bar"
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_extra_property_on_sentence_rejected(self) -> None:
         """Sentence with an extra key is rejected."""
         fixture = make_annotated_fixture()
         fixture["paragraphs"][0]["sentences"][0]["extra_key"] = True
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_extra_property_on_paragraph_rejected(self) -> None:
         """Paragraph with an extra key is rejected."""
         fixture = make_annotated_fixture()
         fixture["paragraphs"][0]["title"] = "Chapter 1"
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_extra_property_on_root_rejected(self) -> None:
         """Root object with an extra key is rejected."""
         fixture = make_annotated_fixture()
         fixture["metadata"] = {}
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_extra_property_on_group_rejected(self) -> None:
         """Group entry with an extra key is rejected."""
         fixture = make_annotated_fixture()
         fixture["paragraphs"][0]["sentences"][0]["groups"][0]["pos"] = "VERB"
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_missing_required_token_field_word_rejected(self) -> None:
         """Token missing 'word' is rejected."""
         fixture = make_annotated_fixture()
         del fixture["paragraphs"][0]["sentences"][0]["tokens"][0]["word"]
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_missing_required_token_field_pos_rejected(self) -> None:
         """Token missing 'pos' is rejected."""
         fixture = make_annotated_fixture()
         del fixture["paragraphs"][0]["sentences"][0]["tokens"][0]["pos"]
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_missing_required_sentence_field_rejected(self) -> None:
         """Sentence missing 'original' is rejected."""
         fixture = make_annotated_fixture()
         del fixture["paragraphs"][0]["sentences"][0]["original"]
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_missing_paragraphs_rejected(self) -> None:
         """Root object missing 'paragraphs' is rejected."""
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response({})
 
     def test_invalid_pos_value_rejected(self) -> None:
         """Token with pos: 'INVALID' is rejected (enum constraint)."""
         fixture = make_annotated_fixture()
         fixture["paragraphs"][0]["sentences"][0]["tokens"][0]["pos"] = "INVALID"
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             validate_annotated_response(fixture)
 
     def test_optional_token_fields_omitted_ok(self) -> None:

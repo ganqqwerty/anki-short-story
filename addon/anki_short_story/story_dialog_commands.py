@@ -283,7 +283,7 @@ def _op_generate_story(
     ]
 
     progress_fn(100, "Done")
-    result = {"story": result_story, "conversation": conversation, "truncated": truncated}
+    result: dict[str, Any] = {"story": result_story, "conversation": conversation, "truncated": truncated}
 
     from .story_service import get_last_card_map, get_last_story_data
 
@@ -340,7 +340,7 @@ def _op_tweak_story(
         )
 
     progress_fn(100, "Done")
-    result = {"story": result_story, "conversation": updated_conversation, "truncated": truncated}
+    result: dict[str, Any] = {"story": result_story, "conversation": updated_conversation, "truncated": truncated}
 
     story_data = get_last_story_data()
     if story_data is not None:

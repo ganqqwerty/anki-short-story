@@ -15,7 +15,6 @@ import json
 import time
 import uuid
 
-import pytest
 from PyQt6.QtWidgets import QApplication
 
 from e2e.fixtures.annotated_story import make_annotated_fixture_json
@@ -412,7 +411,6 @@ class TestSettingsRerender:
         self, anki_mw, collection_with_cards, qtbot
     ) -> None:
         """Open story, change annotated settings, verify story reloads."""
-        from unittest.mock import patch as mock_patch
 
         dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
 

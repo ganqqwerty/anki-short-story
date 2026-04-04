@@ -7,7 +7,6 @@ tests (tests/) and e2e tests (e2e/).
 
 from __future__ import annotations
 
-import copy
 import json
 from typing import Any
 
