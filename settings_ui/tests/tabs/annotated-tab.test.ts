@@ -50,32 +50,26 @@ function makeProps(overrides?: Partial<AnnotatedTabProps>): AnnotatedTabProps {
 describe("AnnotatedTab — rendering", () => {
   it("renders annotated mode toggle", () => {
     render(AnnotatedTab, { props: makeProps() });
-    const toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
-    expect(toggle).not.toBeNull();
+    const toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.type).toBe("checkbox");
   });
 
   it("renders target_language input", () => {
     render(AnnotatedTab, { props: makeProps() });
-    const input = document.querySelector("[data-target-language]");
-    expect(input).not.toBeNull();
+    expect(screen.getByLabelText(/story language/i)).toBeInTheDocument();
   });
 
   it("renders translation_language input", () => {
     render(AnnotatedTab, { props: makeProps() });
-    const input = document.querySelector("[data-translation-language]");
-    expect(input).not.toBeNull();
+    expect(screen.getByLabelText(/translation language/i)).toBeInTheDocument();
   });
 
   it("renders tooltip_trigger selector", () => {
     render(AnnotatedTab, { props: makeProps() });
-    const select = document.querySelector("[data-tooltip-trigger]") as HTMLSelectElement;
-    expect(select).not.toBeNull();
+    const select = screen.getByLabelText(/tooltip trigger/i) as HTMLSelectElement;
 
     // Should have click and modifier_hover options
-    const options = Array.from(select.querySelectorAll("option")).map(
-      (o) => (o as HTMLOptionElement).value,
-    );
+    const options = Array.from(select.options).map((o) => o.value);
     expect(options).toContain("click");
     expect(options).toContain("modifier_hover");
   });
@@ -86,8 +80,7 @@ describe("AnnotatedTab — rendering", () => {
       props: makeProps({ onchange }),
     });
 
-    const toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
-    expect(toggle).not.toBeNull();
+    const toggle = screen.getByLabelText(/enable annotated mode/i);
 
     await fireEvent.click(toggle);
 
@@ -107,14 +100,10 @@ describe("AnnotatedTab — provider gating", () => {
       props: makeProps({ providerSupportsStructuredOutput: false }),
     });
 
-    const toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
-    expect(toggle).not.toBeNull();
+    const toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.disabled).toBe(true);
 
-    // Notification should be visible
-    const notification = document.querySelector("[data-provider-notification]");
-    expect(notification).not.toBeNull();
-    expect(notification!.textContent).toContain("structured-output");
+    expect(screen.getByText(/structured-output-capable provider/i)).toBeInTheDocument();
   });
 
   it("supported provider enables toggle", () => {
@@ -122,13 +111,10 @@ describe("AnnotatedTab — provider gating", () => {
       props: makeProps({ providerSupportsStructuredOutput: true }),
     });
 
-    const toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
-    expect(toggle).not.toBeNull();
+    const toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.disabled).toBe(false);
 
-    // No notification
-    const notification = document.querySelector("[data-provider-notification]");
-    expect(notification).toBeNull();
+    expect(screen.queryByText(/structured-output-capable provider/i)).toBeNull();
   });
 
   it("switching from supported to unsupported unchecks and disables", async () => {
@@ -142,7 +128,7 @@ describe("AnnotatedTab — provider gating", () => {
     });
 
     // Initially enabled and checked
-    let toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
+    let toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(true);
 
@@ -156,7 +142,7 @@ describe("AnnotatedTab — provider gating", () => {
     });
     await tick();
 
-    toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
+    toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.disabled).toBe(true);
 
     // onchange should have been called to uncheck annotated mode
@@ -175,7 +161,7 @@ describe("AnnotatedTab — provider gating", () => {
     });
 
     // Initially disabled
-    let toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
+    let toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.disabled).toBe(true);
 
     // Switch back to supported
@@ -188,7 +174,7 @@ describe("AnnotatedTab — provider gating", () => {
     });
     await tick();
 
-    toggle = document.querySelector("[data-annotated-toggle]") as HTMLInputElement;
+    toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.disabled).toBe(false);
     expect(toggle.checked).toBe(false);
   });
@@ -209,8 +195,8 @@ describe("AnnotatedTab — provider gating", () => {
     );
     await tick();
 
-    const target = document.querySelector("[data-target-language]") as HTMLInputElement;
-    const translation = document.querySelector("[data-translation-language]") as HTMLInputElement;
+    const target = screen.getByLabelText(/story language/i) as HTMLInputElement;
+    const translation = screen.getByLabelText(/translation language/i) as HTMLInputElement;
     expect(target.value).toBe("German");
     expect(translation.value).toBe("English");
   });

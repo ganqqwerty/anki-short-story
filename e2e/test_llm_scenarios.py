@@ -15,6 +15,8 @@ import uuid
 
 from PyQt6.QtWidgets import QApplication
 
+from e2e.helpers import parse_async_done_payload
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -31,7 +33,7 @@ def _open_story_dialog(anki_mw, collection_with_cards, qtbot):
     from anki_short_story.story_dialog import StoryWebDialog
 
     StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-    dialog = StoryWebDialog._instance
+    dialog = StoryWebDialog.current()
     assert dialog is not None, "StoryWebDialog did not open"
     qtbot.addWidget(dialog)
     return dialog
@@ -59,17 +61,15 @@ class TestGenerateStory:
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        done_calls = [c for c in calls if "onAsyncDone" in c]
-        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
-            f"Expected ok:true in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(calls)
+        assert done_payload is not None and done_payload["ok"] is True
 
         dialog.close()
         QApplication.processEvents()
@@ -84,17 +84,15 @@ class TestGenerateStory:
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        done_calls = [c for c in calls if "onAsyncDone" in c]
-        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
-            f"Expected ok:false in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(calls)
+        assert done_payload is not None and done_payload["ok"] is False
 
         dialog.close()
         QApplication.processEvents()
@@ -109,17 +107,15 @@ class TestGenerateStory:
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        done_calls = [c for c in calls if "onAsyncDone" in c]
-        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
-            f"Expected ok:false in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(calls)
+        assert done_payload is not None and done_payload["ok"] is False
 
         dialog.close()
         QApplication.processEvents()
@@ -148,17 +144,15 @@ class TestTweakStory:
             ],
             "tweak_prompt": "Make it shorter",
         }
-        dialog._on_bridge_cmd(_async_cmd("tweak_story", payload))
+        dialog.dispatch_bridge_command(_async_cmd("tweak_story", payload))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        done_calls = [c for c in calls if "onAsyncDone" in c]
-        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
-            f"Expected ok:true in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(calls)
+        assert done_payload is not None and done_payload["ok"] is True
 
         dialog.close()
         QApplication.processEvents()
@@ -179,17 +173,15 @@ class TestTweakStory:
             ],
             "tweak_prompt": "Make it funnier",
         }
-        dialog._on_bridge_cmd(_async_cmd("tweak_story", payload))
+        dialog.dispatch_bridge_command(_async_cmd("tweak_story", payload))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        done_calls = [c for c in calls if "onAsyncDone" in c]
-        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
-            f"Expected ok:false in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(calls)
+        assert done_payload is not None and done_payload["ok"] is False
 
         dialog.close()
         QApplication.processEvents()
@@ -230,11 +222,9 @@ class TestApiConnection:
             timeout=10000,
         )
 
-        done_calls = [c for c in eval_calls if "onAsyncDone" in c]
-        assert done_calls, "window.onAsyncDone was never called"
-        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
-            f"Expected ok:true in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(eval_calls)
+        assert done_payload is not None, "window.onAsyncDone was never called"
+        assert done_payload["ok"] is True
 
         dialog.close()
         QApplication.processEvents()
@@ -269,11 +259,9 @@ class TestApiConnection:
             timeout=10000,
         )
 
-        done_calls = [c for c in eval_calls if "onAsyncDone" in c]
-        assert done_calls, "window.onAsyncDone was never called"
-        assert any('"ok": false' in c or '"ok":false' in c for c in done_calls), (
-            f"Expected ok:false in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(eval_calls)
+        assert done_payload is not None, "window.onAsyncDone was never called"
+        assert done_payload["ok"] is False
 
         dialog.close()
         QApplication.processEvents()
@@ -322,15 +310,10 @@ class TestAutoMapField:
             timeout=10000,
         )
 
-        done_calls = [c for c in eval_calls if "onAsyncDone" in c]
-        assert done_calls, "window.onAsyncDone was never called"
-        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
-            f"Expected ok:true in: {done_calls}"
-        )
-        # Verify mapping data is present
-        assert any("target_word" in c for c in done_calls), (
-            f"Expected mapping in: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(eval_calls)
+        assert done_payload is not None, "window.onAsyncDone was never called"
+        assert done_payload["ok"] is True
+        assert done_payload["result"]["mapping"]["target_word"] == "Word"
 
         dialog.close()
         QApplication.processEvents()
@@ -374,16 +357,10 @@ class TestAutoMapField:
             timeout=15000,
         )
 
-        done_calls = [c for c in eval_calls if "onAsyncDone" in c]
-        assert done_calls, "window.onAsyncDone was never called"
-        # auto_map_field returns ok:true but result.error is set on LLM failure
-        assert any('"ok": true' in c or '"ok":true' in c for c in done_calls), (
-            f"Expected ok:true in: {done_calls}"
-        )
-        # The result should contain an "error" field (not null)
-        assert any('"error":' in c and '"null"' not in c for c in done_calls), (
-            f"Expected non-null error in result: {done_calls}"
-        )
+        done_payload = parse_async_done_payload(eval_calls)
+        assert done_payload is not None, "window.onAsyncDone was never called"
+        assert done_payload["ok"] is True
+        assert done_payload["result"]["error"]
 
         dialog.close()
         QApplication.processEvents()

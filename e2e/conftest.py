@@ -20,6 +20,7 @@ import importlib
 import os
 import sys
 import time
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -67,6 +68,36 @@ def _default_config() -> dict:
     }
 
 
+def _process_events_until(predicate, timeout_s: float, message: str) -> None:
+    """Pump the Qt event loop until *predicate* becomes truthy."""
+    from PyQt6.QtWidgets import QApplication
+
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        QApplication.processEvents()
+        if predicate():
+            return
+        time.sleep(0.02)
+    pytest.fail(message)
+
+
+def _start_anki_runtime() -> None:
+    """Start Anki with sanitized argv for the E2E session."""
+    import aqt
+    from aqt.profiles import ProfileManager
+
+    def _skip_lang_dialog(self, idx: int) -> None:
+        """Bypass the language-selection dialog on first run."""
+        self.meta["defaultLang"] = "en_US"
+
+    startup_argv = ["anki"]
+    with (
+        patch.object(ProfileManager, "setDefaultLang", _skip_lang_dialog),
+        patch.object(sys, "argv", startup_argv.copy()),
+    ):
+        aqt._run(exec=False, argv=startup_argv)
+
+
 @pytest.fixture(scope="session")
 def anki_base(tmp_path_factory):
     """Isolated temp Anki base directory with add-on symlinked."""
@@ -81,6 +112,38 @@ def anki_base(tmp_path_factory):
 
 
 @pytest.fixture(scope="session")
+def qapp(anki_base):
+    """Provide pytest-qt with the real AnkiApp instead of a plain QApplication."""
+    import aqt
+    from PyQt6.QtCore import QEvent
+    from PyQt6.QtWidgets import QApplication
+
+    original_event = aqt.AnkiApp.event
+
+    def _event_without_file_open(self, evt):
+        if evt is not None and evt.type() == QEvent.Type.FileOpen:
+            # macOS/Qt can translate a pytest suite path into a FileOpen event.
+            # E2E runs never want Anki to import/open external files, so swallow
+            # the event instead of surfacing a misleading "Unsupported file type."
+            return True
+        return original_event(self, evt)
+
+    with patch.object(aqt.AnkiApp, "event", _event_without_file_open):
+        app = QApplication.instance()
+        if app is None:
+            _start_anki_runtime()
+            app = QApplication.instance()
+
+        if app is None or not isinstance(app, aqt.AnkiApp):
+            raise RuntimeError(
+                "E2E tests require a real aqt.AnkiApp; "
+                f"got {type(app).__name__ if app is not None else 'None'} instead."
+            )
+
+        yield app
+
+
+@pytest.fixture(scope="session")
 def anki_app(anki_base, qapp):
     """Initialize real Anki runtime without entering the event loop.
 
@@ -91,30 +154,13 @@ def anki_app(anki_base, qapp):
     - mw is hidden to prevent accidental user interaction during test runs.
     """
     import aqt
-    from aqt.profiles import ProfileManager
     from PyQt6.QtWidgets import QApplication
 
-    def _skip_lang_dialog(self, idx: int) -> None:
-        """Bypass the language-selection dialog on first run.
-
-        The real setDefaultLang shows a modal dialog then calls setLang(code),
-        which writes to pm.meta["defaultLang"]. Without that write,
-        setupLangAndBackend reads None and crashes. We replicate the write
-        directly without showing any UI.
-        """
-        self.meta["defaultLang"] = "en_US"
-
-    with patch.object(ProfileManager, "setDefaultLang", _skip_lang_dialog):
-        aqt._run(exec=False, argv=["anki"])
-
-    # Process events until mw.col is available (profile loaded + collection open)
-    for _ in range(200):  # up to 4 s
-        QApplication.processEvents()
-        time.sleep(0.02)
-        if aqt.mw and aqt.mw.col is not None:
-            break
-    else:
-        pytest.fail("Anki did not finish initializing within 4s (mw.col is None)")
+    _process_events_until(
+        lambda: aqt.mw is not None and aqt.mw.col is not None,
+        timeout_s=4.0,
+        message="Anki did not finish initializing within 4s (mw.col is None)",
+    )
 
     # Hide the main window so the user cannot accidentally close it during tests.
     # Child dialogs (SettingsDialog, StoryWebDialog) are still shown/usable.
@@ -155,12 +201,66 @@ def anki_app(anki_base, qapp):
 
     yield aqt.mw
 
-    # Teardown
+    # Teardown — best effort. Qt WebEngine profile release deadlocks if any
+    # QWebEnginePage is still alive, so ``pytest_sessionfinish`` below force-
+    # exits the process after pytest has reported. We keep this attempt for
+    # completeness in case Qt ever learns to clean up reliably.
     try:
         aqt.mw.cleanupAndExit()
         QApplication.processEvents()
     except Exception:
         pass
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_sessionfinish(session, exitstatus):
+    """Force-exit after summary print to skip Qt WebEngine teardown hang.
+
+    After the last test and all fixture teardowns, Qt's
+    ``QWebEngineProfile`` destructor deadlocks waiting for still-alive
+    ``QWebEnginePage`` objects that can't be garbage-collected without a
+    running event loop (``exec=False``). The result is ``Release of profile
+    requested but WebEnginePage still not deleted. Expect troubles!``
+    repeated forever.
+
+    ``hookwrapper=True`` + ``tryfirst=True`` makes this the OUTERMOST
+    wrapper: its pre-yield runs first, its post-yield runs LAST — after
+    every other ``pytest_sessionfinish`` has returned, including
+    TerminalReporter's wrapper whose post-yield prints the pass/fail
+    summary via ``summary_stats()``. After our yield:
+      1. Flush stdout/stderr so the summary bytes reach dev.py's pipe.
+      2. SIGKILL any subprocesses Anki spawned (``mpv``, ``waitress``, …)
+         so their inherited stdout fds release — otherwise dev.py's pipe
+         reader never sees EOF and dev.py hangs even after our ``os._exit``.
+      3. ``os._exit`` bypasses Qt teardown and pytest's own
+         ``pytest_unconfigure``.
+    """
+    yield  # let TerminalReporter.pytest_sessionfinish print the summary
+
+    import os
+    import signal
+    import subprocess
+    import sys
+
+    sys.stdout.flush()
+    sys.stderr.flush()
+
+    try:
+        result = subprocess.run(
+            ["pgrep", "-P", str(os.getpid())],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        for pid_str in result.stdout.split():
+            try:
+                os.kill(int(pid_str), signal.SIGKILL)
+            except (ValueError, OSError):
+                pass
+    except Exception:
+        pass
+
+    os._exit(int(exitstatus))
 
 
 @pytest.fixture(scope="session")
@@ -169,9 +269,17 @@ def anki_mw(anki_app):
     return anki_app
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(autouse=True)
+def restore_addon_config(anki_mw):
+    """Restore the full add-on config after each E2E test."""
+    original = deepcopy(anki_mw.addonManager.getConfig(ADDON_NUMERIC_ID) or _default_config())
+    yield
+    anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, deepcopy(original))
+
+
+@pytest.fixture
 def collection_with_cards(anki_mw):
-    """Create a TestLang note type + 3 test cards + field mappings in config."""
+    """Create an isolated test deck + 3 test cards + field mappings in config."""
     col = anki_mw.col
 
     # Create note type (idempotent)
@@ -187,7 +295,7 @@ def collection_with_cards(anki_mw):
         col.models.add(model)
         model = col.models.by_name("TestLang")
 
-    deck_id = col.decks.get_current_id()
+    deck_id = col.decks.id(f"TestLangE2E::{time.time_ns()}", create=True)
     card_ids = []
     for i in range(3):
         note = col.new_note(model)
@@ -221,6 +329,56 @@ def collection_with_cards(anki_mw):
     yield {"card_ids": card_ids, "deck_id": deck_id, "model_id": model_id}
 
 
+@pytest.fixture
+def collection_with_linkable_cards(anki_mw, collection_with_cards):
+    """Extend ``collection_with_cards`` with cards whose Word field matches
+    fixture lemmas used by card-linking tests (``gehen``, ``Bank`` x2 for
+    ambiguity tie-breaking). Leaves addon config untouched — relies on the
+    mapping already written by ``collection_with_cards``.
+    """
+    col = anki_mw.col
+    model = col.models.by_name("TestLang")
+    deck_id = collection_with_cards["deck_id"]
+
+    linkable_card_ids: list[int] = []
+    test_cards = [
+        ("gehen", "to go", "Ich gehe nach Hause."),
+        ("Bank", "bank (financial)", "Die Bank ist geschlossen."),
+        ("Bank", "bench", "Die Bank im Park ist alt."),
+        ("aufstehen", "to get up", "Er steht jeden Tag auf."),
+    ]
+    for word, defn, sentence in test_cards:
+        note = col.new_note(model)
+        note.fields[0] = word
+        note.fields[1] = defn
+        note.fields[2] = sentence
+        col.add_note(note, deck_id)
+        linkable_card_ids.extend(c.id for c in note.cards())
+
+    # Seed revlog entries with MORE "Again" reviews than the Wort cards so that
+    # the ``most_fails`` card selection strategy surfaces the linkable cards
+    # when the story dialog computes its initial state. Without this, the UI
+    # would pick the original 3 Wort cards and the LLM fixture's lemmas
+    # (aufstehen, gehen, Bank) would not have matching visible_cards.
+    base_ts = int(time.time() * 1000) + 1_000_000  # well after collection_with_cards's seeds
+    rows = []
+    for i, cid in enumerate(linkable_card_ids):
+        # 5 "Again" reviews each — more than the 1 seeded per Wort card above.
+        for rev in range(5):
+            rows.append([base_ts + i * 10 + rev, cid])
+    col.db.executemany(
+        "INSERT INTO revlog (id, cid, usn, ease, ivl, lastIvl, factor, time, type)"
+        " VALUES (?, ?, -1, 1, -60, -60, 2500, 60000, 0)",
+        rows,
+    )
+
+    yield {
+        "card_ids": linkable_card_ids,
+        "deck_id": deck_id,
+        "model_id": collection_with_cards["model_id"],
+    }
+
+
 @pytest.fixture(scope="session")
 def local_llm_server():
     """Start one LocalLLMServer for the entire test session."""
@@ -236,9 +394,8 @@ def local_llm_server():
 def local_llm_config(anki_mw, local_llm_server, collection_with_cards):
     """Configure the add-on to use the local test server for one test.
 
-    Writes 'local' provider settings before the test and restores 'openai'
-    settings afterward.  Yields the LocalLLMServer so tests can call
-    set_response() / set_error().
+    Writes 'local' provider settings before the test. The autouse config
+    snapshot fixture restores the original config afterward.
     """
     cfg = anki_mw.addonManager.getConfig(ADDON_NUMERIC_ID) or {}
     cfg["llm"].update(
@@ -257,17 +414,3 @@ def local_llm_config(anki_mw, local_llm_server, collection_with_cards):
     local_llm_server.reset()
 
     yield local_llm_server
-
-    cfg["llm"].update(
-        {
-            "provider": "openai",
-            "api_key": "e2e-test-key",
-            "model": "gpt-4o-mini",
-        }
-    )
-    cfg["llm"].pop("base_url", None)
-    cfg["annotated_mode"] = False
-    cfg["target_language"] = ""
-    cfg["translation_language"] = ""
-    cfg["tooltip_trigger"] = "click"
-    anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, cfg)

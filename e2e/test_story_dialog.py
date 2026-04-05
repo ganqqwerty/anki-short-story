@@ -43,7 +43,7 @@ def _capture_html(anki_mw, collection_with_cards):
     with patch.object(AnkiWebView, "setHtml", capturing_setHtml):
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
 
-    return html_log, StoryWebDialog._instance
+    return html_log, StoryWebDialog.current()
 
 
 def _extract_initial_state(html: str) -> dict:
@@ -82,7 +82,7 @@ class TestStoryDialogLifecycle:
         )
         assert result is True
 
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
         assert dialog.isVisible()
@@ -97,7 +97,7 @@ class TestStoryDialogLifecycle:
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
@@ -134,7 +134,7 @@ class TestStoryDialogLifecycle:
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
@@ -165,7 +165,7 @@ class TestStoryDialogBridgeCommands:
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
@@ -174,7 +174,7 @@ class TestStoryDialogBridgeCommands:
 
             card_ids = collection_with_cards["card_ids"][:3]
             cmd = json.dumps({"id": "test-gen", "op": "generate_story", "payload": {"card_ids": card_ids}})
-            dialog._on_bridge_cmd(f"async_cmd:{cmd}")
+            dialog.dispatch_bridge_command(f"async_cmd:{cmd}")
 
             qtbot.waitUntil(lambda: mock_llm.called, timeout=5000)
 
@@ -188,12 +188,12 @@ class TestStoryDialogBridgeCommands:
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
         cmd = json.dumps({"id": "test-ref", "op": "refresh_cards", "payload": {}})
-        dialog._on_bridge_cmd(f"async_cmd:{cmd}")
+        dialog.dispatch_bridge_command(f"async_cmd:{cmd}")
         QApplication.processEvents()
 
         dialog.close()
@@ -255,11 +255,11 @@ class TestDetailedViewMode:
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
-        dialog._on_bridge_cmd("toggle_view_mode")
+        dialog.dispatch_bridge_command("toggle_view_mode")
         QApplication.processEvents()
 
         dialog.close()
@@ -275,11 +275,11 @@ class TestDetailedViewMode:
         self._set_config(anki_mw, {"card_view_mode": "compact"})
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
-        dialog._on_bridge_cmd("toggle_view_mode")
+        dialog.dispatch_bridge_command("toggle_view_mode")
         QApplication.processEvents()
 
         config = anki_mw.addonManager.getConfig(self.ADDON_ID) or {}
@@ -356,7 +356,7 @@ class TestSettingsRoundTripReload:
         from anki_short_story.story_dialog import StoryWebDialog
 
         StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-        dialog = StoryWebDialog._instance
+        dialog = StoryWebDialog.current()
         assert dialog is not None
         qtbot.addWidget(dialog)
 
@@ -376,7 +376,7 @@ class TestSettingsRoundTripReload:
             patch.object(AnkiWebView, "setHtml", capturing_setHtml),
             patch("anki_short_story.settings.SettingsDialog"),
         ):
-            dialog._on_bridge_cmd("open_settings")
+            dialog.dispatch_bridge_command("open_settings")
             # The command is deferred via QTimer.singleShot(0, ...)
             QApplication.processEvents()
             qtbot.waitUntil(lambda: len(reload_calls) > 0, timeout=3000)
@@ -406,7 +406,7 @@ class TestSettingsRoundTripReload:
             StoryWebDialog.open_if_cards(
                 anki_mw, collection_with_cards["deck_id"],
             )
-            dialog = StoryWebDialog._instance
+            dialog = StoryWebDialog.current()
             assert dialog is not None
             qtbot.addWidget(dialog)
 
@@ -435,7 +435,7 @@ class TestSettingsRoundTripReload:
                 patch.object(AnkiWebView, "setHtml", capturing_setHtml),
                 patch("anki_short_story.settings.SettingsDialog"),
             ):
-                dialog._on_bridge_cmd("open_settings")
+                dialog.dispatch_bridge_command("open_settings")
                 QApplication.processEvents()
                 qtbot.waitUntil(lambda: len(reload_calls) > 0, timeout=3000)
 

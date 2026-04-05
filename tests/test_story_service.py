@@ -8,6 +8,8 @@ from unittest.mock import MagicMock, patch
 
 from anki_short_story.errors import LLMResult, auth_error
 from anki_short_story.story_service import (
+    _ANNOTATED_MIN_MAX_TOKENS,
+    _ANNOTATED_RETRY_MIN_MAX_TOKENS,
     build_variable_context,
     generate_story,
     get_card_data_by_ids,
@@ -218,7 +220,7 @@ class TestGenerateStory:
 
         assert error is None
         assert story == "Hallo."
-        assert captured["llm_config"]["max_tokens"] == 4000
+        assert captured["llm_config"]["max_tokens"] == _ANNOTATED_MIN_MAX_TOKENS
         assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
 
     @patch("anki_short_story.llm.call_llm_v2")
@@ -373,7 +375,7 @@ class TestGenerateStory:
 
         assert error is None
         assert story == "Hallo."
-        assert budgets == [4000, 8000]
+        assert budgets == [_ANNOTATED_MIN_MAX_TOKENS, _ANNOTATED_RETRY_MIN_MAX_TOKENS]
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
@@ -741,7 +743,7 @@ class TestRefineStory:
 
         assert error is None
         assert story == "Hallo."
-        assert budgets == [4000, 8000]
+        assert budgets == [_ANNOTATED_MIN_MAX_TOKENS, _ANNOTATED_RETRY_MIN_MAX_TOKENS]
 
 
 # ---------------------------------------------------------------------------

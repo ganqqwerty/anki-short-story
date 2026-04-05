@@ -14,6 +14,7 @@ import uuid
 
 from PyQt6.QtWidgets import QApplication
 
+from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 from e2e.fixtures.annotated_story import (
     make_annotated_fixture_json,
     make_fixture_with_ambiguous_cards_json,
@@ -39,7 +40,7 @@ def _open_story_dialog(anki_mw, collection_with_cards, qtbot):
     from anki_short_story.story_dialog import StoryWebDialog
 
     StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-    dialog = StoryWebDialog._instance
+    dialog = StoryWebDialog.current()
     assert dialog is not None
     qtbot.addWidget(dialog)
     return dialog
@@ -52,60 +53,37 @@ def _async_cmd(op: str, payload: dict) -> str:
 
 
 def _extract_async_done_result(calls: list[str]) -> dict | None:
-    for c in calls:
-        if "onAsyncDone" not in c:
-            continue
-        start = c.index("(") + 1
-        end = c.rindex(")")
-        return json.loads(c[start:end])
-    return None
+    return parse_async_done_payload(calls)
 
 
-def _wait_for_svelte_mount(dialog, timeout_s: float = 5.0) -> None:
+def _wait_for_svelte_mount(dialog, timeout_s: float = 2.0) -> None:
     """Poll until the Svelte story app has mounted."""
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        result: list = []
-        dialog.webview.page().runJavaScript(
+    try:
+        wait_for_js_condition(
+            dialog,
             "document.querySelector('[data-generate-story]') !== null",
-            lambda v, _r=result: _r.append(v),
+            timeout=timeout_s,
         )
-        for _ in range(20):
-            QApplication.processEvents()
-            time.sleep(0.01)
-        if result and result[0]:
-            return
-        time.sleep(0.05)
-    raise TimeoutError("Svelte story app did not mount in time")
+    except TimeoutError as exc:
+        raise TimeoutError("Svelte story app did not mount in time") from exc
 
 
 def _click_generate_in_webview(dialog) -> None:
     """Click the real Generate Story button inside the mounted Svelte app."""
     _wait_for_svelte_mount(dialog)
-    page = dialog.webview.page()
-    dialog.webview.eval = lambda js: page.runJavaScript(js)
-    page.runJavaScript("document.querySelector('[data-generate-story]')?.click()")
+    dialog.run_js("document.querySelector('[data-generate-story]')?.click()")
     for _ in range(10):
         QApplication.processEvents()
         time.sleep(0.05)
 
 
-def _poll_for_element(dialog, js_expr: str, timeout_s: float = 15.0) -> bool:
+def _poll_for_element(dialog, js_expr: str, timeout_s: float = 2.0) -> bool:
     """Poll until a JS expression returns truthy."""
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        result: list = []
-        dialog.webview.page().runJavaScript(
-            js_expr,
-            lambda v, _r=result: _r.append(v),
-        )
-        for _ in range(20):
-            QApplication.processEvents()
-            time.sleep(0.01)
-        if result and result[0]:
-            return True
-        time.sleep(0.05)
-    return False
+    try:
+        wait_for_js_condition(dialog, js_expr, timeout=timeout_s)
+        return True
+    except TimeoutError:
+        return False
 
 
 def _enable_annotated_mode(anki_mw) -> None:
@@ -124,35 +102,29 @@ def _disable_annotated_mode(anki_mw) -> None:
 
 def _generate_and_wait(dialog, card_ids, calls, qtbot):
     """Trigger generate_story and wait for onAsyncDone."""
-    dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+    dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
     qtbot.waitUntil(
         lambda: any("onAsyncDone" in c for c in calls),
         timeout=10000,
     )
 
 
-def _js_query_bool(dialog, js_expr: str, timeout_ms: int = 5000) -> bool:
-    result = [None]
-    dialog.webview.page().runJavaScript(js_expr, lambda v: result.__setitem__(0, v))
-    deadline = time.time() + timeout_ms / 1000
-    while result[0] is None and time.time() < deadline:
-        QApplication.processEvents()
-        time.sleep(0.01)
-    return bool(result[0])
+def _js_query_bool(dialog, js_expr: str, timeout_ms: int = 2000) -> bool:
+    try:
+        wait_for_js_condition(dialog, js_expr, timeout=timeout_ms / 1000)
+        return True
+    except TimeoutError:
+        return False
 
 
-def _wait_for_tokens(dialog, qtbot, timeout=15000):
+def _wait_for_tokens(dialog, qtbot, timeout=3000):
     """Wait for annotated tokens to render in DOM."""
-    def _has_tokens() -> bool:
-        result = [False]
-        dialog.webview.page().runJavaScript(
-            "document.querySelectorAll('[data-pos]').length > 0",
-            lambda v: result.__setitem__(0, v),
-        )
-        QApplication.processEvents()
-        return result[0]
-
-    qtbot.waitUntil(_has_tokens, timeout=timeout)
+    qtbot.waitUntil(
+        lambda: _js_query_bool(
+            dialog, "document.querySelectorAll('[data-pos]').length > 0", timeout_ms=500
+        ),
+        timeout=timeout,
+    )
 
 
 # ===========================================================================
@@ -376,13 +348,20 @@ class TestCardLinkingE2E:
     """E2E-11: Card-derived tokens have card tooltip tab."""
 
     def test_card_token_has_card_tooltip_tab(
-        self, anki_mw, collection_with_cards, local_llm_config, qtbot
+        self, anki_mw, collection_with_linkable_cards, local_llm_config, qtbot
     ) -> None:
-        """Card token tooltip shows Translation + Card tabs."""
+        """Card token tooltip shows Translation + Card tabs.
+
+        Depends on ``collection_with_linkable_cards`` — its revlog seeding
+        makes ``aufstehen`` (and gehen/Bank) appear in the story dialog's
+        ``most_fails`` initial card selection, so the LLM fixture's lemma
+        ``aufstehen`` can be matched back to a real card_id via lemma
+        recovery on the backend.
+        """
         _enable_annotated_mode(anki_mw)
         local_llm_config.set_response(make_annotated_fixture_json())
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        dialog = _open_story_dialog(anki_mw, collection_with_linkable_cards, qtbot)
         _wait_for_svelte_mount(dialog)
         _click_generate_in_webview(dialog)
 
@@ -477,16 +456,16 @@ class TestVisibleOrderTieBreakingE2E:
     """E2E-13: Ambiguous tokens resolve to first visible card."""
 
     def test_ambiguous_token_resolves_to_first_visible_card(
-        self, anki_mw, collection_with_cards, local_llm_config, qtbot
+        self, anki_mw, collection_with_linkable_cards, local_llm_config, qtbot
     ) -> None:
         """Two cards match 'Bank' → resolved to first visible card."""
         _enable_annotated_mode(anki_mw)
         local_llm_config.set_response(make_fixture_with_ambiguous_cards_json())
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        dialog = _open_story_dialog(anki_mw, collection_with_linkable_cards, qtbot)
         calls = _capture_story_eval(dialog)
 
-        card_ids = collection_with_cards["card_ids"][:3]
+        card_ids = collection_with_linkable_cards["card_ids"]
         _generate_and_wait(dialog, card_ids, calls, qtbot)
 
         payload = _extract_async_done_result(calls)
@@ -514,16 +493,16 @@ class TestInflectedTokenRecovery:
     """E2E-20: Backend recovers card link for inflected tokens."""
 
     def test_inflected_token_linked_to_card(
-        self, anki_mw, collection_with_cards, local_llm_config, qtbot
+        self, anki_mw, collection_with_linkable_cards, local_llm_config, qtbot
     ) -> None:
         """Token 'geht' (lemma='gehen') linked to 'gehen' card via backend recovery."""
         _enable_annotated_mode(anki_mw)
         local_llm_config.set_response(make_fixture_with_card_recovery_json())
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        dialog = _open_story_dialog(anki_mw, collection_with_linkable_cards, qtbot)
         calls = _capture_story_eval(dialog)
 
-        card_ids = collection_with_cards["card_ids"][:3]
+        card_ids = collection_with_linkable_cards["card_ids"]
         _generate_and_wait(dialog, card_ids, calls, qtbot)
 
         payload = _extract_async_done_result(calls)

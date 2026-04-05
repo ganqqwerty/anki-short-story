@@ -10,7 +10,7 @@
 
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import AnnotatedStory from "../../src/components/AnnotatedStory.svelte";
-import type { AnnotatedStory as AnnotatedStoryType, AnnotatedSentence } from "$lib/types.js";
+import type { AnnotatedStory as AnnotatedStoryType } from "$lib/types.js";
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -94,7 +94,6 @@ describe("AnnotatedStory", () => {
   it("renders paragraphs and sentences from story_data", () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    // Should have 2 paragraph containers and 3 sentence containers
     const paragraphs = document.querySelectorAll("[data-paragraph]");
     expect(paragraphs.length).toBe(2);
 
@@ -102,42 +101,25 @@ describe("AnnotatedStory", () => {
     expect(sentences.length).toBe(3);
   });
 
-  it("renders each token as a clickable span", () => {
+  it("renders interactive tokens as buttons", () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    // Non-PUNCT tokens should have data-pos attribute and be clickable
-    const tokens = document.querySelectorAll("[data-pos]:not([data-pos='PUNCT'])");
-    expect(tokens.length).toBeGreaterThan(0);
-
-    // Check that token text matches word field
-    const firstToken = tokens[0];
-    expect(firstToken?.textContent).toBe("Er");
+    expect(screen.getByRole("button", { name: "Inspect Er" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inspect steht" })).toBeInTheDocument();
   });
 
-  it("punctuation tokens are not clickable", () => {
+  it("does not expose punctuation as interactive controls", () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    const punctTokens = document.querySelectorAll("[data-pos='PUNCT']");
-    expect(punctTokens.length).toBeGreaterThan(0);
-
-    // Punctuation should not have click handler class
-    for (const token of punctTokens) {
-      expect(token.classList.contains("token-clickable")).toBe(false);
-    }
+    expect(screen.queryByRole("button", { name: "Inspect ." })).toBeNull();
   });
 
-  it("card-derived tokens have distinct styling", () => {
+  it("keeps card-linked metadata on linked tokens", () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    // Tokens with card_id should have a special class
     const cardTokens = document.querySelectorAll("[data-card-id]");
     expect(cardTokens.length).toBeGreaterThan(0);
-
-    for (const token of cardTokens) {
-      expect(
-        token.classList.contains("token-card") || token.hasAttribute("data-card-id"),
-      ).toBe(true);
-    }
+    expect(screen.getByRole("button", { name: "Inspect steht" })).toHaveAttribute("data-card-id", "1001");
   });
 
   it("spaces between tokens respect space_after", () => {
@@ -154,18 +136,12 @@ describe("AnnotatedStory", () => {
     expect(text).toContain("Er steht");
   });
 
-  it("annotated mode does not use @html", () => {
-    // The AnnotatedStory component must not use {@html} for story content.
-    // We verify by checking that rendered content comes from structured spans,
-    // not from innerHTML injection.
+  it("renders visible story text from structured tokens", () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    const tokens = document.querySelectorAll("[data-pos]");
-    expect(tokens.length).toBeGreaterThan(0);
-
-    // All story text should be inside token spans, not in raw HTML blocks
-    const rawHtmlBlocks = document.querySelectorAll(".story-html-content");
-    expect(rawHtmlBlocks.length).toBe(0);
+    const firstSentence = document.querySelector("[data-sentence]");
+    expect(firstSentence?.textContent).toContain("Er steht jeden Tag auf.");
+    expect(document.querySelectorAll(".story-html-content")).toHaveLength(0);
   });
 });
 
@@ -177,19 +153,17 @@ describe("AnnotatedStory — tooltip integration", () => {
   it("clicking non-punct token opens word tooltip", async () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    const token = document.querySelector("[data-pos]:not([data-pos='PUNCT'])") as HTMLElement;
-    expect(token).not.toBeNull();
-
+    const token = screen.getByRole("button", { name: "Inspect Er" });
     await fireEvent.click(token);
 
-    const tooltip = document.querySelector("[data-word-tooltip]");
-    expect(tooltip).not.toBeNull();
+    expect(document.querySelector("[data-word-tooltip]")).not.toBeNull();
+    expect(screen.getByText("Translation")).toBeInTheDocument();
   });
 
   it("clicking outside tooltip closes it", async () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
-    const token = document.querySelector("[data-pos]:not([data-pos='PUNCT'])") as HTMLElement;
+    const token = screen.getByRole("button", { name: "Inspect Er" });
     await fireEvent.click(token);
 
     expect(document.querySelector("[data-word-tooltip]")).not.toBeNull();
@@ -208,9 +182,8 @@ describe("AnnotatedStory — degraded sentences", () => {
   it("degraded sentence renders original text", () => {
     render(AnnotatedStory, { props: { storyData: makeDegradedFixture() } });
 
-    const degraded = document.querySelector("[data-degraded]");
-    expect(degraded).not.toBeNull();
-    expect(degraded!.textContent).toContain("Die Sonne scheint.");
+    expect(screen.getByText("Die Sonne scheint.")).toBeInTheDocument();
+    expect(document.querySelector("[data-degraded]")).not.toBeNull();
   });
 
   it("degraded sentence has visual indicator", () => {
@@ -223,17 +196,8 @@ describe("AnnotatedStory — degraded sentences", () => {
   it("interactive neighbors of degraded sentence stay interactive", () => {
     render(AnnotatedStory, { props: { storyData: makeDegradedFixture() } });
 
-    // Sentence 0 should have interactive tokens
-    const sentences = document.querySelectorAll("[data-sentence]");
-    expect(sentences.length).toBe(3);
-
-    // First sentence: should have token spans with data-pos
-    const firstSentenceTokens = sentences[0]?.querySelectorAll("[data-pos]");
-    expect(firstSentenceTokens?.length).toBeGreaterThan(0);
-
-    // Third sentence (paragraph 2): should also have token spans
-    const thirdSentenceTokens = sentences[2]?.querySelectorAll("[data-pos]");
-    expect(thirdSentenceTokens?.length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Inspect Er" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inspect Es" })).toBeInTheDocument();
   });
 
   it("degraded sentence still shows translation icon", () => {
@@ -246,6 +210,7 @@ describe("AnnotatedStory — degraded sentences", () => {
     const sentence = degraded!.closest("[data-sentence]") || degraded!.parentElement;
     const translateIcon = sentence?.querySelector("[data-sentence-translate]");
     expect(translateIcon).not.toBeNull();
+    expect(screen.getAllByRole("button", { name: "Toggle sentence translation" }).length).toBeGreaterThan(0);
   });
 
   it("reconstruction mismatch still renders clickable tokens", () => {
@@ -254,7 +219,7 @@ describe("AnnotatedStory — degraded sentences", () => {
     const mismatchSentence = document.querySelector("[data-reconstruction-mismatch='true']");
     expect(mismatchSentence).not.toBeNull();
 
-    const tokens = mismatchSentence?.querySelectorAll("[data-pos]:not([data-pos='PUNCT'])");
-    expect(tokens?.length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Inspect Die" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inspect Sone" })).toBeInTheDocument();
   });
 });

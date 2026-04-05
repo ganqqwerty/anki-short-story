@@ -88,11 +88,8 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<!-- svelte-ignore a11y_click_events_have_key_events -->
 <div
   class="annotated-story prose prose-sm mt-4 max-w-none rounded-lg bg-gray-50 p-6 dark:prose-invert dark:bg-gray-800/50"
-  onclick={handleBodyClick}
 >
   {#each storyData.paragraphs as paragraph, pi}
     <div data-paragraph class="mb-4 last:mb-0">
@@ -112,17 +109,17 @@
               {#if token.pos === "PUNCT"}
                 <span data-pos="PUNCT" class="token-punct">{token.word}</span>
               {:else}
-                <!-- svelte-ignore a11y_no_static_element_interactions -->
-                <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <span
+                <button
+                  type="button"
                   data-pos={token.pos}
                   data-card-id={token.card_id ?? undefined}
+                  aria-label={`Inspect ${token.word}`}
                   title={token.translation ?? token.lemma ?? token.word}
                   class="token-clickable"
                   class:token-card={token.card_id != null}
                   class:token-active={selectedTokenIndex === tKey}
                   onclick={(e) => { e.stopPropagation(); handleTokenClick(token, tKey); }}
-                >{token.word}</span>
+                >{token.word}</button>
               {/if}{#if shouldAddSpace(token, ti, sentence.tokens)}{" "}{/if}
             {/each}
           {:else}
@@ -134,13 +131,13 @@
           {/if}
 
           <!-- Sentence translation trigger -->
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <span
+          <button
+            type="button"
             data-sentence-translate
+            aria-label="Toggle sentence translation"
             class="sentence-translate-icon"
             onclick={(e) => { e.stopPropagation(); toggleTranslation(sKey); }}
-          >&#x1F310;</span>
+          >&#x1F310;</button>
 
           {#if openTranslationIndex === sKey}
             <div data-sentence-translation-popover class="sentence-translation-popover">
@@ -163,7 +160,14 @@
 
 <style>
   .token-clickable {
+    appearance: none;
+    background: transparent;
+    border: none;
     cursor: pointer;
+    display: inline;
+    font: inherit;
+    margin: 0;
+    padding: 0;
     border-radius: 2px;
     transition: background-color 0.1s;
     text-decoration: underline;
@@ -191,10 +195,14 @@
   }
 
   .sentence-translate-icon {
+    appearance: none;
+    background: transparent;
+    border: none;
     cursor: pointer;
     font-size: 0.75em;
     opacity: 0.5;
     margin-left: 2px;
+    padding: 0;
     vertical-align: super;
   }
 

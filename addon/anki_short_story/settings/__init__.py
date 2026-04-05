@@ -63,6 +63,13 @@ class SettingsDialog(QDialog):
 
         main_layout.addWidget(self._webview)
 
+    def run_js(self, script: str, callback=None) -> None:
+        """Evaluate JavaScript in the settings webview."""
+        if callback is None:
+            self._webview.eval(script)
+            return
+        self._webview.page().runJavaScript(script, callback)
+
 
 # ---------------------------------------------------------------------------
 # HTML rendering

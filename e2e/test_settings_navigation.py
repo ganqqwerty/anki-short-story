@@ -9,12 +9,13 @@ Requires Anki runtime. Run with Anki's uv:
 """
 
 import json
-import time
 import uuid
 from unittest.mock import patch
 
 import pytest
 from PyQt6.QtWidgets import QApplication
+
+from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -31,32 +32,20 @@ _TAB_LABELS = [
 ]
 
 
-def _wait_for_tabs(dialog, n_expected: int = 7, timeout_s: float = 5.0) -> None:
-    """Poll until n_expected .tab-btn elements appear in the webview DOM.
-
-    AnkiWebView loads content via its internal HTTP server; the Svelte app
-    mounts asynchronously after the page request completes.  We poll with a
-    short sleep rather than using qtbot.waitUntil because runJavaScript
-    callbacks are themselves async and can race with the condition check.
-    """
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        result: list = []
-        dialog._webview.page().runJavaScript(
-            "document.querySelectorAll('.tab-btn').length",
-            lambda n, _r=result: _r.append(n),
+def _wait_for_tabs(dialog, n_expected: int = 7, timeout_s: float = 2.0) -> None:
+    """Wait until the expected tab buttons are mounted."""
+    try:
+        wait_for_js_condition(
+            dialog,
+            "document.querySelectorAll('[role=\"tab\"]').length",
+            predicate=lambda n: n >= n_expected,
+            timeout=timeout_s,
         )
-        # Drain the event queue so the JS callback fires.
-        for _ in range(20):
-            QApplication.processEvents()
-            time.sleep(0.01)
-        if result and result[0] >= n_expected:
-            return
-        time.sleep(0.05)
-    pytest.fail(
-        f"Svelte app did not mount within {timeout_s:.0f}s "
-        f"(expected {n_expected} .tab-btn elements)"
-    )
+    except TimeoutError as exc:
+        pytest.fail(
+            f"Svelte app did not mount within {timeout_s:.0f}s "
+            f"(expected {n_expected} tabs; {exc})"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -80,20 +69,20 @@ class TestSettingsNavigation:
 
         # Click each tab by index (0 = AI services … 5 = Tweak buttons)
         for i in range(len(_TAB_LABELS)):
-            dialog._webview.eval(
-                f"document.querySelectorAll('.tab-btn')[{i}].click()"
+            dialog.run_js(
+                f"document.querySelectorAll('[role=\"tab\"]')[{i}].click()"
             )
             QApplication.processEvents()
-            time.sleep(0.05)
 
         # After clicking the last tab, verify it is active.
-        active_text: list = []
-        dialog._webview.page().runJavaScript(
-            "document.querySelector('.tab-btn.active')?.textContent?.trim() ?? ''",
-            lambda t: active_text.append(t),
+        expected = _TAB_LABELS[-1]
+        active_text = wait_for_js_condition(
+            dialog,
+            "document.querySelector('[role=\"tab\"][aria-selected=\"true\"]')?.textContent?.trim() ?? ''",
+            predicate=lambda s, target=expected: s == target,
+            timeout=2.0,
         )
-        qtbot.waitUntil(lambda: bool(active_text), timeout=2000)
-        assert active_text[-1] == _TAB_LABELS[-1]
+        assert active_text == expected
 
         dialog.close()
         QApplication.processEvents()
@@ -143,17 +132,10 @@ class TestSettingsNavigation:
                 timeout=5000,
             )
 
-        done_calls = [c for c in eval_calls if "onAsyncDone" in c]
-        assert done_calls, "window.onAsyncDone was never called"
-
-        # The payload must report ok:true and include the mocked response.
-        done_json = done_calls[-1]
-        assert '"ok": true' in done_json or '"ok":true' in done_json, (
-            f"Expected ok:true in: {done_json}"
-        )
-        assert "API connection successful!" in done_json, (
-            f"Expected response text in: {done_json}"
-        )
+        done_payload = parse_async_done_payload(eval_calls)
+        assert done_payload is not None, "window.onAsyncDone was never called"
+        assert done_payload["ok"] is True
+        assert done_payload["result"]["response"] == "API connection successful!"
 
         dialog.close()
         QApplication.processEvents()
@@ -170,61 +152,54 @@ class TestSettingsNavigation:
         _wait_for_tabs(dialog)
 
         # Navigate to "Fields for the stories" tab (index 2)
-        dialog._webview.eval(
-            "document.querySelectorAll('.tab-btn')[2].click()"
+        dialog.run_js(
+            "document.querySelectorAll('[role=\"tab\"]')[2].click()"
         )
         QApplication.processEvents()
-        time.sleep(0.3)
 
-        # Count initial note-type-group elements
-        total_count: list = []
-        dialog._webview.page().runJavaScript(
+        initial = wait_for_js_condition(
+            dialog,
             "document.querySelectorAll('.note-type-group').length",
-            lambda n: total_count.append(n),
+            predicate=lambda n: n > 0,
+            timeout=3.0,
         )
-        qtbot.waitUntil(lambda: bool(total_count), timeout=3000)
-        initial = total_count[-1]
 
         # Type an unlikely search term to filter everything out
-        dialog._webview.eval(
+        dialog.run_js(
             "(() => {"
-            "  const input = document.querySelector('.search-input');"
+            "  const input = document.querySelector('input[aria-label=\"Search note types\"]');"
             "  input.value = 'ZZZZUNLIKELYNOTYPENAME';"
             "  input.dispatchEvent(new Event('input', {bubbles: true}));"
             "})()"
         )
         QApplication.processEvents()
-        time.sleep(0.3)
 
-        filtered_count: list = []
-        dialog._webview.page().runJavaScript(
+        filtered_count = wait_for_js_condition(
+            dialog,
             "document.querySelectorAll('.note-type-group').length",
-            lambda n: filtered_count.append(n),
+            predicate=lambda n: n == 0,
+            timeout=3.0,
         )
-        qtbot.waitUntil(lambda: bool(filtered_count), timeout=3000)
-        assert filtered_count[-1] == 0, (
-            f"Expected 0 note types after filtering, got {filtered_count[-1]}"
-        )
+        assert filtered_count == 0, f"Expected 0 note types after filtering, got {filtered_count}"
 
         # Clear search — all note types should reappear
-        dialog._webview.eval(
+        dialog.run_js(
             "(() => {"
-            "  const input = document.querySelector('.search-input');"
+            "  const input = document.querySelector('input[aria-label=\"Search note types\"]');"
             "  input.value = '';"
             "  input.dispatchEvent(new Event('input', {bubbles: true}));"
             "})()"
         )
         QApplication.processEvents()
-        time.sleep(0.3)
 
-        restored_count: list = []
-        dialog._webview.page().runJavaScript(
+        restored_count = wait_for_js_condition(
+            dialog,
             "document.querySelectorAll('.note-type-group').length",
-            lambda n: restored_count.append(n),
+            predicate=lambda n, init=initial: n == init,
+            timeout=3.0,
         )
-        qtbot.waitUntil(lambda: bool(restored_count), timeout=3000)
-        assert restored_count[-1] == initial, (
-            f"Expected {initial} note types after clearing search, got {restored_count[-1]}"
+        assert restored_count == initial, (
+            f"Expected {initial} note types after clearing search, got {restored_count}"
         )
 
         dialog.close()

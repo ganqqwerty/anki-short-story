@@ -195,6 +195,21 @@ class StoryWebDialog(QDialog):
             len(self.cards),
         )
 
+    def run_js(self, script: str, callback=None) -> None:
+        """Evaluate JavaScript in the webview.
+
+        When *callback* is provided, this uses the page-level async evaluation
+        hook. Otherwise it mirrors normal UI behavior via ``webview.eval``.
+        """
+        if callback is None:
+            self.webview.eval(script)
+            return
+        self.webview.page().runJavaScript(script, callback)
+
+    def dispatch_bridge_command(self, cmd: str) -> None:
+        """Public wrapper for bridge command dispatch used by E2E tests."""
+        self._on_bridge_cmd(cmd)
+
     def _on_bridge_cmd(self, cmd: str) -> None:
         """Handle pycmd() calls from the Svelte UI."""
         from .story_dialog_commands import handle_story_command
@@ -218,6 +233,11 @@ class StoryWebDialog(QDialog):
             StoryWebDialog._instance = None
 
         super().closeEvent(event)  # type: ignore[arg-type]
+
+    @classmethod
+    def current(cls) -> "StoryWebDialog" | None:
+        """Return the currently open story dialog, if any."""
+        return cls._instance
 
     @classmethod
     def open_if_cards(cls, parent: object, deck_id: int) -> bool:

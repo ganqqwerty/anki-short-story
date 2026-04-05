@@ -241,5 +241,53 @@ python3 scripts/dev.py test-e2e    # all e2e tests
 |------|--------|
 | macOS only | `aqt._run` path is macOS-specific in this project; CI runs unit tests only |
 | Anki window briefly visible | `_run(exec=False)` creates a real window; conftest hides it with `mw.hide()` after `mw.col` is ready |
-| `WebEnginePage not deleted` warnings | Benign Qt teardown messages when `AnkiWebView` instances outlive the session profile cleanup; do not indicate failures |
+| `WebEnginePage not deleted` warnings | Qt teardown message when dialogs outlive profile cleanup. See "Pitfall #2" below — without our `pytest_sessionfinish` force-exit hook this deadlocks the whole process |
 | `toHtml()` is async | DOM readback via `page().toHtml()` requires a full HTTP page load; tests use `setHtml` interception or Python-level checks instead |
+
+---
+
+## Pitfalls we've already hit (read before touching the suite)
+
+### Pitfall #1 — Polling helpers must wait for a *condition*, not "any result"
+
+**Symptom:** Tests fail instantly (~0.1s) with `TimeoutError: Svelte … did not mount in time` or `Expected 7 tabs, got 0`, even though the app DOES mount a moment later.
+
+**Root cause:** A polling helper that waits for the JS expression to return a non-`None` value will return the first `False` / `0` / `""` it sees — not what the caller wanted. Example of the regression: `wait_for_js(dialog, "document.querySelector('[data-generate-story]') !== null")` returned `False` immediately (before Svelte mounted), the caller did `if not result: raise TimeoutError`, and the test "failed" in 80ms without actually waiting.
+
+**Rule of thumb:** Anything that tests for DOM presence, tab count, or any "waiting-for" condition must use `wait_for_js_condition(dialog, expr, predicate=..., timeout=…)` (in `e2e/helpers.py`), which loops until the predicate is satisfied. The default predicate (`bool`) handles truthy waits; pass a lambda for specific values (`lambda n: n >= 7`, `lambda n: n == 0`, `lambda s: s == "Annotated mode"`, etc.).
+
+Use `wait_for_js` (first non-None) only when you genuinely want "grab whatever JS returns right now, including empty string / zero".
+
+### Pitfall #2 — Qt WebEngine teardown deadlock
+
+**Symptom:** `pytest` finishes, prints the pass/fail summary, then the process **hangs forever**. Stderr keeps emitting `Release of profile requested but WebEnginePage still not deleted. Expect troubles !`. `scripts/dev.py`'s 5-minute idle timeout eventually terminates it.
+
+**Root cause:** With `exec=False` there is no running Qt event loop. When pytest teardown runs `aqt.mw.cleanupAndExit()` or the Python interpreter GCs the QApplication, Qt tries to release the shared `QWebEngineProfile`. The profile's destructor waits for every `QWebEnginePage` to be deleted — but those pages are queued for `deleteLater()` which needs an event loop to drain. Deadlock.
+
+**Fix in place:** `e2e/conftest.py` defines a `pytest_sessionfinish` hook with `hookwrapper=True, tryfirst=True` that, AFTER all other session-finish hooks (including TerminalReporter's summary print) return, calls `os._exit(exitstatus)` directly. This bypasses Qt teardown entirely. Do NOT remove that hook.
+
+**Why `tryfirst=True` matters:** Wrapper hooks run nested — the outermost wrapper's post-yield code runs last. `tryfirst=True` makes our wrapper OUTERMOST, so our `os._exit` runs AFTER `TerminalReporter.pytest_sessionfinish` (which is itself a wrapper whose post-yield calls `summary_stats()`).
+
+### Pitfall #3 — Subprocess-inherited fds keep dev.py's pipe open
+
+**Symptom:** Pytest exits cleanly (via the hook above), summary is printed, but `scripts/dev.py` **still hangs** until its idle timeout fires.
+
+**Root cause:** Anki spawns helper subprocesses (`mpv` audio servers, `waitress` HTTP server, etc.). They inherit pytest's stdout/stderr fds. Even after `os._exit()` kills the pytest process, those subprocesses still hold write-ends of the pipe to `dev.py`. `dev.py`'s reader thread (`for line in iter(process.stdout.readline, "")`) never sees EOF because the pipe still has writers.
+
+**Fix in place:** The `pytest_sessionfinish` hook runs `pgrep -P $PID` + `kill -9` against every direct child of the pytest process before `os._exit`. If you add new long-lived subprocess usage, make sure they're either killed explicitly or run with their stdio redirected away from the inherited fds.
+
+### Pitfall #4 — Bypassing the UI click loses Svelte's `startAsyncOp` tracking
+
+**Symptom:** Test directly dispatches `async_cmd:generate_story` via `dialog.dispatch_bridge_command(...)`, backend runs fine and emits `onAsyncDone(...)`, but the Svelte DOM never updates (no `[data-card-id]`, no story tokens rendered).
+
+**Root cause:** `story_ui/src/lib/async-jobs.ts::handleAsyncDone` looks up the job by ID in a client-side map that is ONLY populated by `startAsyncOp` (called from the Svelte button onclick handler). A command dispatched straight from Python carries a UUID that Svelte has never seen, so the matching job is missing and the store is never updated.
+
+**Rule of thumb:** If the test needs to verify DOM state after a backend result, it must click the real button via `_click_generate_in_webview` (or equivalent) so that Svelte's own `startAsyncOp` registers the job. Direct `dispatch_bridge_command` is fine for tests that only check `onAsyncDone` bytes in the eval-capture list.
+
+### Pitfall #5 — Backend card linking only sees the cards in the request
+
+**Symptom:** `linked_tokens=0` in the backend log, `[data-card-id]` never appears in the DOM, even though the deck contains a card whose word matches the token lemma.
+
+**Root cause:** `card_linker.resolve_card_links(story_data, visible_cards)` scans ONLY the cards whose IDs were passed in the `generate_story` request (via `card_ids` → `get_card_data_by_ids`). It does NOT search the entire deck.
+
+**Rule of thumb:** When writing a test that exercises lemma recovery, make sure the cards you expect recovery to find are in the card_ids actually sent to the backend. For button-click flows, that means seeding the revlog so the `most_fails` strategy surfaces the right cards (see `collection_with_linkable_cards` in `e2e/conftest.py`).

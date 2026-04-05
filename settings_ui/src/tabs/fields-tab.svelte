@@ -86,6 +86,7 @@
     <input
       class="search-input"
       type="text"
+      aria-label="Search note types"
       placeholder="Search note types..."
       value={searchQuery}
       oninput={(e) => (searchQuery = e.currentTarget.value)}

@@ -4,6 +4,8 @@ Tests run outside Anki via mocks in conftest.py.
 """
 
 import json
+import sqlite3
+from types import SimpleNamespace
 from typing import Union
 from unittest.mock import MagicMock
 
@@ -85,6 +87,63 @@ def _col(
     return col
 
 
+class _SqliteDb:
+    def __init__(self):
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.execute("CREATE TABLE cards (id INTEGER PRIMARY KEY, did INTEGER, queue INTEGER)")
+        self.conn.execute(
+            "CREATE TABLE revlog (id INTEGER PRIMARY KEY, cid INTEGER, ease INTEGER, type INTEGER)"
+        )
+
+    def add_card(self, cid: int, deck_id: int, queue: int = 0) -> None:
+        self.conn.execute(
+            "INSERT INTO cards (id, did, queue) VALUES (?, ?, ?)",
+            (cid, deck_id, queue),
+        )
+
+    def add_revlog(self, rid: int, cid: int, ease: int, review_type: int = 0) -> None:
+        self.conn.execute(
+            "INSERT INTO revlog (id, cid, ease, type) VALUES (?, ?, ?, ?)",
+            (rid, cid, ease, review_type),
+        )
+        self.conn.commit()
+
+    def all(self, sql: str, *params):
+        cur = self.conn.execute(sql, params)
+        return cur.fetchall()
+
+
+def _sqlite_col(*, day_cutoff: int = 1_000_000):
+    db = _SqliteDb()
+    col = SimpleNamespace()
+    col.sched = SimpleNamespace(day_cutoff=day_cutoff)
+    col.db = db
+    return col
+
+
+def _today_start_ms(day_cutoff: int, days_back: int = 0) -> int:
+    return (day_cutoff - 86400 * (days_back + 1)) * 1000
+
+
+def _seed_sql_strategy_data(col, day_cutoff: int = 1_000_000) -> None:
+    recent = _today_start_ms(day_cutoff) + 100
+    within_week = _today_start_ms(day_cutoff, 6) + 100
+
+    col.db.add_card(1, deck_id=10, queue=0)
+    col.db.add_card(2, deck_id=10, queue=0)
+    col.db.add_card(3, deck_id=10, queue=-1)
+    col.db.add_card(4, deck_id=99, queue=0)
+
+    col.db.add_revlog(recent + 1, 1, ease=1)
+    col.db.add_revlog(recent + 2, 1, ease=1)
+    col.db.add_revlog(recent + 3, 1, ease=2)
+    col.db.add_revlog(within_week + 4, 2, ease=1)
+    col.db.add_revlog(recent + 5, 2, ease=2)
+    col.db.add_revlog(recent + 6, 3, ease=1)
+    col.db.add_revlog(recent + 7, 4, ease=1)
+    col.db.add_revlog(recent + 8, 1, ease=1, review_type=4)
+
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -147,70 +206,63 @@ class TestIsFsrsEnabled:
 
 
 class TestScoreBySql:
-    def test_most_fails_filters_ease_1(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
-        sql = col.db.all.call_args[0][0]
-        assert "ease = 1" in sql
-        assert "ease IN (1, 2)" not in sql
+    def test_most_fails_counts_only_again_reviews(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
 
-    def test_most_fails_hards_filters_ease_1_and_2(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS_HARDS, 10, 0, SUSPENDED_EXCLUDE, None)
-        sql = col.db.all.call_args[0][0]
-        assert "ease IN (1, 2)" in sql
-
-    def test_suspended_exclude_clause(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
-        sql = col.db.all.call_args[0][0]
-        assert "queue != -1" in sql
-
-    def test_suspended_only_clause(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_ONLY, None)
-        sql = col.db.all.call_args[0][0]
-        assert "queue = -1" in sql
-
-    def test_suspended_include_no_clause(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_INCLUDE, None)
-        sql = col.db.all.call_args[0][0]
-        # Should not contain suspended filter
-        assert "queue != -1" not in sql
-        assert "queue = -1" not in sql
-
-    def test_deck_filter(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, 42)
-        sql = col.db.all.call_args[0][0]
-        assert "cards.did = ?" in sql
-        # deck_id should be second param
-        params = col.db.all.call_args[0][1:]
-        assert 42 in params
-
-    def test_no_deck_filter(self):
-        col = _col()
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
-        sql = col.db.all.call_args[0][0]
-        assert "cards.did" not in sql
-
-    def test_returns_db_rows(self):
-        col = _col(db_rows=[(1, "5"), (2, "3")])
         result = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
-        assert result == [(1, "5"), (2, "3")]
 
-    def test_time_boundary(self):
-        col = _col(day_cutoff=1_000_000)
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
-        today_start_ms = col.db.all.call_args[0][1]
-        assert today_start_ms == (1_000_000 - 86400) * 1000
+        assert result == [(1, "2"), (4, "1")]
 
-    def test_days_back_boundary(self):
-        col = _col(day_cutoff=1_000_000)
-        _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 6, SUSPENDED_EXCLUDE, None)
-        today_start_ms = col.db.all.call_args[0][1]
-        assert today_start_ms == (1_000_000 - 86400 * 7) * 1000
+    def test_most_fails_hards_counts_again_and_hard_reviews(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _score_by_sql(col, STRATEGY_MOST_FAILS_HARDS, 10, 0, SUSPENDED_EXCLUDE, None)
+
+        assert result == [(1, "3"), (2, "1"), (4, "1")]
+
+    def test_suspended_exclude_omits_suspended_cards(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_EXCLUDE, None)
+
+        assert (3, "1") not in result
+
+    def test_suspended_only_returns_only_suspended_cards(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_ONLY, None)
+
+        assert result == [(3, "1")]
+
+    def test_suspended_include_returns_both_active_and_suspended_cards(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_INCLUDE, None)
+
+        assert result == [(1, "2"), (3, "1"), (4, "1")]
+
+    def test_deck_filter_limits_results_to_requested_deck(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_INCLUDE, 10)
+
+        assert result == [(1, "2"), (3, "1")]
+
+    def test_days_back_expands_review_window(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        today_only = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 0, SUSPENDED_INCLUDE, 10)
+        last_week = _score_by_sql(col, STRATEGY_MOST_FAILS, 10, 6, SUSPENDED_INCLUDE, 10)
+
+        assert today_only == [(1, "2"), (3, "1")]
+        assert last_week == [(1, "2"), (2, "1"), (3, "1")]
 
 
 # ---------------------------------------------------------------------------
@@ -220,21 +272,28 @@ class TestScoreBySql:
 
 class TestGetCandidatesSql:
     def test_returns_distinct_cids(self):
-        col = _col(db_rows=[(1,), (2,), (3,)])
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
         result = _get_candidates_sql(col, 0, SUSPENDED_EXCLUDE, None)
-        assert result == [1, 2, 3]
 
-    def test_suspended_filter_in_sql(self):
-        col = _col(db_rows=[])
-        _get_candidates_sql(col, 0, SUSPENDED_ONLY, None)
-        sql = col.db.all.call_args[0][0]
-        assert "queue = -1" in sql
+        assert result == [1, 2, 4]
 
-    def test_deck_filter(self):
-        col = _col(db_rows=[])
-        _get_candidates_sql(col, 0, SUSPENDED_EXCLUDE, 99)
-        sql = col.db.all.call_args[0][0]
-        assert "cards.did = ?" in sql
+    def test_suspended_only_returns_only_suspended_candidate_ids(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _get_candidates_sql(col, 0, SUSPENDED_ONLY, None)
+
+        assert result == [3]
+
+    def test_deck_filter_limits_candidate_ids(self):
+        col = _sqlite_col()
+        _seed_sql_strategy_data(col)
+
+        result = _get_candidates_sql(col, 0, SUSPENDED_INCLUDE, 99)
+
+        assert result == [4]
 
 
 # ---------------------------------------------------------------------------

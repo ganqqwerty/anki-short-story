@@ -32,9 +32,14 @@ from __future__ import annotations
 
 import os
 import platform
+import queue
+import shlex
 import shutil
 import subprocess
 import sys
+import threading
+import time
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
@@ -167,13 +172,290 @@ def _die(msg: str) -> None:
     raise SystemExit(1)
 
 
-def _run(cmd: list[str], env: dict[str, str] | None = None, cwd: Path | None = None) -> int:
-    """Run a command, inheriting stdio. Returns the exit code."""
-    merged_env = None
+def _read_seconds_env(name: str, default: float) -> float:
+    """Read a positive float from the environment, falling back on invalid input."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        print(f"[dev] ignoring invalid {name}={raw!r}; using {default}", file=sys.stderr)
+        return default
+    return value if value > 0 else 0.0
+
+
+def _format_duration(seconds: float) -> str:
+    total = int(seconds)
+    minutes, secs = divmod(total, 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}h {minutes}m {secs}s"
+    if minutes:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
+
+
+def _run(
+    cmd: list[str],
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+    *,
+    label: str | None = None,
+    idle_warning_s: float | None = None,
+    idle_timeout_s: float | None = None,
+) -> int:
+    """Run a command with live streamed output and idle detection."""
+    run_cwd = cwd or ROOT
+    merged_env = {**os.environ, **env} if env else None
+    if idle_warning_s is None:
+        idle_warning_s = _read_seconds_env("DEV_IDLE_WARNING_SECS", 30.0)
+    if idle_timeout_s is None:
+        idle_timeout_s = _read_seconds_env("DEV_IDLE_TIMEOUT_SECS", 300.0)
+    terminate_grace_s = _read_seconds_env("DEV_TERMINATE_GRACE_SECS", 5.0)
+    rendered_cmd = shlex.join(str(part) for part in cmd)
+
+    print(f"\n[dev] {label or 'running command'}")
+    print(f"[dev] cwd: {run_cwd}")
+    print(f"[dev] cmd: {rendered_cmd}")
     if env:
-        merged_env = {**os.environ, **env}
-    result = subprocess.run(cmd, cwd=cwd or ROOT, env=merged_env)
-    return result.returncode
+        env_preview = ", ".join(f"{key}={value}" for key, value in sorted(env.items()))
+        print(f"[dev] env: {env_preview}")
+    print("[dev] output: live")
+    if idle_warning_s:
+        print(f"[dev] idle warning: {_format_duration(idle_warning_s)} without output")
+    if idle_timeout_s:
+        print(f"[dev] idle timeout: {_format_duration(idle_timeout_s)} without output")
+
+    process = subprocess.Popen(
+        [str(part) for part in cmd],
+        cwd=run_cwd,
+        env=merged_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+
+    assert process.stdout is not None
+    output_queue: queue.Queue[str | None] = queue.Queue()
+
+    def _pump_output() -> None:
+        try:
+            for line in iter(process.stdout.readline, ""):
+                output_queue.put(line)
+        finally:
+            process.stdout.close()
+            output_queue.put(None)
+
+    reader = threading.Thread(target=_pump_output, daemon=True)
+    reader.start()
+
+    start = time.monotonic()
+    last_output = start
+    next_warning = start + idle_warning_s if idle_warning_s else float("inf")
+    stream_closed = False
+    interrupted_for_idle = False
+
+    while True:
+        try:
+            line = output_queue.get(timeout=1)
+        except queue.Empty:
+            now = time.monotonic()
+            idle_for = now - last_output
+
+            if idle_warning_s and now >= next_warning:
+                print(
+                    f"[dev] still waiting: no output for {_format_duration(idle_for)} "
+                    f"(elapsed {_format_duration(now - start)})"
+                )
+                next_warning = now + idle_warning_s
+
+            if idle_timeout_s and idle_for >= idle_timeout_s and process.poll() is None:
+                interrupted_for_idle = True
+                print(
+                    f"[dev] idle timeout reached after {_format_duration(idle_for)}; "
+                    "terminating command...",
+                    file=sys.stderr,
+                )
+                process.terminate()
+                try:
+                    process.wait(timeout=terminate_grace_s)
+                except subprocess.TimeoutExpired:
+                    print("[dev] command ignored terminate; killing now.", file=sys.stderr)
+                    process.kill()
+                continue
+
+            if stream_closed and process.poll() is not None:
+                break
+            continue
+
+        if line is None:
+            stream_closed = True
+            if process.poll() is not None:
+                break
+            continue
+
+        sys.stdout.write(line)
+        sys.stdout.flush()
+        last_output = time.monotonic()
+        if idle_warning_s:
+            next_warning = last_output + idle_warning_s
+
+    rc = process.wait()
+    reader.join(timeout=1)
+    elapsed = time.monotonic() - start
+    status = "terminated after idle timeout" if interrupted_for_idle else f"finished with exit code {rc}"
+    print(f"[dev] {status} in {_format_duration(elapsed)}")
+    return rc
+
+
+def _pytest_args(target: str, *, collect_only: bool = False) -> list[str]:
+    """Return a verbose pytest invocation for a target path."""
+    target_args = [target]
+    if target == "e2e/":
+        # On macOS, a bare existing path like ``e2e/`` can be translated by Qt
+        # into a FileOpen event on the Anki app, which makes Anki try to import
+        # it as a deck/file and show "Unsupported file type." ``--pyargs``
+        # avoids passing a filesystem path on the command line while still
+        # collecting the same package.
+        target_args = ["--pyargs", "e2e"]
+
+    args = [
+        "pytest",
+        *target_args,
+        "-vv",
+        "--durations=20",
+        "-o",
+        "console_output_style=progress-even-when-capture-no",
+    ]
+    if collect_only:
+        args.append("--collect-only")
+    else:
+        args.extend(["-s", "--setup-show", "-o", "log_cli=true", "-o", "log_cli_level=INFO"])
+    return args
+
+
+def _probe_import_sequence(target: str, *, label: str, anki_python: Path) -> None:
+    """Probe conftest and test-module imports one by one after collection failure."""
+    target_path = ROOT / target.rstrip("/")
+    if not target_path.exists():
+        print(f"[dev] import probe skipped: {target_path} does not exist", file=sys.stderr)
+        return
+
+    timeout_s = _read_seconds_env("DEV_IMPORT_PROBE_TIMEOUT_SECS", 15.0)
+    conftests = sorted(target_path.rglob("conftest.py"))
+    test_files = sorted(target_path.rglob("test_*.py"))
+    if not conftests and not test_files:
+        print(f"[dev] import probe skipped: no python test files found under {target_path}", file=sys.stderr)
+        return
+
+    print(
+        f"[dev] import probe for {label}: {len(conftests)} conftest file(s), "
+        f"{len(test_files)} test file(s), timeout {_format_duration(timeout_s)} per file"
+    )
+
+    helper_code = textwrap.dedent(
+        """
+        import importlib.util
+        import os
+        import sys
+        from pathlib import Path
+
+        root = Path(sys.argv[1])
+        conftest_arg = sys.argv[2]
+        target = Path(sys.argv[3])
+
+        sys.path.insert(0, str(root))
+
+        loaded_conftests = []
+        if conftest_arg:
+            for index, raw_path in enumerate(conftest_arg.split(os.pathsep)):
+                path = Path(raw_path)
+                spec = importlib.util.spec_from_file_location(f"_dev_probe_conftest_{index}", path)
+                if spec is None or spec.loader is None:
+                    raise RuntimeError(f"Could not load conftest: {path}")
+                module = importlib.util.module_from_spec(spec)
+                sys.modules[spec.name] = module
+                spec.loader.exec_module(module)
+                loaded_conftests.append(str(path))
+
+        spec = importlib.util.spec_from_file_location(f"_dev_probe_target_{target.stem}", target)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Could not load target: {target}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        print(f"[probe] imported {target} with {len(loaded_conftests)} conftest dependency(ies)")
+        """
+    )
+
+    conftest_str = os.pathsep.join(str(path) for path in conftests)
+
+    for index, path in enumerate([*conftests, *test_files], start=1):
+        relative = path.relative_to(ROOT)
+        print(f"[dev] probe {index}/{len(conftests) + len(test_files)}: {relative}")
+        started = time.monotonic()
+        try:
+            result = subprocess.run(
+                [
+                    str(anki_python),
+                    "-c",
+                    helper_code,
+                    str(ROOT),
+                    conftest_str if path.name != "conftest.py" else "",
+                    str(path),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired:
+            elapsed = _format_duration(time.monotonic() - started)
+            print(f"[dev] probe TIMEOUT after {elapsed}: {relative}", file=sys.stderr)
+            return
+
+        elapsed = _format_duration(time.monotonic() - started)
+        if result.stdout:
+            print(result.stdout.rstrip())
+        if result.returncode == 0:
+            print(f"[dev] probe OK in {elapsed}: {relative}")
+            continue
+
+        print(f"[dev] probe FAILED in {elapsed}: {relative}", file=sys.stderr)
+        if result.stderr:
+            print(result.stderr.rstrip(), file=sys.stderr)
+        return
+
+    print("[dev] import probe completed; module imports are not the obvious source of the stall.")
+
+
+def _run_pytest(target: str, *, label: str) -> int:
+    """Run pytest in two phases so collection hangs fail fast and are visible."""
+    anki_python = _find_anki_python()
+
+    collect_warning_s = _read_seconds_env("DEV_PYTEST_COLLECT_WARNING_SECS", 10.0)
+    collect_timeout_s = _read_seconds_env("DEV_PYTEST_COLLECT_TIMEOUT_SECS", 60.0)
+
+    rc = _run(
+        [str(anki_python), "-m", *_pytest_args(target, collect_only=True)],
+        label=f"{label} (collect)",
+        idle_warning_s=collect_warning_s,
+        idle_timeout_s=collect_timeout_s,
+    )
+    if rc != 0:
+        print(
+            "[dev] pytest collection did not finish cleanly; skipping test execution.",
+            file=sys.stderr,
+        )
+        _probe_import_sequence(target, label=label, anki_python=anki_python)
+        return rc
+
+    return _run(
+        [str(anki_python), "-m", *_pytest_args(target)],
+        label=f"{label} (run)",
+    )
 
 
 
@@ -212,7 +494,10 @@ def cmd_setup() -> int:
 
     # 1. Install dev dependencies
     print("\n--- Installing dev dependencies ---")
-    rc = _run([str(anki_python), "-m", "pip", "install", "--quiet"] + DEV_DEPS)
+    rc = _run(
+        [str(anki_python), "-m", "pip", "install"] + DEV_DEPS,
+        label="installing Python dev dependencies",
+    )
     if rc != 0:
         print("WARNING: Some dev dependencies failed to install.", file=sys.stderr)
     else:
@@ -225,7 +510,11 @@ def cmd_setup() -> int:
     for label, ui_dir in [("Settings UI", SETTINGS_UI_DIR), ("Story UI", STORY_UI_DIR)]:
         print(f"\n--- {label} (npm) ---")
         if ui_dir.is_dir() and shutil.which("npm"):
-            rc = _run(["npm", "install", "--legacy-peer-deps"], cwd=ui_dir)
+            rc = _run(
+                ["npm", "install", "--legacy-peer-deps"],
+                cwd=ui_dir,
+                label=f"{label} npm install",
+            )
             if rc != 0:
                 print("WARNING: npm install failed.", file=sys.stderr)
             else:
@@ -240,23 +529,21 @@ def cmd_setup() -> int:
 
 
 def cmd_test() -> int:
-    anki_python = _find_anki_python()
-    return _run([str(anki_python), "-m", "pytest", "tests/", "-v"])
+    return _run_pytest("tests/", label="python tests")
 
 
 def cmd_test_e2e() -> int:
-    anki_python = _find_anki_python()
-    return _run([str(anki_python), "-m", "pytest", "e2e/", "-v"])
+    return _run_pytest("e2e/", label="python e2e tests")
 
 
 def cmd_lint() -> int:
     anki_python = _find_anki_python()
-    return _run([str(anki_python), "-m", "ruff", "check"])
+    return _run([str(anki_python), "-m", "ruff", "check"], label="ruff lint")
 
 
 def cmd_typecheck() -> int:
     anki_python = _find_anki_python()
-    return _run([str(anki_python), "-m", "mypy"])
+    return _run([str(anki_python), "-m", "mypy"], label="mypy typecheck")
 
 
 def cmd_arch() -> int:
@@ -265,7 +552,7 @@ def cmd_arch() -> int:
     lint_imports = bin_dir / "lint-imports"
     if not lint_imports.is_file():
         _die(f"lint-imports not found at {lint_imports}. Run: python3 scripts/dev.py setup")
-    return _run([str(lint_imports)], env={"PYTHONPATH": "addon"})
+    return _run([str(lint_imports)], env={"PYTHONPATH": "addon"}, label="import-linter architecture check")
 
 
 def cmd_complexity() -> int:
@@ -276,7 +563,7 @@ def cmd_complexity() -> int:
         "--min", "C",
         "--ignore", "vendor",
         "--show-complexity",
-    ])
+    ], label="radon complexity")
 
 
 def cmd_deadcode() -> int:
@@ -291,7 +578,7 @@ def cmd_deadcode() -> int:
         *paths,
         "--exclude", "vendor",
         "--min-confidence", "80",
-    ])
+    ], label="vulture deadcode")
 
 
 def cmd_security() -> int:
@@ -302,20 +589,20 @@ def cmd_security() -> int:
         "-r", "addon/anki_short_story/",
         "--exclude", "addon/anki_short_story/vendor",
         "-c", "pyproject.toml",
-    ])
+    ], label="bandit security")
 
 
 def cmd_deps() -> int:
     """Check for unused/missing dependencies."""
     anki_python = _find_anki_python()
-    return _run([str(anki_python), "-m", "deptry", "."])
+    return _run([str(anki_python), "-m", "deptry", "."], label="deptry dependency check")
 
 
 def cmd_muttest() -> int:
     """Run mutation testing (slow, opt-in). Pass extra args after --."""
     anki_python = _find_anki_python()
     extra = sys.argv[2:]
-    return _run([str(anki_python), "-m", "mutmut", "run"] + extra)
+    return _run([str(anki_python), "-m", "mutmut", "run"] + extra, label="mutmut mutation testing")
 
 
 def cmd_coverage() -> int:
@@ -323,7 +610,7 @@ def cmd_coverage() -> int:
     return _run([
         str(anki_python), "-m", "pytest", "tests/",
         "--cov", "--cov-report=term-missing",
-    ])
+    ], label="python coverage")
 
 
 def cmd_sonar() -> int:
@@ -341,11 +628,11 @@ def cmd_sonar() -> int:
     coverage_xml = ROOT / "coverage.xml"
     _run([
         str(anki_python), "-m", "pytest", "tests/",
-        "--cov", "--cov-report=xml", "-q",
-    ])
+        "--cov", "--cov-report=xml",
+    ], label="python coverage for sonar")
     if not coverage_xml.is_file():
         print("WARNING: coverage.xml not generated, sonar will run without coverage data.")
-    return _run([scanner], env={"SONAR_TOKEN": token})
+    return _run([scanner], env={"SONAR_TOKEN": token}, label="sonar-scanner analysis")
 
 
 def cmd_check() -> int:
@@ -368,9 +655,9 @@ def cmd_check() -> int:
         ("sonar", cmd_sonar),
     ]
     failed: list[str] = []
-    for name, func in steps:
+    for index, (name, func) in enumerate(steps, start=1):
         print(f"\n{'='*60}")
-        print(f"  {name}")
+        print(f"  Step {index}/{len(steps)}: {name}")
         print(f"{'='*60}\n")
         rc = func()
         if rc != 0:
@@ -390,6 +677,7 @@ def cmd_config_schema() -> int:
     anki_python = _find_anki_python()
     return _run(
         [str(anki_python), "scripts/config_schema_validate.py"],
+        label="config schema validation",
     )
 
 
@@ -398,7 +686,7 @@ def cmd_build_ui() -> int:
         _die("settings_ui/ directory not found.")
     if not shutil.which("npm"):
         _die("npm not found. Install Node.js 18+.")
-    return _run(["npm", "run", "build"], cwd=SETTINGS_UI_DIR)
+    return _run(["npm", "run", "build"], cwd=SETTINGS_UI_DIR, label="settings UI build")
 
 
 def cmd_build_story() -> int:
@@ -406,7 +694,7 @@ def cmd_build_story() -> int:
         _die("story_ui/ directory not found.")
     if not shutil.which("npm"):
         _die("npm not found. Install Node.js 18+.")
-    return _run(["npm", "run", "build"], cwd=STORY_UI_DIR)
+    return _run(["npm", "run", "build"], cwd=STORY_UI_DIR, label="story UI build")
 
 
 def cmd_build() -> int:
@@ -425,7 +713,7 @@ def cmd_test_svelte() -> int:
         print("settings_ui/node_modules not found — skipping Svelte tests.")
         print("  Run: python3 scripts/dev.py setup")
         return 0
-    return _run(["npm", "test"], cwd=SETTINGS_UI_DIR)
+    return _run(["npm", "test"], cwd=SETTINGS_UI_DIR, label="settings UI tests")
 
 
 def cmd_test_story_svelte() -> int:
@@ -437,7 +725,7 @@ def cmd_test_story_svelte() -> int:
         print("story_ui/node_modules not found — skipping story Svelte tests.")
         print("  Run: python3 scripts/dev.py setup")
         return 0
-    return _run(["npm", "test"], cwd=STORY_UI_DIR)
+    return _run(["npm", "test"], cwd=STORY_UI_DIR, label="story UI tests")
 
 
 def cmd_info() -> int:
@@ -520,6 +808,7 @@ def main() -> None:
         raise SystemExit(1)
 
     func, _ = COMMANDS[command]
+    print(f"[dev] selected command: {command}")
     raise SystemExit(func())
 
 

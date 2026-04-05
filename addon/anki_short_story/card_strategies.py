@@ -105,7 +105,7 @@ def _score_by_sql(
           {suspended_clause}
           {deck_clause}
         GROUP BY r.cid
-        ORDER BY count(*) DESC
+        ORDER BY count(*) DESC, r.cid ASC
         LIMIT {limit}
     """
 

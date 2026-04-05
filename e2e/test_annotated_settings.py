@@ -12,11 +12,11 @@ Run with Anki's uv:
 from __future__ import annotations
 
 import json
-import time
 import uuid
 
 from PyQt6.QtWidgets import QApplication
 
+from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 from e2e.fixtures.annotated_story import make_annotated_fixture_json
 
 ADDON_NUMERIC_ID = "1000000001"
@@ -27,37 +27,29 @@ ADDON_NUMERIC_ID = "1000000001"
 # ---------------------------------------------------------------------------
 
 
-def _wait_for_tabs(dialog, n_expected: int = 7, timeout_s: float = 5.0) -> None:
-    """Poll until n_expected .tab-btn elements appear in the webview DOM."""
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        result: list = []
-        dialog._webview.page().runJavaScript(
-            "document.querySelectorAll('.tab-btn').length",
-            lambda n, _r=result: _r.append(n),
+def _wait_for_tabs(dialog, n_expected: int = 7, timeout_s: float = 2.0) -> None:
+    """Wait until the settings tabs are mounted."""
+    try:
+        wait_for_js_condition(
+            dialog,
+            "document.querySelectorAll('[role=\"tab\"]').length",
+            predicate=lambda n: n >= n_expected,
+            timeout=timeout_s,
         )
-        for _ in range(20):
-            QApplication.processEvents()
-            time.sleep(0.01)
-        if result and result[0] >= n_expected:
-            return
-        time.sleep(0.05)
-    raise TimeoutError(
-        f"Expected {n_expected} tabs, got {result[0] if result else 'none'}"
-    )
+    except TimeoutError as exc:
+        raise TimeoutError(f"Expected {n_expected} tabs, got fewer") from exc
 
 
 def _click_tab_by_label(dialog, label: str) -> None:
     """Click a tab button by its label text."""
-    dialog._webview.eval(
+    dialog.run_js(
         f"""
-        Array.from(document.querySelectorAll('.tab-btn'))
+        Array.from(document.querySelectorAll('[role="tab"]'))
             .find(b => b.textContent.trim() === '{label}')
             ?.click()
         """
     )
     QApplication.processEvents()
-    time.sleep(0.1)
 
 
 def _open_settings_dialog(anki_mw, qtbot):
@@ -88,7 +80,7 @@ def _open_story_dialog(anki_mw, collection_with_cards, qtbot):
     from anki_short_story.story_dialog import StoryWebDialog
 
     StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-    dialog = StoryWebDialog._instance
+    dialog = StoryWebDialog.current()
     assert dialog is not None, "StoryWebDialog did not open"
     qtbot.addWidget(dialog)
     return dialog
@@ -110,43 +102,27 @@ def _async_cmd(op: str, payload: dict) -> str:
 
 def _extract_async_done_result(calls: list[str]) -> dict | None:
     """Find the first onAsyncDone call and parse its result."""
-    for c in calls:
-        if "onAsyncDone" not in c:
-            continue
-        start = c.index("(") + 1
-        end = c.rindex(")")
-        return json.loads(c[start:end])
-    return None
+    return parse_async_done_payload(calls)
 
 
-def _js_query_bool(dialog, js_expr: str, timeout_ms: int = 3000) -> bool:
-    """Run a JS expression and return its boolean result."""
-    result = [None]
-
-    def _cb(val):
-        result[0] = val
-
-    dialog._webview.page().runJavaScript(js_expr, _cb)
-    deadline = time.time() + timeout_ms / 1000
-    while result[0] is None and time.time() < deadline:
-        QApplication.processEvents()
-        time.sleep(0.01)
-    return bool(result[0])
+def _js_query_bool(dialog, js_expr: str, timeout_ms: int = 2000) -> bool:
+    """Run a JS expression and return True if it becomes truthy."""
+    try:
+        wait_for_js_condition(dialog, js_expr, timeout=timeout_ms / 1000)
+        return True
+    except TimeoutError:
+        return False
 
 
-def _js_query_text(dialog, js_expr: str, timeout_ms: int = 3000) -> str:
-    """Run a JS expression and return its string result."""
-    result = [None]
-
-    def _cb(val):
-        result[0] = val
-
-    dialog._webview.page().runJavaScript(js_expr, _cb)
-    deadline = time.time() + timeout_ms / 1000
-    while result[0] is None and time.time() < deadline:
-        QApplication.processEvents()
-        time.sleep(0.01)
-    return str(result[0]) if result[0] is not None else ""
+def _js_query_text(dialog, js_expr: str, timeout_ms: int = 2000) -> str:
+    """Run a JS expression and return its string result (waits for non-empty)."""
+    try:
+        value = wait_for_js_condition(
+            dialog, js_expr, predicate=lambda s: bool(s), timeout=timeout_ms / 1000
+        )
+        return str(value)
+    except TimeoutError:
+        return ""
 
 
 # ===========================================================================
@@ -167,12 +143,18 @@ class TestAnnotatedSettingsTab:
         # Click the annotated tab
         _click_tab_by_label(dialog, "Annotated mode")
 
-        # Verify it became active
-        active = _js_query_text(
-            dialog,
-            "document.querySelector('.tab-btn.active')?.textContent?.trim() ?? ''",
-        )
-        assert "Annotated" in active, f"Expected 'Annotated' tab active, got: {active}"
+        # Verify it became active — wait for the specific label, not just any
+        # selected tab (default "AI services" is already selected before click).
+        try:
+            active = wait_for_js_condition(
+                dialog,
+                "document.querySelector('[role=\"tab\"][aria-selected=\"true\"]')?.textContent?.trim() ?? ''",
+                predicate=lambda s: "Annotated" in str(s),
+                timeout=2.0,
+            )
+        except TimeoutError:
+            active = ""
+        assert "Annotated" in active, f"Expected 'Annotated' tab active, got: {active!r}"
 
         dialog.close()
         QApplication.processEvents()
@@ -198,44 +180,38 @@ class TestAnnotatedModeSaveRoundtrip:
 
         # Navigate to annotated tab and enable
         _click_tab_by_label(dialog, "Annotated mode")
-        time.sleep(0.2)
 
         # Enable annotated mode toggle
-        dialog._webview.eval(
+        dialog.run_js(
             """
             const cb = document.querySelector('[data-annotated-toggle]');
             if (cb && !cb.checked) cb.click();
             """
         )
-        QApplication.processEvents()
-        time.sleep(0.1)
 
-        # Set target_language
-        dialog._webview.eval(
+        # Set target_language (bubbles=true so Svelte 5 delegated listener fires)
+        dialog.run_js(
             """
             const tl = document.querySelector('[data-target-language]');
-            if (tl) { tl.value = 'German'; tl.dispatchEvent(new Event('input')); }
+            if (tl) { tl.value = 'German'; tl.dispatchEvent(new Event('input', {bubbles: true})); }
             """
         )
-        QApplication.processEvents()
 
         # Set translation_language
-        dialog._webview.eval(
+        dialog.run_js(
             """
             const tr = document.querySelector('[data-translation-language]');
-            if (tr) { tr.value = 'English'; tr.dispatchEvent(new Event('input')); }
+            if (tr) { tr.value = 'English'; tr.dispatchEvent(new Event('input', {bubbles: true})); }
             """
         )
-        QApplication.processEvents()
 
         # Click OK
-        dialog._webview.eval(
-            "document.querySelector('.btn-primary')?.click()"
+        dialog.run_js(
+            "Array.from(document.querySelectorAll('button')).find((btn) => btn.textContent?.trim() === 'OK')?.click()"
         )
-        QApplication.processEvents()
-        time.sleep(0.3)
 
         # Verify config was persisted
+        qtbot.waitUntil(lambda: _get_config(anki_mw).get("annotated_mode") is True, timeout=3000)
         cfg = _get_config(anki_mw)
         assert cfg.get("annotated_mode") is True
         assert cfg.get("target_language") == "German"
@@ -261,7 +237,6 @@ class TestProviderGating:
         dialog = _open_settings_dialog(anki_mw, qtbot)
         _wait_for_tabs(dialog, n_expected=7)
         _click_tab_by_label(dialog, "Annotated mode")
-        time.sleep(0.3)
 
         # Checkbox should be disabled
         is_disabled = _js_query_bool(
@@ -294,22 +269,18 @@ class TestProviderGating:
         dialog = _open_settings_dialog(anki_mw, qtbot)
         _wait_for_tabs(dialog, n_expected=7)
 
-        # Switch provider to openai in AI tab
+        # Switch provider to openai in AI tab (bubbles=true for Svelte 5 delegated listeners)
         _click_tab_by_label(dialog, "AI services")
-        time.sleep(0.2)
-        dialog._webview.eval(
+        dialog.run_js(
             """
             const sel = document.querySelector('[data-provider-select]') ||
                         document.querySelector('select');
-            if (sel) { sel.value = 'openai'; sel.dispatchEvent(new Event('change')); }
+            if (sel) { sel.value = 'openai'; sel.dispatchEvent(new Event('change', {bubbles: true})); }
             """
         )
-        QApplication.processEvents()
-        time.sleep(0.2)
 
         # Navigate to annotated tab
         _click_tab_by_label(dialog, "Annotated mode")
-        time.sleep(0.3)
 
         # Checkbox should be enabled but unchecked
         is_enabled = _js_query_bool(
@@ -351,7 +322,7 @@ class TestLanguageValidation:
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
@@ -382,7 +353,7 @@ class TestLanguageValidation:
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
@@ -434,7 +405,6 @@ class TestSettingsRerender:
         # Simulate settings close callback (this is what happens after OK)
         dialog._load_ui()
         QApplication.processEvents()
-        time.sleep(0.5)
 
         # Verify reload happened and new state has annotated_mode
         assert len(reload_calls) > 0, "Story dialog should have reloaded"
@@ -481,7 +451,7 @@ class TestAnnotatedPromptLanguage:
         calls = _capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog._on_bridge_cmd(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),

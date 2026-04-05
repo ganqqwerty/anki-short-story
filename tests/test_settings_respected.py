@@ -26,8 +26,14 @@ class TestLLMSettingsRespected:
     @patch("anki_short_story.prompt.render_prompt")
     def test_generate_story_uses_llm_config(self, mock_render, mock_llm):
         """Config dict should be passed to call_llm (not hardcoded values)."""
+        captured = {}
         mock_render.return_value = "rendered prompt"
-        mock_llm.return_value = LLMResult(content="story text")
+
+        def _capture(_prompt, llm_config):
+            captured["llm_config"] = llm_config
+            return LLMResult(content="story text")
+
+        mock_llm.side_effect = _capture
 
         config = {
             "llm": {
@@ -41,15 +47,21 @@ class TestLLMSettingsRespected:
 
         generate_story(col, config, card_data=self._CARD_DATA)
 
-        # Verify call_llm received the llm config
-        mock_llm.assert_called_once()
-        call_args = mock_llm.call_args
-        assert call_args[0][1] == config["llm"]  # Second positional arg is llm_config
+        assert captured["llm_config"] == config["llm"]
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_generate_story_uses_prompt_template(self, mock_render, mock_llm):
         """Custom prompt template from config should be rendered."""
+        captured = {}
+
+        def _capture(card_data, template, *, extra_context=None):
+            captured["card_data"] = card_data
+            captured["template"] = template
+            captured["extra_context"] = extra_context
+            return "rendered"
+
+        mock_render.side_effect = _capture
         mock_render.return_value = "rendered"
         mock_llm.return_value = LLMResult(content="story")
 
@@ -61,16 +73,20 @@ class TestLLMSettingsRespected:
 
         generate_story(col, config, card_data=self._CARD_DATA)
 
-        # Verify render_prompt received the custom template
-        mock_render.assert_called_once()
-        call_args = mock_render.call_args
-        # render_prompt(card_data, template)
-        assert call_args[0][1] == custom_template
+        assert captured["template"] == custom_template
+        assert captured["card_data"] == self._CARD_DATA
+        assert captured["extra_context"] == {}
 
     @patch("anki_short_story.llm.call_llm_v2")
     def test_refine_story_uses_llm_config(self, mock_llm):
         """Tweaks should use config for LLM calls."""
-        mock_llm.return_value = LLMResult(content="refined story")
+        captured = {}
+
+        def _capture(_messages, llm_config):
+            captured["llm_config"] = llm_config
+            return LLMResult(content="refined story")
+
+        mock_llm.side_effect = _capture
 
         config = {
             "llm": {
@@ -87,10 +103,7 @@ class TestLLMSettingsRespected:
 
         refine_story(config, conversation, "Make it shorter")
 
-        # Verify call_llm received the llm config
-        mock_llm.assert_called_once()
-        call_args = mock_llm.call_args
-        assert call_args[0][1] == config["llm"]  # Second positional arg is llm_config
+        assert captured["llm_config"] == config["llm"]
 
 
 # ---------------------------------------------------------------------------
@@ -279,39 +292,53 @@ class TestMaxTokensRespected:
         """OpenAI should receive max_tokens from config."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_openai.return_value = ("story", None, False)
+        captured = {}
+
+        def _capture(_messages, config):
+            captured["config"] = config
+            return ("story", None, False)
+
+        mock_openai.side_effect = _capture
 
         config = {"provider": "openai", "api_key": "sk-test", "model": "gpt-4o", "max_tokens": 3000}
         messages = [{"role": "user", "content": "test"}]
 
         call_llm_v2(messages, config)
 
-        # Verify max_tokens was passed via config
-        call_args = mock_openai.call_args
-        assert call_args[0][1]["max_tokens"] == 3000  # Second arg is config
+        assert captured["config"]["max_tokens"] == 3000
 
     @patch("anki_short_story.llm._call_gemini")
     def test_gemini_receives_max_tokens(self, mock_gemini):
         """Gemini should receive max_tokens from config."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_gemini.return_value = ("story", None, False)
+        captured = {}
+
+        def _capture(_messages, config):
+            captured["config"] = config
+            return ("story", None, False)
+
+        mock_gemini.side_effect = _capture
 
         config = {"provider": "gemini", "api_key": "test-key", "model": "gemini-pro", "max_tokens": 2500}
         messages = [{"role": "user", "content": "test"}]
 
         call_llm_v2(messages, config)
 
-        # Verify max_tokens was passed via config
-        call_args = mock_gemini.call_args
-        assert call_args[0][1]["max_tokens"] == 2500  # Second arg is config
+        assert captured["config"]["max_tokens"] == 2500
 
     @patch("anki_short_story.llm._call_anthropic")
     def test_anthropic_receives_max_tokens(self, mock_anthropic):
         """Anthropic should receive max_tokens from config."""
         from anki_short_story.llm import call_llm_v2
 
-        mock_anthropic.return_value = ("story", None, False)
+        captured = {}
+
+        def _capture(_messages, config):
+            captured["config"] = config
+            return ("story", None, False)
+
+        mock_anthropic.side_effect = _capture
 
         config = {
             "provider": "anthropic",
@@ -323,6 +350,4 @@ class TestMaxTokensRespected:
 
         call_llm_v2(messages, config)
 
-        # Verify max_tokens was passed via config
-        call_args = mock_anthropic.call_args
-        assert call_args[0][1]["max_tokens"] == 4000  # Second arg is config
+        assert captured["config"]["max_tokens"] == 4000

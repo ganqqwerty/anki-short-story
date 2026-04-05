@@ -32,9 +32,24 @@ def _make_dialog():
 
 def _capture_eval():
     calls: list[str] = []
+
     def eval_fn(js: str) -> None:
         calls.append(js)
+
     return calls, eval_fn
+
+
+def _extract_callback_payload(js: str, callback_name: str) -> dict:
+    prefix = f"window.{callback_name}("
+    assert js.startswith(prefix), f"Expected callback {callback_name}, got: {js}"
+    return json.loads(js[len(prefix):-1])
+
+
+def _find_callback_payload(calls: list[str], callback_name: str) -> dict:
+    for js in calls:
+        if js.startswith(f"window.{callback_name}("):
+            return _extract_callback_payload(js, callback_name)
+    raise AssertionError(f"{callback_name} was never called. Calls: {calls}")
 
 
 # ---------------------------------------------------------------------------
@@ -134,8 +149,7 @@ class TestHandlePromptValidate:
         result = handle_settings_command(f"prompt_validate:{payload}", eval_fn, dialog)
 
         assert result is True
-        assert any("onValidationResult" in c for c in calls)
-        result_json = json.loads(calls[0].split("(", 1)[1].rstrip(")"))
+        result_json = _find_callback_payload(calls, "onValidationResult")
         assert result_json["valid"] is True
 
     def test_syntax_error_returns_valid_false(self):
@@ -148,8 +162,36 @@ class TestHandlePromptValidate:
 
         handle_settings_command(f"prompt_validate:{payload}", eval_fn, dialog)
 
-        result_json = json.loads(calls[0].split("(", 1)[1].rstrip(")"))
+        result_json = _find_callback_payload(calls, "onValidationResult")
         assert result_json["valid"] is False
+
+    def test_unknown_variable_produces_warning(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({
+            "template": "{{ Unknown }}",
+            "variables": [],
+        })
+
+        handle_settings_command(f"prompt_validate:{payload}", eval_fn, dialog)
+
+        result_json = _find_callback_payload(calls, "onValidationResult")
+        assert result_json["valid"] is True
+        assert result_json["warnings"]
+
+    def test_known_variable_does_not_warn(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({
+            "template": "{{ Genre }}",
+            "variables": [{"name": "Genre", "values": ["comedy"]}],
+        })
+
+        handle_settings_command(f"prompt_validate:{payload}", eval_fn, dialog)
+
+        result_json = _find_callback_payload(calls, "onValidationResult")
+        assert result_json["valid"] is True
+        assert result_json.get("warnings", []) == []
 
 
 # ---------------------------------------------------------------------------
@@ -169,8 +211,7 @@ class TestHandlePromptPreview:
         result = handle_settings_command(f"prompt_preview:{payload}", eval_fn, dialog)
 
         assert result is True
-        assert any("onPreviewResult" in c for c in calls)
-        result_json = json.loads(calls[0].split("(", 1)[1].rstrip(")"))
+        result_json = _find_callback_payload(calls, "onPreviewResult")
         assert result_json["prompt_text"] == "happy"
         assert result_json["variable_choices"] == {"Mood": "happy"}
         # Choices must match what was rendered
@@ -186,9 +227,23 @@ class TestHandlePromptPreview:
 
         handle_settings_command(f"prompt_preview:{payload}", eval_fn, dialog)
 
-        result_json = json.loads(calls[0].split("(", 1)[1].rstrip(")"))
+        result_json = _find_callback_payload(calls, "onPreviewResult")
         assert result_json["prompt_text"] is None
         assert "error" in result_json
+
+    def test_renders_prompt_with_variable_choices(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({
+            "template": "{{ Genre }} story",
+            "variables": [{"name": "Genre", "values": ["comedy"]}],
+        })
+
+        handle_settings_command(f"prompt_preview:{payload}", eval_fn, dialog)
+
+        result_json = _find_callback_payload(calls, "onPreviewResult")
+        assert "comedy" in result_json["prompt_text"]
+        assert result_json["variable_choices"] == {"Genre": "comedy"}
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +271,28 @@ class TestHandlePromptSaveState:
 
         assert result is True
         assert not any("onSaveError" in c for c in calls)
+
+
+class TestHandlePromptResetDefaults:
+
+    def test_returns_default_template_and_variables(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        default_config = {
+            "llm": {"prompt_template": "Default {{ Genre }}"},
+            "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
+        }
+        mock_mw = sys.modules["aqt"].mw
+        mock_mw.addonManager.addonConfigDefaults.return_value = default_config
+
+        result = handle_settings_command("prompt_reset_defaults", eval_fn, dialog)
+
+        assert result is True
+        payload = _find_callback_payload(calls, "onDefaultsLoaded")
+        assert payload == {
+            "template": "Default {{ Genre }}",
+            "variables": [{"name": "Genre", "values": ["comedy"]}],
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -334,10 +411,7 @@ class TestHandleAsyncCmdErrors:
         ):
             handle_settings_command(f"async_cmd:{payload}", eval_fn, dialog)
 
-        joined = " ".join(calls)
-        assert "window.onAsyncDone" in joined
-        data_str = joined.split("window.onAsyncDone(")[1].rstrip(")")
-        data = json.loads(data_str)
+        data = _find_callback_payload(calls, "onAsyncDone")
         assert data["ok"] is False
         assert "crash" in data["error"]
 
@@ -352,9 +426,6 @@ class TestHandleAsyncCmdErrors:
         ):
             handle_settings_command(f"async_cmd:{payload}", eval_fn, dialog)
 
-        joined = " ".join(calls)
-        assert "window.onAsyncDone" in joined
-        data_str = joined.split("window.onAsyncDone(")[1].rstrip(")")
-        data = json.loads(data_str)
+        data = _find_callback_payload(calls, "onAsyncDone")
         assert data["ok"] is True
         assert data["result"] == {"pong": 1}

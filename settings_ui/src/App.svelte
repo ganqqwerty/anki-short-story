@@ -106,20 +106,30 @@
 
 <div class="settings-root">
   <!-- Tab navigation -->
-  <nav class="tab-nav">
+  <div class="tab-nav" role="tablist" aria-label="Settings sections">
     {#each TABS as tab (tab.id)}
       <button
+        id={`tab-${tab.id}`}
         class="tab-btn"
         class:active={activeTab === tab.id}
+        role="tab"
+        type="button"
+        aria-selected={activeTab === tab.id}
+        aria-controls={`panel-${tab.id}`}
         onclick={() => (activeTab = tab.id)}
       >
         {tab.label}
       </button>
     {/each}
-  </nav>
+  </div>
 
   <!-- Tab content area -->
-  <main class="tab-content">
+  <div
+    class="tab-content"
+    id={`panel-${activeTab}`}
+    role="tabpanel"
+    aria-labelledby={`tab-${activeTab}`}
+  >
     {#if activeTab === "ai"}
       <AiTab
         llm={config.llm}
@@ -190,17 +200,17 @@
         }}
       />
     {/if}
-  </main>
+  </div>
 
   <!-- Footer buttons -->
   <footer class="footer-buttons">
-    <button class="btn btn-secondary" onclick={handleReset}>
+    <button class="btn btn-secondary" type="button" onclick={handleReset}>
       Reset All Settings
     </button>
     <div class="spacer"></div>
     <span class="version">v{initialState.version}</span>
-    <button class="btn btn-secondary" onclick={handleCancel}>Cancel</button>
-    <button class="btn btn-primary" onclick={handleOk}>OK</button>
+    <button class="btn btn-secondary" type="button" onclick={handleCancel}>Cancel</button>
+    <button class="btn btn-primary" type="button" onclick={handleOk}>OK</button>
   </footer>
 </div>
 

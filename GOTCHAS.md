@@ -38,3 +38,15 @@ from .._version import __version__     # sub-package
 **General rule:** If a value is needed by many modules, store it in a module that
 imports nothing. The dependency graph should have leaves at the bottom — not
 entry points.
+
+---
+
+## E2E suite pitfalls
+
+When writing or modifying e2e tests, read **[E2E_TESTING.md § Pitfalls we've already hit](E2E_TESTING.md#pitfalls-weve-already-hit-read-before-touching-the-suite)** first. Summary:
+
+1. **Polling helpers that wait for "any non-None result" return too early** — use `wait_for_js_condition(..., predicate=...)`, not `wait_for_js`, for any "wait until the DOM has X" check.
+2. **Qt WebEngine profile teardown deadlocks with `exec=False`** — the `pytest_sessionfinish` hook in `e2e/conftest.py` does `os._exit()` to bypass it; do not remove that hook.
+3. **Anki's child subprocesses (`mpv`, `waitress`) inherit pytest's stdout fd** and prevent `scripts/dev.py`'s pipe reader from seeing EOF; the same hook `SIGKILLs` them before exiting.
+4. **Svelte only renders results for jobs it initiated via `startAsyncOp`** — tests that need DOM state updated after a backend call must click the real button, not dispatch the bridge command directly.
+5. **Backend lemma recovery only scans the cards in the current request**, not the whole deck — seed revlog so `most_fails` picks the right cards (see `collection_with_linkable_cards`).

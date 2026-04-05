@@ -182,11 +182,12 @@ class TestOpenBrowserAndSettings:
         from anki_short_story.story_dialog_commands import open_browser
 
         mock_browser_instance = MagicMock()
-        sys.modules["aqt.browser"].Browser = MagicMock(return_value=mock_browser_instance)
+        browser_ctor = MagicMock(return_value=mock_browser_instance)
 
-        open_browser(12345)
+        with patch.object(sys.modules["aqt.browser"], "Browser", browser_ctor):
+            open_browser(12345)
 
-        sys.modules["aqt.browser"].Browser.assert_called_once()
+        browser_ctor.assert_called_once()
         mock_browser_instance.show.assert_called_once()
 
     def test_handle_open_settings_schedules_dialog(self):
