@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$(git rev-parse --show-toplevel)/scripts/gitnexus_auto_analyze.sh" post-merge
