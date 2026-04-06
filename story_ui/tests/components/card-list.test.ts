@@ -30,7 +30,9 @@ describe("CardList", () => {
     render(CardList, {
       props: { cards: [], viewMode: "compact", onremove: vi.fn(), onbrowse: vi.fn() },
     });
-    expect(screen.getByText("No cards to display.")).toBeInTheDocument();
+    expect(
+      screen.getByText("No cards match the current filters for this deck. Try increasing Days back or changing the filters."),
+    ).toBeInTheDocument();
   });
 
   it("calls onremove when remove button clicked", async () => {

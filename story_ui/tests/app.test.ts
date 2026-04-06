@@ -1,7 +1,8 @@
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import App from "../src/App.svelte";
 import type { StoryInitialState } from "$lib/types.js";
+import { pycmdMock } from "./setup";
 
 function makeInitialState(overrides?: Partial<StoryInitialState>): StoryInitialState {
   return {
@@ -89,7 +90,42 @@ describe("App", () => {
   it("renders empty state when no cards", () => {
     window.__INITIAL_STATE__ = makeInitialState({ cards: [] });
     render(App);
-    expect(screen.getByText("No cards to display.")).toBeInTheDocument();
+    expect(screen.getByText("No cards match the current filters for this deck. Try increasing Days back or changing the filters.")).toBeInTheDocument();
+    expect(screen.getByText("Generate Story")).toBeDisabled();
+    expect(screen.getByText("Strategy")).toBeInTheDocument();
+  });
+
+  it("recovers from an empty initial state after refresh", async () => {
+    window.__INITIAL_STATE__ = makeInitialState({ cards: [] });
+    render(App);
+
+    const daysBackInput = screen.getByLabelText("Days back") as HTMLInputElement;
+    daysBackInput.value = "7";
+    daysBackInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const asyncCall = pycmdMock.mock.calls
+      .map(([command]) => command)
+      .find((command): command is string => command.startsWith("async_cmd:"));
+    expect(asyncCall).toBeDefined();
+
+    const payload = JSON.parse(asyncCall!.slice("async_cmd:".length));
+    expect(payload.op).toBe("refresh_cards");
+
+    window.onAsyncDone?.({
+      id: payload.id,
+      ok: true,
+      result: {
+        cards: [
+          { card_id: 7, word: "Katze", definition: "cat", sentence: "Die Katze schläft.", again_count: 2 },
+        ],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Katze")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("No cards match the current filters for this deck. Try increasing Days back or changing the filters.")).not.toBeInTheDocument();
+    expect(screen.getByText("Generate Story")).not.toBeDisabled();
   });
 
   it("renders settings gear button in header", () => {

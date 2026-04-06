@@ -14,7 +14,9 @@
 </script>
 
 {#if cards.length === 0}
-  <p class="py-4 text-sm text-gray-500 dark:text-gray-400">No cards to display.</p>
+  <p class="py-4 text-sm text-gray-500 dark:text-gray-400">
+    No cards match the current filters for this deck. Try increasing Days back or changing the filters.
+  </p>
 {:else if viewMode === "detailed"}
   <div class="mt-2 overflow-x-auto">
     <table class="w-full text-sm" data-testid="card-table">

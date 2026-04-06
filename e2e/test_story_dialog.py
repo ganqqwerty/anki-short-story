@@ -61,15 +61,24 @@ def _extract_initial_state(html: str) -> dict:
 # ---------------------------------------------------------------------------
 
 class TestStoryDialogLifecycle:
-    def test_open_if_cards_returns_false_for_empty_deck(
+    def test_open_if_cards_opens_for_empty_deck(
         self, anki_mw, qtbot
     ) -> None:
-        """open_if_cards() returns False for a deck with no notes."""
+        """open_if_cards() opens the dialog even when no cards match initially."""
         from anki_short_story.story_dialog import StoryWebDialog
 
         empty_deck_id = anki_mw.col.decks.id("EmptyDeckE2E", create=True)
         result = StoryWebDialog.open_if_cards(anki_mw, empty_deck_id)
-        assert result is False
+        assert result is True
+
+        dialog = StoryWebDialog.current()
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+        assert dialog.isVisible()
+        assert dialog.cards == []
+
+        dialog.close()
+        QApplication.processEvents()
 
     def test_open_if_cards_returns_true_with_mapped_cards(
         self, anki_mw, collection_with_cards, qtbot

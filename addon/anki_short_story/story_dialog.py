@@ -241,9 +241,11 @@ class StoryWebDialog(QDialog):
 
     @classmethod
     def open_if_cards(cls, parent: object, deck_id: int) -> bool:
-        """Fetch cards for *deck_id*, open dialog if any exist.
+        """Open the dialog for *deck_id* using the current card-selection filters.
 
-        Returns ``True`` if the dialog was shown, ``False`` if no cards.
+        The dialog is shown even when the current filters match no cards so the
+        user can adjust the controls in-window (for example, increasing
+        ``days_back``).
         """
         config = mw.addonManager.getConfig(
             mw.addonManager.addonFromModule(__name__),
@@ -260,9 +262,6 @@ class StoryWebDialog(QDialog):
             suspended=card_sel.get("suspended", "exclude"),
             deck_id=deck_id,
         )
-
-        if not cards and not unmapped_note_types:
-            return False
 
         if cls._instance is not None:
             cls._instance.close()

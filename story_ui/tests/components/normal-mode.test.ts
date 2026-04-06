@@ -51,6 +51,19 @@ describe("NormalMode", () => {
     expect(btn.disabled).toBe(false);
   });
 
+  it("generate button is disabled when no cards are visible", () => {
+    render(NormalMode, {
+      props: {
+        cards: [],
+        tweaks: sampleTweaks,
+        config: sampleConfig,
+        getVisibleCardIds: () => [],
+      },
+    });
+    const btn = screen.getByText("Generate Story") as HTMLButtonElement;
+    expect(btn.disabled).toBe(true);
+  });
+
   it("exposes a stable selector for the generate button", () => {
     const { container } = render(NormalMode, {
       props: {

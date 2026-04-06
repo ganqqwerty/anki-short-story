@@ -30,6 +30,7 @@
   let ttsStatusMessage = $state("");
 
   let hasStory = $derived(storyHtml.length > 0 || storyData != null);
+  let hasVisibleCards = $derived(getVisibleCardIds().length > 0);
 
   async function handleGenerate(): Promise<void> {
     const cardIds = getVisibleCardIds();
@@ -141,7 +142,7 @@
   <GenerateButton
     {isGenerating}
     {statusMessage}
-    disabled={isTweaking}
+    disabled={isTweaking || !hasVisibleCards}
     ongenerate={handleGenerate}
   />
 
