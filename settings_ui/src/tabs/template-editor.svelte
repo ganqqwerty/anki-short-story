@@ -35,13 +35,18 @@
   }: Props = $props();
 
   let showPreview = $state(false);
+  let localPromptCardFields = $state<PromptCardField[]>([]);
   const CARD_FIELD_OPTIONS: PromptCardField[] = ["word", "definition", "sentence", "again_count"];
 
   const promptContext = $derived({
     annotatedMode,
     targetLanguage,
     translationLanguage,
-    promptCardFields,
+    promptCardFields: localPromptCardFields,
+  });
+
+  $effect(() => {
+    localPromptCardFields = [...promptCardFields];
   });
 
   function handleInput(event: Event): void {
@@ -62,14 +67,15 @@
   }
 
   function handleCardFieldToggle(field: PromptCardField): void {
-    const exists = promptCardFields.includes(field);
-    if (exists && promptCardFields.length === 1) {
+    const exists = localPromptCardFields.includes(field);
+    if (exists && localPromptCardFields.length === 1) {
       return;
     }
 
     const next = exists
-      ? promptCardFields.filter((item) => item !== field)
-      : [...promptCardFields, field];
+      ? localPromptCardFields.filter((item) => item !== field)
+      : [...localPromptCardFields, field];
+    localPromptCardFields = next;
     onPromptCardFieldsChange(next);
   }
 
@@ -125,7 +131,7 @@
         <label class="card-field-option">
           <input
             type="checkbox"
-            checked={promptCardFields.includes(field)}
+            checked={localPromptCardFields.includes(field)}
             onchange={() => handleCardFieldToggle(field)}
           />
           {field}

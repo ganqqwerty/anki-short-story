@@ -179,6 +179,37 @@ describe("PromptTab", () => {
     );
   });
 
+  it("Preview uses the updated prompt card fields immediately after sentence is toggled off", async () => {
+    const onPromptCardFieldsChange = vi.fn();
+    render(PromptTab, {
+      ...baseProps,
+      template: "Preview me",
+      variables: [],
+      validationResult: null,
+      previewResult: null,
+      onTemplateChange: vi.fn(),
+      onVariablesChange: vi.fn(),
+      onPromptCardFieldsChange,
+    });
+
+    await fireEvent.click(screen.getByLabelText("sentence"));
+
+    expect(onPromptCardFieldsChange).toHaveBeenLastCalledWith(["word"]);
+
+    await fireEvent.click(screen.getByRole("button", { name: /preview/i }));
+
+    const previewCalls = pycmd.mock.calls.filter((call: unknown[]) =>
+      (call[0] as string).startsWith("prompt_preview:"),
+    );
+    const previewCall = previewCalls[previewCalls.length - 1];
+    expect(previewCall).toBeDefined();
+
+    const payload = JSON.parse(
+      (previewCall![0] as string).slice("prompt_preview:".length),
+    ) as { prompt_card_fields: string[] };
+    expect(payload.prompt_card_fields).toEqual(["word"]);
+  });
+
   it("Reset All button calls promptResetDefaults", async () => {
     render(PromptTab, {
       ...baseProps,

@@ -13,6 +13,7 @@ from anki_short_story.story_service import (
     build_variable_context,
     generate_story,
     get_card_data_by_ids,
+    get_last_visible_cards,
     refine_story,
     render_prompt_preview,
 )
@@ -320,6 +321,58 @@ class TestGenerateStory:
         assert "<sentence>eat an apple</sentence>" not in captured["prompt"]
         assert "Selected cards with authoritative ids" not in captured["prompt"]
         assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_persists_visible_cards_for_follow_up_tweaks(self, mock_render, mock_llm):
+        """Annotated generation should keep the actual visible cards for later tweak relinking."""
+        mock_render.return_value = "short prompt"
+        mock_llm.return_value = LLMResult(
+            content=json.dumps(
+                {
+                    "paragraphs": [
+                        {
+                            "sentences": [
+                                {
+                                    "original": "Hallo.",
+                                    "translation": "Hello.",
+                                    "tokens": [
+                                        {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                        {"word": ".", "pos": "PUNCT"},
+                                    ],
+                                    "groups": [],
+                                }
+                            ]
+                        }
+                    ]
+                }
+            )
+        )
+
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+            },
+        }
+
+        story, prompt, error, truncated = generate_story(MagicMock(), config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "Hallo."
+        assert get_last_visible_cards() == [
+            {
+                "card_id": 1,
+                "word": "apple",
+                "definition": "a fruit",
+                "sentence": "eat an apple",
+            }
+        ]
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")

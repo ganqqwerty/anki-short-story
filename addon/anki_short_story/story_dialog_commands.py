@@ -297,10 +297,17 @@ def _op_generate_story(
     progress_fn(100, "Done")
     result: dict[str, Any] = {"story": result_story, "conversation": conversation, "truncated": truncated}
 
-    from .story_service import get_last_card_map, get_last_story_data
+    from .story_service import (
+        get_last_card_map,
+        get_last_story_data,
+        get_last_visible_cards,
+    )
 
     story_data = get_last_story_data()
     if story_data is not None:
+        visible_cards = get_last_visible_cards()
+        if visible_cards is not None:
+            conversation[0]["visible_cards"] = visible_cards
         result["story_data"] = story_data
         result["story_text"] = story or ""
         result["annotated"] = True

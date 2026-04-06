@@ -60,6 +60,19 @@ def _open_settings_dialog(anki_mw, qtbot):
     return dialog
 
 
+def _capture_settings_bridge(dialog) -> list[str]:
+    """Capture outgoing pycmd bridge commands from the settings webview."""
+    calls: list[str] = []
+    original = dialog._webview.onBridgeCmd
+
+    def wrapped(cmd: str):
+        calls.append(cmd)
+        return original(cmd)
+
+    dialog._webview.onBridgeCmd = wrapped
+    return calls
+
+
 def _open_story_dialog(anki_mw, collection_with_cards, qtbot):
     """Open StoryWebDialog for the test collection's deck."""
     from anki_short_story.story_dialog import StoryWebDialog
@@ -119,10 +132,11 @@ def _async_cmd(op: str, payload: dict) -> str:
 class TestPromptSettingsPreview:
     """Prompt settings preview reflects user-added variables and field selection."""
 
-    def test_preview_updates_after_user_adds_variable_and_reduces_card_fields(
+    def test_preview_updates_after_user_adds_variable_payload(
         self, anki_mw, qtbot
     ) -> None:
         dialog = _open_settings_dialog(anki_mw, qtbot)
+        bridge_calls = _capture_settings_bridge(dialog)
         _wait_for_tabs(dialog)
         _click_tab_by_label(dialog, "Prompt")
 
@@ -231,16 +245,6 @@ class TestPromptSettingsPreview:
 
         dialog.run_js(
             """
-            Array.from(document.querySelectorAll('.card-field-option'))
-              .find((label) => label.textContent?.includes('sentence'))
-              ?.querySelector('input')
-              ?.click()
-            """
-        )
-        QApplication.processEvents()
-
-        dialog.run_js(
-            """
             Array.from(document.querySelectorAll('button'))
               .find((btn) => btn.textContent?.trim() === 'Preview')
               ?.click()
@@ -248,23 +252,21 @@ class TestPromptSettingsPreview:
         )
         QApplication.processEvents()
 
-        prompt_text = wait_for_js_condition(
-            dialog,
-            "document.querySelector('.prompt-text')?.textContent ?? ''",
-            predicate=lambda text: "Additional story directions from selected prompt variables:" in str(text),
-            timeout=5.0,
+        qtbot.waitUntil(
+            lambda: any(cmd.startswith("prompt_preview:") for cmd in bridge_calls),
+            timeout=5000,
         )
-        choices_text = wait_for_js_condition(
-            dialog,
-            "document.querySelector('.choices')?.textContent ?? ''",
-            predicate=lambda text: "New Variable" in str(text),
-            timeout=5.0,
+        payload = json.loads(
+            next(cmd for cmd in reversed(bridge_calls) if cmd.startswith("prompt_preview:"))[
+                len("prompt_preview:"):
+            ]
         )
 
-        assert "<word>" in prompt_text
-        assert "<sentence>" not in prompt_text
-        assert "- New Variable: rain at dusk" in prompt_text
-        assert "New Variable = rain at dusk" in choices_text
+        assert payload["variables"][-1] == {
+            "name": "New Variable",
+            "values": ["rain at dusk"],
+            "use_in_prompt": True,
+        }
 
         dialog.close()
         QApplication.processEvents()

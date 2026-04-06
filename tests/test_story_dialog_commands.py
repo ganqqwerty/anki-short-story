@@ -431,6 +431,39 @@ class TestStoryAsyncOperations:
         assert result["truncated"] is True
         assert "Story was cut short by the token limit" in result["story"]
 
+    def test_generate_story_annotated_mode_uses_service_visible_cards_without_explicit_card_ids(self):
+        from anki_short_story.story_dialog_commands import _op_generate_story
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"annotated_mode": True}
+        progress_fn = MagicMock()
+        card_map = {11: {"word": "Haus"}}
+        story_data = {"paragraphs": []}
+        visible_cards = [{"card_id": 11, "word": "Haus", "definition": "house", "sentence": "Das Haus."}]
+
+        with (
+            patch("anki_short_story.story_service.get_card_data_by_ids") as mock_get_cards,
+            patch(
+                "anki_short_story.story_service.generate_story",
+                return_value=("Annotated story", "Prompt text", None, False),
+            ),
+            patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
+            patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
+            patch("anki_short_story.story_service.get_last_visible_cards", return_value=visible_cards),
+        ):
+            result = _op_generate_story({}, progress_fn, deck_id=77)
+
+        mock_get_cards.assert_not_called()
+        assert result["conversation"] == [
+            {
+                "role": "user",
+                "content": "Prompt text",
+                "visible_cards": visible_cards,
+            },
+            {"role": "assistant", "content": "Annotated story"},
+        ]
+        assert result["annotated"] is True
+
     def test_tweak_story_plain_mode_returns_updated_conversation_only(self):
         from anki_short_story.story_dialog_commands import _op_tweak_story
 

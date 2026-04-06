@@ -51,6 +51,31 @@ def get_last_card_map() -> dict[int, dict[str, str]] | None:
     return getattr(_tls, "last_card_map", None)
 
 
+def get_last_visible_cards() -> list[dict[str, Any]] | None:
+    """Return the visible cards used for the last generated story, or None."""
+    return getattr(_tls, "last_visible_cards", None)
+
+
+def _clear_last_generation_state() -> None:
+    """Clear thread-local state shared between generation and bridge handlers."""
+    _tls.last_story_data = None
+    _tls.last_card_map = None
+    _tls.last_visible_cards = None
+
+
+def _serialize_visible_cards(card_data: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return the conversation-safe visible-card metadata for generated stories."""
+    return [
+        {
+            "card_id": card["card_id"],
+            "word": card.get("word", ""),
+            "definition": card.get("definition", ""),
+            "sentence": card.get("sentence", ""),
+        }
+        for card in card_data
+    ]
+
+
 def _supports_annotated_mode(provider: str) -> bool:
     """Return whether the provider supports enforced structured output."""
     return provider in _ANNOTATED_SUPPORTED_PROVIDERS
@@ -279,15 +304,31 @@ def _story_result_error(
 ) -> tuple[str | None, str | None, str | None, bool] | None:
     if result.error:
         logger.debug("%s: LLM call failed: %s", caller, result.error)
-        _tls.last_story_data = None
-        _tls.last_card_map = None
+        _clear_last_generation_state()
         return None, prompt, str(result.error), False
     if result.content is None:
         logger.debug("%s: Empty response from LLM", caller)
-        _tls.last_story_data = None
-        _tls.last_card_map = None
+        _clear_last_generation_state()
         return None, prompt, "Empty response from LLM", False
     return None
+
+
+def _annotated_story_result(
+    result: Any,
+    prompt: str,
+    card_data: list[dict[str, Any]],
+) -> tuple[str | None, str | None, str | None, bool]:
+    """Finalize annotated generation, preserving only successful thread-local state."""
+    story_text, prompt_text, error, is_truncated, story_data, card_map = process_annotated_response(
+        result.content, prompt, result.truncated, card_data, logger,
+    )
+    if error is not None:
+        _clear_last_generation_state()
+        return story_text, prompt_text, error, is_truncated
+
+    _tls.last_story_data = story_data
+    _tls.last_card_map = card_map
+    return story_text, prompt_text, error, is_truncated
 
 
 def generate_story(
@@ -316,6 +357,7 @@ def generate_story(
         - On success: (story, prompt, None, truncated)
         - On failure: (None, None, error_message, False)
     """
+    _clear_last_generation_state()
     logger.info("Generating story: deck_id=%s, card_ids=%s, card_data=%s",
                 deck_id, card_ids, "provided" if card_data is not None else "None")
 
@@ -352,6 +394,7 @@ def generate_story(
     if prompt_error is not None:
         return None, prompt, prompt_error, False
 
+    _tls.last_visible_cards = _serialize_visible_cards(card_data)
     result = _call_story_llm(prompt, llm_config, card_data, bool(config.get("annotated_mode")))
     early_error = _story_result_error(result, "generate_story", prompt)
     if early_error is not None:
@@ -361,15 +404,9 @@ def generate_story(
                 len(card_data), len(result.content), result.truncated)
 
     if config.get("annotated_mode"):
-        story_text, prompt_text, error, is_truncated, story_data, card_map = process_annotated_response(
-            result.content, prompt, result.truncated, card_data, logger,
-        )
-        _tls.last_story_data = story_data
-        _tls.last_card_map = card_map
-        return story_text, prompt_text, error, is_truncated
+        return _annotated_story_result(result, prompt, card_data)
 
-    _tls.last_story_data = None
-    _tls.last_card_map = None
+    _clear_last_generation_state()
     return result.content, prompt, None, result.truncated
 
 
