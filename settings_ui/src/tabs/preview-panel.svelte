@@ -13,13 +13,13 @@
 
 {#if visible}
   <div class="preview-panel">
-    <div class="preview-header">Preview</div>
+    <div class="preview-header">Final Prompt Preview</div>
     {#if error}
       <div class="preview-error">{error}</div>
     {:else if promptText !== null}
       {#if choiceEntries.length > 0}
         <div class="choices">
-          <strong>Variable choices:</strong>
+          <strong>Chosen values for this preview:</strong>
           {#each choiceEntries as [name, value]}
             <span class="choice">{name} = <em>{value}</em></span>
           {/each}

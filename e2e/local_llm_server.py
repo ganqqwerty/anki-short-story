@@ -36,9 +36,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _handle_completions(self) -> None:
         content_length = int(self.headers.get("Content-Length", 0))
-        self.rfile.read(content_length)
+        raw_body = self.rfile.read(content_length)
 
         llm_server = self.server  # type: ignore[assignment]
+        llm_server.last_request_body = raw_body.decode("utf-8")
+        try:
+            llm_server.last_request_json = json.loads(llm_server.last_request_body)
+        except json.JSONDecodeError:
+            llm_server.last_request_json = None
         item: tuple = llm_server.response
 
         kind = item[0]
@@ -69,6 +74,8 @@ class _LLMHTTPServer(http.server.HTTPServer):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.response: tuple = _DEFAULT_RESPONSE
+        self.last_request_body: str | None = None
+        self.last_request_json: dict[str, Any] | None = None
 
 
 class LocalLLMServer:
@@ -122,6 +129,20 @@ class LocalLLMServer:
         """Restore the default success response."""
         if self._server is not None:
             self._server.response = _DEFAULT_RESPONSE
+            self._server.last_request_body = None
+            self._server.last_request_json = None
+
+    @property
+    def last_request_body(self) -> str | None:
+        """Return the most recent raw request body sent to the test server."""
+        assert self._server is not None
+        return self._server.last_request_body
+
+    @property
+    def last_request_json(self) -> dict[str, Any] | None:
+        """Return the most recent parsed request JSON sent to the test server."""
+        assert self._server is not None
+        return self._server.last_request_json
 
     @property
     def base_url(self) -> str:

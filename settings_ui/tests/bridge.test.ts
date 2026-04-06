@@ -105,7 +105,7 @@ describe("promptValidate", () => {
 
 describe("promptPreview", () => {
   it("sends prompt_preview: with template, variables, and prompt context", () => {
-    promptPreview("My template", [{ name: "x", values: ["a"] }], {
+    promptPreview("My template", [{ name: "x", values: ["a"], use_in_prompt: true }], {
       annotatedMode: false,
       targetLanguage: "",
       translationLanguage: "",
@@ -115,10 +115,11 @@ describe("promptPreview", () => {
     expect(call).toMatch(/^prompt_preview:/);
     const parsed = JSON.parse(call.slice("prompt_preview:".length)) as {
       template: string;
-      variables: unknown[];
+      variables: Array<{ name: string; values: string[]; use_in_prompt: boolean }>;
       prompt_card_fields: string[];
     };
     expect(parsed.template).toBe("My template");
+    expect(parsed.variables).toEqual([{ name: "x", values: ["a"], use_in_prompt: true }]);
     expect(parsed.prompt_card_fields).toEqual(["word"]);
   });
 });

@@ -9,6 +9,7 @@
     onAdd: () => void;
     onRename: (index: number, newName: string) => void;
     onDelete: (index: number) => void;
+    onToggleUseInPrompt: (index: number, checked: boolean) => void;
   }
 
   let {
@@ -19,6 +20,7 @@
     onAdd,
     onRename,
     onDelete,
+    onToggleUseInPrompt,
   }: Props = $props();
 
   let renamingIndex = $state<number | null>(null);
@@ -106,7 +108,19 @@
           <span class="chip-error">{renameError}</span>
         {/if}
       {:else}
-        <span class="chip-name">{variable.name}</span>
+        <div class="chip-content">
+          <span class="chip-name">{variable.name}</span>
+          <div class="use-toggle">
+            <input
+              type="checkbox"
+              checked={variable.use_in_prompt}
+              aria-label={`Use ${variable.name} in prompt`}
+              onclick={(e) => e.stopPropagation()}
+              onchange={(e) => onToggleUseInPrompt(i, e.currentTarget.checked)}
+            />
+            <span>Use in prompt</span>
+          </div>
+        </div>
       {/if}
     </div>
   {/each}
@@ -172,6 +186,21 @@
     padding: 2px 4px;
     border-radius: 2px;
     box-sizing: border-box;
+  }
+  .chip-content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .chip-name {
+    font-weight: 500;
+  }
+  .use-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #555;
   }
   .chip-error {
     color: red;

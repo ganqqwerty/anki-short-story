@@ -41,6 +41,7 @@ export interface TtsConfig {
 export interface PromptVariable {
   name: string;
   values: string[];
+  use_in_prompt: boolean;
 }
 
 export interface Tweak {

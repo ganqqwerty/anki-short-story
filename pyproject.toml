@@ -328,6 +328,20 @@ forbidden_modules = [
     "anki_short_story.settings.initial_state",
 ]
 
+# Contract 10 ------------------------------------------------------
+# Hobo prompt callers must route prompt assembly through story_service.
+[[tool.importlinter.contracts]]
+name = "hobo-callers-no-direct-prompt-pipeline"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "anki_short_story.story_initial_state",
+    "anki_short_story.story_dialog_commands",
+]
+forbidden_modules = [
+    "anki_short_story.prompt_pipeline",
+]
+
 # ---------------------------------------------------------------------------
 # bandit — security linter (OWASP-style checks)
 #

@@ -64,10 +64,8 @@ def _prompt_mode_plugin(config: dict[str, Any]) -> Any:
 def _build_story_prompt(
     config: dict,
     card_data: list[dict],
-    variable_context: dict[str, str],
 ) -> tuple[str | None, list[str]]:
     """Render the final prompt that will be sent to the LLM."""
-    _ = variable_context  # Prompt assembly now owns variable selection internally.
     assembly = assemble_story_prompt(card_data, config, _prompt_mode_plugin(config))
     if assembly is None:
         return None, []
@@ -334,8 +332,7 @@ def generate_story(
         logger.debug("generate_story: No card_data after filtering")
         return None, None, "No problematic cards found.", False
 
-    variable_context = build_variable_context(config)
-    prompt, prompt_changes = _build_story_prompt(config, card_data, variable_context)
+    prompt, prompt_changes = _build_story_prompt(config, card_data)
     if prompt is None:
         logger.debug("generate_story: render_prompt returned None (invalid template)")
         return None, None, "Invalid prompt template.", False

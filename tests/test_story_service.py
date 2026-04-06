@@ -927,7 +927,7 @@ class TestRenderPromptPreview:
     def test_renders_with_variable_values(self):
         template = "Genre: {{ Genre }}"
         config = {
-            "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
+            "prompt_variables": [{"name": "Genre", "values": ["comedy"], "use_in_prompt": False}],
             "llm": {"prompt_card_fields": ["word", "sentence"]},
         }
         rendered, choices = render_prompt_preview(template, config)
@@ -950,7 +950,7 @@ class TestRenderPromptPreview:
 
     def test_variable_with_single_value_always_chosen(self):
         template = "{{ Protagonist }}"
-        config = {"prompt_variables": [{"name": "Protagonist", "values": ["Helga"]}], "llm": {}}
+        config = {"prompt_variables": [{"name": "Protagonist", "values": ["Helga"], "use_in_prompt": False}], "llm": {}}
         rendered, choices = render_prompt_preview(template, config)
         assert rendered is not None
         assert "Helga" in rendered
@@ -959,10 +959,32 @@ class TestRenderPromptPreview:
     def test_choices_match_rendered_text(self):
         """The choices returned must be the same values used in rendering."""
         template = "{{ Mood }}"
-        config = {"prompt_variables": [{"name": "Mood", "values": ["happy", "sad", "tense"]}], "llm": {}}
+        config = {"prompt_variables": [{"name": "Mood", "values": ["happy", "sad", "tense"], "use_in_prompt": False}], "llm": {}}
         rendered, choices = render_prompt_preview(template, config)
         assert rendered is not None
         assert choices["Mood"] in rendered
+
+    def test_appends_active_variable_block_after_instructions(self):
+        template = "Keep it focused on {{ Main_Subject }}."
+        config = {
+            "prompt_variables": [
+                {"name": "Main Subject", "values": ["a missed meeting"], "use_in_prompt": True},
+                {"name": "Vibe", "values": ["calm"], "use_in_prompt": False},
+            ],
+            "llm": {"prompt_card_fields": ["word"]},
+        }
+        rendered, choices = render_prompt_preview(template, config)
+
+        assert rendered is not None
+        assert rendered.endswith(
+            "Keep it focused on a missed meeting.\n\n"
+            "Additional story directions from selected prompt variables:\n"
+            "- Main Subject: a missed meeting"
+        )
+        assert choices == {
+            "Main Subject": "a missed meeting",
+            "Vibe": "calm",
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -983,7 +1005,7 @@ class TestGenerateStoryWithVariables:
         mock_llm.return_value = LLMResult(content="story")
         config = {
             "llm": {"api_key": "sk-test", "prompt_template": "{{ Genre }}"},
-            "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
+            "prompt_variables": [{"name": "Genre", "values": ["comedy"], "use_in_prompt": False}],
         }
         col = MagicMock()
 

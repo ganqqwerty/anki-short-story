@@ -60,6 +60,7 @@ def test_assemble_story_prompt_orders_xml_before_instructions(mock_render) -> No
     assert "<word>apple</word>" in assembled.prompt
     assert "<sentence>Eat an apple.</sentence>" in assembled.prompt
     assert assembled.prompt.endswith("Rendered instructions")
+    assert assembled.variable_block == ""
     assert assembled.changes == []
 
 
@@ -146,6 +147,74 @@ def test_assemble_preview_prompt_normal_has_no_annotated_suffix(mock_render) -> 
     assert assembled is not None
     assert "<cards>" in assembled.prompt
     assert "SYSTEM ANNOTATED MODE REQUIREMENTS" not in assembled.prompt
+
+
+def test_assemble_story_prompt_appends_only_active_variables_after_instructions() -> None:
+    assembled = assemble_story_prompt(
+        [{"card_id": 1, "word": "apple", "sentence": "Eat an apple.", "definition": "fruit", "again_count": "3"}],
+        {
+            "llm": {
+                "prompt_template": "Write a {{ Story_Genre }} with a {{ Vibe }} tone.",
+                "prompt_card_fields": ["word"],
+            },
+            "prompt_variables": [
+                {"name": "Story Genre", "values": ["fairy tale"], "use_in_prompt": True},
+                {"name": "Vibe", "values": ["cozy"], "use_in_prompt": False},
+            ],
+        },
+        normal_mode,
+    )
+
+    assert assembled is not None
+    assert assembled.instructions == "Write a fairy tale with a cozy tone."
+    assert assembled.variable_choices == {
+        "Story Genre": "fairy tale",
+        "Vibe": "cozy",
+    }
+    assert assembled.variable_block == (
+        "Additional story directions from selected prompt variables:\n"
+        "- Story Genre: fairy tale"
+    )
+    assert assembled.prompt.endswith(
+        "Write a fairy tale with a cozy tone.\n\n"
+        "Additional story directions from selected prompt variables:\n"
+        "- Story Genre: fairy tale"
+    )
+
+
+def test_assemble_story_prompt_uses_same_chosen_values_in_jinja_and_variable_block() -> None:
+    assembled = assemble_story_prompt(
+        [{"card_id": 1, "word": "apple"}],
+        {
+            "llm": {"prompt_template": "Genre={{ Story_Genre }}"},
+            "prompt_variables": [
+                {"name": "Story Genre", "values": ["mystery"], "use_in_prompt": True},
+            ],
+        },
+        normal_mode,
+    )
+
+    assert assembled is not None
+    assert assembled.instructions == "Genre=mystery"
+    assert assembled.variable_choices == {"Story Genre": "mystery"}
+    assert "- Story Genre: mystery" in assembled.variable_block
+
+
+def test_assemble_story_prompt_skips_variable_block_when_no_variables_are_active() -> None:
+    assembled = assemble_story_prompt(
+        [{"card_id": 1, "word": "apple"}],
+        {
+            "llm": {"prompt_template": "Keep it simple."},
+            "prompt_variables": [
+                {"name": "Story Genre", "values": ["mystery"], "use_in_prompt": False},
+            ],
+        },
+        normal_mode,
+    )
+
+    assert assembled is not None
+    assert assembled.variable_block == ""
+    assert "Additional story directions from selected prompt variables:" not in assembled.prompt
 
 
 def test_normal_mode_has_no_suffix() -> None:

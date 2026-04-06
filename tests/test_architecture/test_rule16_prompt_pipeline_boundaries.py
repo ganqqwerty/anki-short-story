@@ -23,10 +23,28 @@ ALLOWED_STRUCTURED_OUTPUT_MARKER_MODULES = {
     "prompt_pipeline.annotated_mode",
     "story_service",
 }
+ALLOWED_PROMPT_ASSEMBLY_CALLERS = {
+    "prompt_pipeline.core",
+    "story_service",
+}
+ALLOWED_USE_IN_PROMPT_MODULES = {"prompt_pipeline.core"}
+ALLOWED_SHARED_PROMPT_MARKER_MODULES = {"prompt_pipeline.core"}
+HOBO_PROMPT_CONSUMERS = {
+    "story_initial_state",
+    "story_dialog_commands",
+}
 STRUCTURED_OUTPUT_MARKERS = (
     '"structured_output"',
     "BEGIN_SELECTED_CARDS_JSON",
     "END_SELECTED_CARDS_JSON",
+)
+SHARED_PROMPT_SECTION_MARKERS = (
+    "Here is the list of selected words in XML format:",
+    "Additional story directions from selected prompt variables:",
+)
+PROMPT_ASSEMBLY_ENTRYPOINT_CALLS = (
+    "assemble_story_prompt(",
+    "assemble_preview_prompt(",
 )
 DEPRECATED_PROMPT_SNIPPETS = (
     "{% for card",
@@ -120,4 +138,71 @@ def test_only_allowed_modules_reference_structured_output_markers() -> None:
     assert violations == [], (
         "Structured-output assembly markers must stay confined to llm, story_service, "
         f"or prompt_pipeline.annotated_mode. Violations: {sorted(violations)}"
+    )
+
+
+def test_only_prompt_pipeline_core_reads_use_in_prompt_config() -> None:
+    """use_in_prompt stays a prompt-assembly concern, not a scattered business rule."""
+    violations: list[str] = []
+
+    for path in _iter_production_python_files():
+        module_name = _module_name_for(path)
+        if '"use_in_prompt"' in path.read_text() and module_name not in ALLOWED_USE_IN_PROMPT_MODULES:
+            violations.append(module_name)
+
+    assert violations == [], (
+        "Only prompt_pipeline.core may read or reference use_in_prompt in production Python. "
+        f"Violations: {sorted(violations)}"
+    )
+
+
+def test_only_story_service_calls_prompt_assembly_entrypoints_outside_pipeline() -> None:
+    """Shared prompt assembly entrypoints must be routed through story_service."""
+    violations: list[str] = []
+
+    for path in _iter_production_python_files():
+        module_name = _module_name_for(path)
+        text = path.read_text()
+        if any(marker in text for marker in PROMPT_ASSEMBLY_ENTRYPOINT_CALLS):
+            if module_name not in ALLOWED_PROMPT_ASSEMBLY_CALLERS:
+                violations.append(module_name)
+
+    assert violations == [], (
+        "Only prompt_pipeline.core or story_service may call assemble_story_prompt/assemble_preview_prompt. "
+        f"Violations: {sorted(violations)}"
+    )
+
+
+def test_hobo_consumers_do_not_build_variable_context_themselves() -> None:
+    """Hobo callers must ask story_service for compiled prompts instead of picking variables."""
+    violations: list[str] = []
+
+    for path in _iter_production_python_files():
+        module_name = _module_name_for(path)
+        if module_name not in HOBO_PROMPT_CONSUMERS:
+            continue
+        text = path.read_text()
+        if "build_variable_context(" in text or "extra_context=" in text:
+            violations.append(module_name)
+
+    assert violations == [], (
+        "Hobo prompt consumers must not build variable context or pass extra_context directly. "
+        f"Violations: {sorted(violations)}"
+    )
+
+
+def test_shared_prompt_section_markers_stay_in_core() -> None:
+    """Backend-owned prompt section wording must come from the shared prompt core."""
+    violations: list[str] = []
+
+    for path in _iter_production_python_files():
+        module_name = _module_name_for(path)
+        text = path.read_text()
+        if any(marker in text for marker in SHARED_PROMPT_SECTION_MARKERS):
+            if module_name not in ALLOWED_SHARED_PROMPT_MARKER_MODULES:
+                violations.append(module_name)
+
+    assert violations == [], (
+        "Shared prompt section markers must stay confined to prompt_pipeline.core. "
+        f"Violations: {sorted(violations)}"
     )

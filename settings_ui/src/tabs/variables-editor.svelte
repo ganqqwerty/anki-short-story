@@ -16,7 +16,11 @@
   let deleteTargetIndex = $state<number | null>(null);
 
   function handleAdd(): void {
-    const newVar: PromptVariable = { name: "New Variable", values: [""] };
+    const newVar: PromptVariable = {
+      name: "New Variable",
+      values: [""],
+      use_in_prompt: false,
+    };
     const updated = [...variables, newVar];
     selectedIndex = updated.length - 1;
     onChange(updated);
@@ -73,6 +77,13 @@
     onChange(updated);
   }
 
+  function handleUseInPromptChange(index: number, checked: boolean): void {
+    const updated = variables.map((v, i) =>
+      i === index ? { ...v, use_in_prompt: checked } : v,
+    );
+    onChange(updated);
+  }
+
   const selectedValues = $derived(
     selectedIndex !== null && variables[selectedIndex]
       ? variables[selectedIndex]!.values
@@ -89,6 +100,7 @@
       onAdd={handleAdd}
       onRename={handleRename}
       onDelete={handleDelete}
+      onToggleUseInPrompt={handleUseInPromptChange}
     />
   </div>
 

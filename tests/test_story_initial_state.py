@@ -7,6 +7,7 @@ from anki_short_story.story_initial_state import (
     build_story_initial_state,
     default_initial_state,
 )
+from anki_short_story.story_service import render_story_prompt
 
 
 def _sample_cards() -> list[dict]:
@@ -129,6 +130,34 @@ class TestBuildStoryInitialState:
         ))
         assert result["hobo_mode"]["active"] is True
         assert result["hobo_mode"]["reason"] == "forced_by_setting"
+
+    @patch("anki_short_story.hobo_mode.generate_provider_urls", return_value=[])
+    @patch("anki_short_story.hobo_mode.is_prompt_too_long", return_value=(False, 0))
+    def test_hobo_mode_prompt_uses_shared_variable_block(self, _mock_too_long, _mock_urls):
+        config = _base_config(always_show_hobo_mode=True)
+        config["llm"]["prompt_template"] = "Keep it centered on {{ Main_Subject }}."
+        config["prompt_variables"] = [
+            {"name": "Main Subject", "values": ["a missed meeting"], "use_in_prompt": True},
+            {"name": "Vibe", "values": ["calm"], "use_in_prompt": False},
+        ]
+
+        result = json.loads(build_story_initial_state(
+            cards=_sample_cards(), config=config,
+            unmapped_note_types=[], is_dark_mode=False, fsrs_enabled=False,
+        ))
+
+        prompt = result["hobo_mode"]["prompt"]
+        assert "Keep it centered on a missed meeting." in prompt
+        assert "Additional story directions from selected prompt variables:" in prompt
+        assert "- Main Subject: a missed meeting" in prompt
+        assert "- Vibe: calm" not in prompt
+
+        expected_prompt = render_story_prompt(
+            _sample_cards(),
+            "Keep it centered on {{ Main_Subject }}.",
+            config=config,
+        )
+        assert prompt == expected_prompt
 
     @patch("anki_short_story.story_service.render_story_prompt", return_value="Test prompt")
     def test_hobo_mode_no_tweaks(self, _mock_render):

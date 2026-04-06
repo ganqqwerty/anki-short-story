@@ -531,7 +531,10 @@ class TestStoryAsyncOperations:
         from anki_short_story.story_dialog_commands import _op_regenerate_hobo_prompt
 
         mw = sys.modules["aqt"].mw
-        mw.addonManager.getConfig.return_value = {"llm": {"prompt_template": "Tell a story"}}
+        mw.addonManager.getConfig.return_value = {
+            "llm": {"prompt_template": "Tell a story"},
+            "prompt_variables": [],
+        }
         progress_fn = MagicMock()
         providers = [
             SimpleNamespace(
@@ -587,6 +590,45 @@ class TestStoryAsyncOperations:
         assert result["provider_urls"] == []
         assert result["prompt_too_long"] is False
         assert result["prompt_length"] == 0
+
+    def test_regenerate_hobo_prompt_uses_shared_active_variable_block(self):
+        from anki_short_story.story_dialog_commands import _op_regenerate_hobo_prompt
+        from anki_short_story.story_service import render_story_prompt
+
+        mw = sys.modules["aqt"].mw
+        config = {
+            "llm": {
+                "prompt_template": "Keep it about {{ Main_Subject }}.",
+                "prompt_card_fields": ["word"],
+            },
+            "prompt_variables": [
+                {"name": "Main Subject", "values": ["a missed meeting"], "use_in_prompt": True},
+                {"name": "Vibe", "values": ["calm"], "use_in_prompt": False},
+            ],
+        }
+        mw.addonManager.getConfig.return_value = config
+        progress_fn = MagicMock()
+        cards = [{"card_id": 1, "word": "Haus"}]
+
+        with (
+            patch(
+                "anki_short_story.story_service.get_card_data_by_ids",
+                return_value=cards,
+            ),
+            patch("anki_short_story.hobo_mode.generate_provider_urls", return_value=[]),
+            patch("anki_short_story.hobo_mode.is_prompt_too_long", return_value=(False, 0)),
+        ):
+            result = _op_regenerate_hobo_prompt({"card_ids": [1]}, progress_fn, deck_id=4)
+
+        assert "Keep it about a missed meeting." in result["prompt"]
+        assert "Additional story directions from selected prompt variables:" in result["prompt"]
+        assert "- Main Subject: a missed meeting" in result["prompt"]
+        assert "- Vibe: calm" not in result["prompt"]
+        assert result["prompt"] == render_story_prompt(
+            cards,
+            "Keep it about {{ Main_Subject }}.",
+            config=config,
+        )
 
     def test_tts_play_returns_base64_audio_and_saved_path(self):
         from anki_short_story.story_dialog_commands import _op_tts_play

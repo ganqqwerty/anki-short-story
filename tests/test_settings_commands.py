@@ -219,7 +219,7 @@ class TestHandlePromptPreview:
         calls, eval_fn = _capture_eval()
         payload = json.dumps({
             "template": "{{ Mood }}",
-            "variables": [{"name": "Mood", "values": ["happy"]}],
+            "variables": [{"name": "Mood", "values": ["happy"], "use_in_prompt": True}],
             "prompt_card_fields": ["word", "sentence"],
         })
 
@@ -251,7 +251,7 @@ class TestHandlePromptPreview:
         calls, eval_fn = _capture_eval()
         payload = json.dumps({
             "template": "{{ Genre }} story",
-            "variables": [{"name": "Genre", "values": ["comedy"]}],
+            "variables": [{"name": "Genre", "values": ["comedy"], "use_in_prompt": False}],
             "prompt_card_fields": ["word", "sentence"],
         })
 
@@ -260,6 +260,30 @@ class TestHandlePromptPreview:
         result_json = _find_callback_payload(calls, "onPreviewResult")
         assert "comedy" in result_json["prompt_text"]
         assert result_json["variable_choices"] == {"Genre": "comedy"}
+
+    def test_preview_appends_only_active_variables(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({
+            "template": "Keep it about {{ Main_Subject }}.",
+            "variables": [
+                {"name": "Main Subject", "values": ["a missed meeting"], "use_in_prompt": True},
+                {"name": "Vibe", "values": ["calm"], "use_in_prompt": False},
+            ],
+            "prompt_card_fields": ["word"],
+        })
+
+        handle_settings_command(f"prompt_preview:{payload}", eval_fn, dialog)
+
+        result_json = _find_callback_payload(calls, "onPreviewResult")
+        assert "Keep it about a missed meeting." in result_json["prompt_text"]
+        assert "Additional story directions from selected prompt variables:" in result_json["prompt_text"]
+        assert "- Main Subject: a missed meeting" in result_json["prompt_text"]
+        assert "- Vibe: calm" not in result_json["prompt_text"]
+        assert result_json["variable_choices"] == {
+            "Main Subject": "a missed meeting",
+            "Vibe": "calm",
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -306,7 +330,7 @@ class TestHandlePromptResetDefaults:
         calls, eval_fn = _capture_eval()
         default_config = {
             "llm": {"prompt_template": "Default {{ Genre }}", "prompt_card_fields": ["word", "sentence"]},
-            "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
+            "prompt_variables": [{"name": "Genre", "values": ["comedy"], "use_in_prompt": True}],
         }
         mock_mw = sys.modules["aqt"].mw
         mock_mw.addonManager.addonConfigDefaults.return_value = default_config
@@ -317,7 +341,7 @@ class TestHandlePromptResetDefaults:
         payload = _find_callback_payload(calls, "onDefaultsLoaded")
         assert payload == {
             "template": "Default {{ Genre }}",
-            "variables": [{"name": "Genre", "values": ["comedy"]}],
+            "variables": [{"name": "Genre", "values": ["comedy"], "use_in_prompt": True}],
             "card_fields": ["word", "sentence"],
         }
 

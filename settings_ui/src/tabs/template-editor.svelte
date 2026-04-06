@@ -98,7 +98,8 @@
   <label class="label" for="template-textarea">Story Instructions (Jinja2):</label>
   <p class="helper">
     Selected cards are inserted automatically at the beginning of the final prompt as XML.
-    Your template controls only the instructions that come after that card block.
+    Active prompt variables are appended automatically after your instructions.
+    Preview shows the final assembled prompt with the randomized values chosen for that run.
   </p>
   <textarea
     id="template-textarea"

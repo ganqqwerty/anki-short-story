@@ -157,7 +157,6 @@ def _build_hobo_state(
     from . import hobo_mode as _hobo
     from .story_service import (
         DEFAULT_PROMPT,
-        build_variable_context,
         render_story_prompt,
     )
 
@@ -165,9 +164,9 @@ def _build_hobo_state(
     if not template_str:
         template_str = DEFAULT_PROMPT
 
-    variable_context = build_variable_context(config)
     rendered_prompt = render_story_prompt(
-        cards, template_str, extra_context=variable_context,
+        cards,
+        template_str,
         config=config,
     )
 

@@ -38,7 +38,7 @@ describe("PromptTab", () => {
     render(PromptTab, {
       ...baseProps,
       template: "",
-      variables: [{ name: "Mood", values: ["happy", "sad"] }],
+      variables: [{ name: "Mood", values: ["happy", "sad"], use_in_prompt: true }],
       validationResult: null,
       previewResult: null,
       onTemplateChange: vi.fn(),
@@ -81,7 +81,7 @@ describe("PromptTab", () => {
     render(PromptTab, {
       ...baseProps,
       template: "My template",
-      variables: [{ name: "X", values: ["a"] }],
+      variables: [{ name: "X", values: ["a"], use_in_prompt: false }],
       validationResult: null,
       previewResult: null,
       onTemplateChange: vi.fn(),
@@ -99,7 +99,7 @@ describe("PromptTab", () => {
       (call![0] as string).slice("prompt_validate:".length),
     ) as { template: string; variables: unknown[]; prompt_card_fields: string[] };
     expect(payload.template).toBe("My template");
-    expect(payload.variables).toEqual([{ name: "X", values: ["a"] }]);
+    expect(payload.variables).toEqual([{ name: "X", values: ["a"], use_in_prompt: false }]);
     expect(payload.prompt_card_fields).toEqual(["word", "sentence"]);
   });
 
@@ -151,5 +151,25 @@ describe("PromptTab", () => {
     });
 
     expect(screen.getByText("Syntax error at line 1")).toBeInTheDocument();
+  });
+
+  it("toggling Use in prompt updates variables through the prompt tab", async () => {
+    const onVariablesChange = vi.fn();
+    render(PromptTab, {
+      ...baseProps,
+      template: "",
+      variables: [{ name: "Mood", values: ["happy", "sad"], use_in_prompt: false }],
+      validationResult: null,
+      previewResult: null,
+      onTemplateChange: vi.fn(),
+      onVariablesChange,
+    });
+
+    const checkbox = screen.getByLabelText("Use Mood in prompt");
+    await fireEvent.click(checkbox);
+
+    expect(onVariablesChange).toHaveBeenCalledWith([
+      { name: "Mood", values: ["happy", "sad"], use_in_prompt: true },
+    ]);
   });
 });
