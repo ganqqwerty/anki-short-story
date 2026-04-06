@@ -316,6 +316,7 @@ class TestGenerateStory:
 
         assert error is None
         assert story == "Hallo."
+        assert "<card_id>1</card_id>" in captured["prompt"]
         assert "<definition>a fruit</definition>" in captured["prompt"]
         assert "<word>apple</word>" not in captured["prompt"]
         assert "<sentence>eat an apple</sentence>" not in captured["prompt"]
@@ -1149,7 +1150,7 @@ class TestMaxPromptTokens:
         assert prompt is not None
         assert prompt.endswith("x" * 400)
         assert "Prompt too long" in error
-        assert "~137" in error
+        assert "limit: 50" in error
         assert "50" in error
         assert truncated is False
 

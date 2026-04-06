@@ -312,6 +312,7 @@ class TestPromptModesEndToEnd:
         assert "Additional story directions from selected prompt variables:" in prompt
         assert "- Main Subject: a missed train" in prompt
         assert "- Vibe: calm" not in prompt
+        assert "<card_id>" in prompt
         assert "<word>Wort0</word>" in prompt
         assert "<sentence>" not in prompt
         assert "<definition>" not in prompt
@@ -360,6 +361,7 @@ class TestPromptModesEndToEnd:
         assert "Keep it about a missed train." in prompt
         assert "Additional story directions from selected prompt variables:" in prompt
         assert "- Main Subject: a missed train" in prompt
+        assert "<card_id>" in prompt
         assert "<word>Wort0</word>" in prompt
         assert "<sentence>" not in prompt
         assert "<definition>" not in prompt
@@ -412,6 +414,7 @@ class TestPromptModesEndToEnd:
         assert "Keep it about a missed train." in visible_prompt
         assert "Additional story directions from selected prompt variables:" in visible_prompt
         assert "- Main Subject: a missed train" in visible_prompt
+        assert "<card_id>" in visible_prompt
         assert "<word>Wort0</word>" in visible_prompt
         assert "<sentence>" not in visible_prompt
         assert "<definition>" not in visible_prompt

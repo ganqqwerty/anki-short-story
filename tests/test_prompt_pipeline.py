@@ -20,6 +20,7 @@ def test_build_cards_xml_includes_selected_fields_and_escapes() -> None:
     cards_xml = build_cards_xml(
         [
             {
+                "card_id": 7,
                 "word": "Haus & Hof",
                 "definition": "home <place>",
                 "sentence": "Das ist ein Haus.",
@@ -29,10 +30,40 @@ def test_build_cards_xml_includes_selected_fields_and_escapes() -> None:
         ["word", "definition"],
     )
 
+    assert "<card_id>7</card_id>" in cards_xml
     assert "<word>Haus &amp; Hof</word>" in cards_xml
     assert "<definition>home &lt;place&gt;</definition>" in cards_xml
     assert "<sentence>" not in cards_xml
     assert "<again_count>" not in cards_xml
+
+
+def test_build_cards_xml_always_includes_card_id_first() -> None:
+    cards_xml = build_cards_xml(
+        [{"card_id": 11, "definition": "house"}],
+        ["definition"],
+    )
+
+    assert "    <card_id>11</card_id>\n    <definition>house</definition>" in cards_xml
+    assert cards_xml.count("<card_id>11</card_id>") == 1
+    assert "<word>" not in cards_xml
+
+
+def test_build_cards_xml_raises_when_card_id_is_missing() -> None:
+    try:
+        build_cards_xml([{"word": "Haus"}], ["word"])
+    except ValueError as exc:
+        assert "card_id" in str(exc)
+    else:
+        raise AssertionError("Expected build_cards_xml() to raise for missing card_id")
+
+
+def test_build_cards_xml_raises_when_card_id_is_not_an_int() -> None:
+    try:
+        build_cards_xml([{"card_id": "11", "word": "Haus"}], ["word"])
+    except ValueError as exc:
+        assert "card_id" in str(exc)
+    else:
+        raise AssertionError("Expected build_cards_xml() to raise for non-integer card_id")
 
 
 def test_get_prompt_card_fields_falls_back_to_defaults() -> None:
@@ -57,6 +88,7 @@ def test_assemble_story_prompt_orders_xml_before_instructions(mock_render) -> No
 
     assert assembled is not None
     assert assembled.prompt.startswith("Here is the list of selected words in XML format:\n<cards>")
+    assert "<card_id>1</card_id>" in assembled.prompt
     assert "<word>apple</word>" in assembled.prompt
     assert "<sentence>Eat an apple.</sentence>" in assembled.prompt
     assert assembled.prompt.endswith("Rendered instructions")
@@ -94,6 +126,7 @@ def test_assemble_preview_prompt_appends_annotated_suffix(mock_render) -> None:
 
     assert assembled is not None
     assert assembled.prompt.startswith("Here is the list of selected words in XML format:\n<cards>")
+    assert "<card_id>101</card_id>" in assembled.prompt
     assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in assembled.prompt
     assert "Selected cards with authoritative ids" not in assembled.prompt
     assert "German" in assembled.prompt
@@ -127,6 +160,7 @@ def test_assemble_story_prompt_annotated_respects_selected_fields(mock_render) -
     )
 
     assert assembled is not None
+    assert "<card_id>1</card_id>" in assembled.prompt
     assert "<definition>house</definition>" in assembled.prompt
     assert "<word>Haus</word>" not in assembled.prompt
     assert "<sentence>Das ist ein Haus.</sentence>" not in assembled.prompt
@@ -146,6 +180,7 @@ def test_assemble_preview_prompt_normal_has_no_annotated_suffix(mock_render) -> 
 
     assert assembled is not None
     assert "<cards>" in assembled.prompt
+    assert "<card_id>101</card_id>" in assembled.prompt
     assert "SYSTEM ANNOTATED MODE REQUIREMENTS" not in assembled.prompt
 
 
