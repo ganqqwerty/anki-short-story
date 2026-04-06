@@ -82,9 +82,9 @@ class TestVariableWarnings:
         assert result.valid is True
         assert result.warnings == []
 
-    def test_annotated_mode_language_variables_are_allowed(self) -> None:
+    def test_language_variables_are_allowed_in_all_modes(self) -> None:
         template = "Write the story in {{ target_language }} and gloss it in {{ translation_language }}."
-        result = validate_template(template, annotated_mode=True)
+        result = validate_template(template, annotated_mode=False)
         assert result.valid is True
         assert result.warnings == []
 

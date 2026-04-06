@@ -149,6 +149,21 @@ def test_assemble_preview_prompt_normal_has_no_annotated_suffix(mock_render) -> 
     assert "SYSTEM ANNOTATED MODE REQUIREMENTS" not in assembled.prompt
 
 
+def test_assemble_story_prompt_normal_includes_language_context() -> None:
+    assembled = assemble_story_prompt(
+        [{"card_id": 1, "word": "apple"}],
+        {
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {"prompt_template": "Write in {{ target_language }} and translate into {{ translation_language }}."},
+        },
+        normal_mode,
+    )
+
+    assert assembled is not None
+    assert assembled.instructions == "Write in German and translate into English."
+
+
 def test_assemble_story_prompt_appends_only_active_variables_after_instructions() -> None:
     assembled = assemble_story_prompt(
         [{"card_id": 1, "word": "apple", "sentence": "Eat an apple.", "definition": "fruit", "again_count": "3"}],

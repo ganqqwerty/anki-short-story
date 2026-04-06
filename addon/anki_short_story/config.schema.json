@@ -72,7 +72,7 @@
                 },
                 "prompt_template": {
                     "type": "string",
-                    "description": "Jinja2 instruction template for story generation. Cards are inserted automatically by the app as an XML block before this template is rendered. Active prompt_variables are appended automatically after the rendered instructions. Available template variables are user-defined prompt_variables and, in annotated mode, {{ target_language }} and {{ translation_language }}.",
+                    "description": "Jinja2 instruction template for story generation. Cards are inserted automatically by the app as an XML block before this template is rendered. Active prompt_variables are appended automatically after the rendered instructions. Available template variables are user-defined prompt_variables plus {{ target_language }} and {{ translation_language }} from Settings -> Prompt.",
                     "examples": ["Write a {{ Story_Genre }} with a calm tone and a memorable conflict."]
                 },
                 "prompt_card_fields": {
@@ -236,7 +236,7 @@
                     "name": {
                         "type": "string",
                         "description": "Variable name. Used as-is in the template (spaces become underscores).",
-                        "examples": ["Story_Genre", "Language", "Vibe"]
+                        "examples": ["Story_Genre", "Target_Audience", "Vibe"]
                     },
                     "values": {
                         "type": "array",
@@ -257,7 +257,7 @@
             "examples": [
                 [
                     {"name": "Story_Genre", "values": ["short story", "mystery story"], "use_in_prompt": true},
-                    {"name": "Language", "values": ["German"], "use_in_prompt": false}
+                    {"name": "Target_Audience", "values": ["adult learners"], "use_in_prompt": false}
                 ]
             ]
         },
@@ -278,12 +278,12 @@
         },
         "target_language": {
             "type": "string",
-            "description": "The language the story is written in (e.g., 'German'). Required when annotated_mode is true.",
+            "description": "The language the story is written in (e.g., 'German'). Required for prompt-based story generation and Hobo prompt generation.",
             "examples": ["German", "Spanish", "French"]
         },
         "translation_language": {
             "type": "string",
-            "description": "The user's native language for translations (e.g., 'English'). Required when annotated_mode is true.",
+            "description": "The user's native language for translations (e.g., 'English'). Required for prompt-based story generation and Hobo prompt generation.",
             "examples": ["English", "Russian"]
         },
         "tooltip_trigger": {

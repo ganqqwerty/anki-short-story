@@ -55,6 +55,7 @@ const TTS_PROVIDERS: TtsProviderMetadata[] = [
 
 const DEFAULT_TTS: TtsConfig = {
   provider: "",
+  auto_generate: true,
   openai: { api_key: "", voice: "", model: "gpt-4o-mini-tts" },
   elevenlabs: {
     api_key: "",

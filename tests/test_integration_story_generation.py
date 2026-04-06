@@ -68,6 +68,8 @@ def _make_config(col):
             "prompt_template": "Write a story with a playful tone.",
             "prompt_card_fields": ["word", "sentence"],
         },
+        "target_language": "German",
+        "translation_language": "English",
         "card_selection": {"limit": 10, "days_back": 7, "strategy": "most_fails", "suspended": "exclude"},
     }
 

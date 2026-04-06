@@ -3,15 +3,11 @@
 
   export interface AnnotatedTabState {
     annotatedMode: boolean;
-    targetLanguage: string;
-    translationLanguage: string;
     tooltipTrigger: "click" | "modifier_hover";
   }
 
   interface Props {
     annotatedMode: boolean;
-    targetLanguage: string;
-    translationLanguage: string;
     tooltipTrigger: "click" | "modifier_hover";
     providerSupportsStructuredOutput: boolean;
     onchange: (state: AnnotatedTabState) => void;
@@ -19,28 +15,16 @@
 
   let {
     annotatedMode,
-    targetLanguage,
-    translationLanguage,
     tooltipTrigger,
     providerSupportsStructuredOutput,
     onchange,
   }: Props = $props();
 
   let enabled = $state(untrack(() => annotatedMode));
-  let targetLang = $state(untrack(() => targetLanguage));
-  let transLang = $state(untrack(() => translationLanguage));
   let trigger = $state(untrack(() => tooltipTrigger));
 
   $effect(() => {
     enabled = annotatedMode;
-  });
-
-  $effect(() => {
-    targetLang = targetLanguage;
-  });
-
-  $effect(() => {
-    transLang = translationLanguage;
   });
 
   $effect(() => {
@@ -58,24 +42,12 @@
   function emitChange(): void {
     onchange({
       annotatedMode: enabled,
-      targetLanguage: targetLang,
-      translationLanguage: transLang,
       tooltipTrigger: trigger,
     });
   }
 
   function handleToggle(): void {
     enabled = !enabled;
-    emitChange();
-  }
-
-  function handleTargetLang(e: Event): void {
-    targetLang = (e.currentTarget as HTMLInputElement).value;
-    emitChange();
-  }
-
-  function handleTransLang(e: Event): void {
-    transLang = (e.currentTarget as HTMLInputElement).value;
     emitChange();
   }
 
@@ -105,32 +77,6 @@
       Switch your AI provider in the AI services tab.
     </div>
   {/if}
-
-  <div class="field">
-    <label for="target-language">Story language:</label>
-    <input
-      id="target-language"
-      type="text"
-      data-target-language
-      value={targetLang}
-      oninput={handleTargetLang}
-      placeholder="e.g., German, Spanish, French"
-    />
-    <p class="help-text">The language the story is written in.</p>
-  </div>
-
-  <div class="field">
-    <label for="translation-language">Translation language:</label>
-    <input
-      id="translation-language"
-      type="text"
-      data-translation-language
-      value={transLang}
-      oninput={handleTransLang}
-      placeholder="e.g., English, Russian"
-    />
-    <p class="help-text">Your native language for word/sentence translations.</p>
-  </div>
 
   <div class="field">
     <label for="tooltip-trigger">Tooltip trigger:</label>
@@ -190,7 +136,6 @@
     color: #333;
   }
 
-  .field input,
   .field select {
     padding: 6px 8px;
     border: 1px solid #ccc;

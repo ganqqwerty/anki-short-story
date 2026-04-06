@@ -15,6 +15,8 @@
     Config,
     DefaultsLoadedPayload,
     InitialState,
+    PromptCardField,
+    PromptVariable,
     PreviewResultPayload,
     ValidationResultPayload,
   } from "$lib/types.js";
@@ -147,9 +149,13 @@
         variables={config.prompt_variables}
         {validationResult}
         {previewResult}
-        onTemplateChange={(t) => { config.llm.prompt_template = t; }}
-        onPromptCardFieldsChange={(fields) => { config.llm.prompt_card_fields = fields; }}
-        onVariablesChange={(v) => { config.prompt_variables = v; }}
+        onTemplateChange={(t: string) => { config.llm.prompt_template = t; }}
+        onLanguageChange={(state: { targetLanguage: string; translationLanguage: string }) => {
+          config.target_language = state.targetLanguage;
+          config.translation_language = state.translationLanguage;
+        }}
+        onPromptCardFieldsChange={(fields: PromptCardField[]) => { config.llm.prompt_card_fields = fields; }}
+        onVariablesChange={(v: PromptVariable[]) => { config.prompt_variables = v; }}
       />
     {:else if activeTab === "fields"}
       <FieldsTab
@@ -191,8 +197,6 @@
     {:else if activeTab === "annotated"}
       <AnnotatedTab
         annotatedMode={config.annotated_mode ?? false}
-        targetLanguage={config.target_language ?? ""}
-        translationLanguage={config.translation_language ?? ""}
         tooltipTrigger={config.tooltip_trigger ?? "click"}
         providerSupportsStructuredOutput={
           initialState.providers.find((p) => p.key === config.llm.provider)
@@ -200,8 +204,6 @@
         }
         onchange={(s) => {
           config.annotated_mode = s.annotatedMode;
-          config.target_language = s.targetLanguage;
-          config.translation_language = s.translationLanguage;
           config.tooltip_trigger = s.tooltipTrigger;
         }}
       />

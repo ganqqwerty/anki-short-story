@@ -69,6 +69,8 @@ def _plain_config() -> dict:
     """Config with annotated mode disabled (current default)."""
     cfg = json.loads(json.dumps(_BASE_CONFIG))
     cfg["annotated_mode"] = False
+    cfg["target_language"] = "German"
+    cfg["translation_language"] = "English"
     return cfg
 
 
@@ -185,7 +187,7 @@ class TestAnnotatedPipeline:
         assert story is None
 
     @patch("anki_short_story.llm.call_llm_v2")
-    def test_generate_story_annotated_rewrites_legacy_prompt_and_appends_suffix(
+    def test_generate_story_annotated_removes_legacy_link_instructions_and_appends_suffix(
         self, mock_llm: MagicMock
     ) -> None:
         """Annotated mode should not send legacy HTML-link instructions to the LLM."""
@@ -202,7 +204,7 @@ class TestAnnotatedPipeline:
 
         config = _annotated_config()
         config["llm"]["prompt_template"] = (
-            "Create a story in {{ Language }}.\n\n"
+            "Create a story in {{ target_language }}.\n\n"
             "Links formation: \n"
             "When you use one of the words from the list I gave you need to wrap it "
             "a span with onclick: <span class=\"story-word\">WORD</span>."
@@ -216,7 +218,6 @@ class TestAnnotatedPipeline:
         assert story is not None
         sent_prompt = captured["prompt"]
         sent_config = captured["llm_config"]
-        assert "{{ Language }}" not in sent_prompt
         assert "Create a story in German." in sent_prompt
         assert "story-word" not in sent_prompt
         assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in sent_prompt

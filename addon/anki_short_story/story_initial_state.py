@@ -13,6 +13,19 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+def _hobo_language_error_state(error: str, active: bool, reason: str) -> dict[str, Any]:
+    """Return a consistent Hobo error payload for missing prompt-level language settings."""
+    return {
+        "active": active,
+        "reason": reason,
+        "prompt": f"{error}\n\nOpen Settings -> Prompt to fill in both language fields.",
+        "provider_urls": [],
+        "prompt_too_long": False,
+        "prompt_length": 0,
+        "video_url": "https://www.youtube.com/embed/dQw4w9WgXcQ",
+    }
+
+
 def build_story_initial_state(
     cards: list[dict[str, Any]],
     config: dict[str, Any],
@@ -157,8 +170,13 @@ def _build_hobo_state(
     from . import hobo_mode as _hobo
     from .story_service import (
         DEFAULT_PROMPT,
+        get_language_settings_error,
         render_story_prompt,
     )
+
+    language_error = get_language_settings_error(config)
+    if language_error is not None:
+        return _hobo_language_error_state(language_error, hobo_state.active, hobo_state.reason)
 
     template_str = config.get("llm", {}).get("prompt_template", "")
     if not template_str:

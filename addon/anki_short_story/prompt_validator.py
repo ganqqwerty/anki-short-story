@@ -48,7 +48,8 @@ def validate_template(
         prompt_variable_names: Set of user-defined variable names. Each name is
             injected into the Jinja2 context as a top-level variable so templates
             like ``{{ Genre }}`` validate without warnings.
-        annotated_mode: Whether annotated-mode variables should be available.
+        annotated_mode: Kept for API compatibility; language variables are
+            available in all prompt modes.
 
     Returns:
         ValidationResult with valid=True/False, optional error info, and warnings.
@@ -99,9 +100,9 @@ def validate_template(
     for var_name in prompt_variable_names:
         jinja_key = var_name.replace(" ", "_")
         context[jinja_key] = "sample"
-    if annotated_mode:
-        context["target_language"] = "German"
-        context["translation_language"] = "English"
+    del annotated_mode
+    context["target_language"] = "German"
+    context["translation_language"] = "English"
 
     try:
         template = strict_env.from_string(template_str)

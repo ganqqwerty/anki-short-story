@@ -189,7 +189,8 @@ class TestAnnotatedModeSaveRoundtrip:
             """
         )
 
-        # Set target_language (bubbles=true so Svelte 5 delegated listener fires)
+        # Set target_language in Prompt tab (bubbles=true so Svelte 5 delegated listener fires)
+        _click_tab_by_label(dialog, "Prompt")
         dialog.run_js(
             """
             const tl = document.querySelector('[data-target-language]');

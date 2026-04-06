@@ -27,6 +27,13 @@ _FULL_MAPPING = {"target_word": "Front", "definition": "Def", "target_sentence":
 _FULL_CONFIG = {"mappings": {str(_MODEL_ID): _FULL_MAPPING}}
 
 
+def _with_languages(config: dict) -> dict:
+    config = json.loads(json.dumps(config))
+    config.setdefault("target_language", "German")
+    config.setdefault("translation_language", "English")
+    return config
+
+
 def _col_for_ids(cards: dict[int, tuple[int, list[str]]], models: dict[int, list[str]]):
     """Build a mock collection for get_card_data_by_ids tests."""
     col = MagicMock()
@@ -119,7 +126,7 @@ class TestGenerateStory:
 
     def test_returns_error_on_empty_card_data(self):
         """Should return error when card_data is empty."""
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=[])
@@ -132,7 +139,7 @@ class TestGenerateStory:
     def test_returns_error_on_invalid_template(self, mock_render):
         """Should return error when prompt template is invalid."""
         mock_render.return_value = None  # Invalid template
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
@@ -147,7 +154,7 @@ class TestGenerateStory:
         """Should return error when LLM call fails."""
         mock_render.return_value = "rendered prompt"
         mock_llm.return_value = LLMResult(content=None, error=auth_error("openai", 401))  # LLM failed
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
@@ -164,7 +171,7 @@ class TestGenerateStory:
         """Should return story text and prompt on successful generation."""
         mock_render.return_value = "rendered prompt"
         mock_llm.return_value = LLMResult(content="Once upon a time there was an apple.")
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
@@ -188,12 +195,12 @@ class TestGenerateStory:
             return LLMResult(content="story")
 
         mock_llm.side_effect = _capture
-        config = {
+        config = _with_languages({
             "llm": {
                 "api_key": "sk-test",
                 "prompt_card_fields": ["definition"],
             }
-        }
+        })
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
@@ -504,10 +511,10 @@ class TestGenerateStory:
         mock_extract.return_value = ([{"card_id": 1, "word": "apple"}], [])
         mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"strategy": "most_fails_hards", "days_back": 6, "suspended": "include"},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -541,10 +548,10 @@ class TestGenerateStoryRandomizeOrder:
         """When randomize_order is true, random.shuffle is called on the card list."""
         mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": True},
-        }
+        })
         col = MagicMock()
         card_data = list(self._CARD_DATA)
 
@@ -566,10 +573,10 @@ class TestGenerateStoryRandomizeOrder:
             return LLMResult(content="story")
 
         mock_llm.side_effect = _capture
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": False},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, card_data=list(self._CARD_DATA))
@@ -593,7 +600,7 @@ class TestGenerateStoryRandomizeOrder:
             return LLMResult(content="story")
 
         mock_llm.side_effect = _capture
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         generate_story(col, config, card_data=list(self._CARD_DATA))
@@ -611,10 +618,10 @@ class TestGenerateStoryRandomizeOrder:
         """Shuffle should not modify the original card_data list."""
         mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": True},
-        }
+        })
         col = MagicMock()
         original = list(self._CARD_DATA)
         original_ids = [c["card_id"] for c in original]
@@ -650,7 +657,7 @@ class TestRefineStory:
     def test_returns_error_on_llm_failure(self, mock_llm):
         """Should return error when LLM call fails."""
         mock_llm.return_value = LLMResult(content=None, error=auth_error("openai", 401))
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         conversation = [
             {"role": "user", "content": "prompt"},
             {"role": "assistant", "content": "story"},
@@ -666,7 +673,7 @@ class TestRefineStory:
     def test_returns_refined_story_on_success(self, mock_llm):
         """Should return refined story text on success."""
         mock_llm.return_value = LLMResult(content="A shorter story.")
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         conversation = [
             {"role": "user", "content": "prompt"},
             {"role": "assistant", "content": "original story"},
@@ -688,7 +695,7 @@ class TestRefineStory:
             return LLMResult(content="refined")
 
         mock_llm.side_effect = capture_call
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         conversation = [
             {"role": "user", "content": "original prompt"},
             {"role": "assistant", "content": "original story"},
@@ -703,7 +710,7 @@ class TestRefineStory:
     def test_returns_updated_conversation_with_response(self, mock_llm):
         """Should return conversation with tweak + assistant response appended."""
         mock_llm.return_value = LLMResult(content="refined story")
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         conversation = [
             {"role": "user", "content": "original prompt"},
             {"role": "assistant", "content": "original story"},
@@ -721,7 +728,7 @@ class TestRefineStory:
     def test_does_not_mutate_original_conversation(self, mock_llm):
         """Should not modify the original conversation list."""
         mock_llm.return_value = LLMResult(content="refined")
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         conversation = [
             {"role": "user", "content": "prompt"},
             {"role": "assistant", "content": "story"},
@@ -986,6 +993,22 @@ class TestRenderPromptPreview:
             "Vibe": "calm",
         }
 
+    def test_preview_renders_language_variables_in_normal_mode(self):
+        template = "Write in {{ target_language }} and explain in {{ translation_language }}."
+        rendered, choices = render_prompt_preview(
+            template,
+            {
+                "target_language": "German",
+                "translation_language": "English",
+                "prompt_variables": [],
+                "llm": {"prompt_card_fields": ["word"]},
+            },
+        )
+
+        assert rendered is not None
+        assert "Write in German and explain in English." in rendered
+        assert choices == {}
+
 
 # ---------------------------------------------------------------------------
 # generate_story — variable context wired in
@@ -1003,10 +1026,10 @@ class TestGenerateStoryWithVariables:
     def test_passes_variable_context_to_render_prompt(self, mock_render, mock_llm):
         mock_render.return_value = "rendered"
         mock_llm.return_value = LLMResult(content="story")
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test", "prompt_template": "{{ Genre }}"},
             "prompt_variables": [{"name": "Genre", "values": ["comedy"], "use_in_prompt": False}],
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, card_data=self._CARD_DATA)
@@ -1042,7 +1065,7 @@ class TestMaxPromptTokens:
         """When prompt is under the token limit, LLM call proceeds normally."""
         mock_render.return_value = "short prompt"  # 12 chars → ~3 tokens
         mock_llm.return_value = LLMResult(content="A story about an apple.")
-        config = {"llm": {"api_key": "sk-test", "max_prompt_tokens": 20000}}
+        config = _with_languages({"llm": {"api_key": "sk-test", "max_prompt_tokens": 20000}})
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
@@ -1056,7 +1079,7 @@ class TestMaxPromptTokens:
         """When prompt exceeds token limit, should return error without calling LLM."""
         # 400 chars → ~100 tokens, limit set to 50
         mock_render.return_value = "x" * 400
-        config = {"llm": {"api_key": "sk-test", "max_prompt_tokens": 50}}
+        config = _with_languages({"llm": {"api_key": "sk-test", "max_prompt_tokens": 50}})
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
@@ -1072,7 +1095,7 @@ class TestMaxPromptTokens:
     @patch("anki_short_story.llm.call_llm_v2")
     def test_refine_story_conversation_over_token_limit(self, mock_llm):
         """When conversation exceeds token limit, should return error."""
-        config = {"llm": {"api_key": "sk-test", "max_prompt_tokens": 50}}
+        config = _with_languages({"llm": {"api_key": "sk-test", "max_prompt_tokens": 50}})
         # 800 chars total → ~200 tokens, limit 50
         conversation = [
             {"role": "user", "content": "x" * 400},
@@ -1094,7 +1117,7 @@ class TestMaxPromptTokens:
         # 40000 chars → ~10000 tokens, under default 20000 → should proceed
         mock_render.return_value = "x" * 40000
         mock_llm.return_value = LLMResult(content="story")
-        config = {"llm": {"api_key": "sk-test"}}  # no max_prompt_tokens
+        config = _with_languages({"llm": {"api_key": "sk-test"}})  # no max_prompt_tokens
         col = MagicMock()
 
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)

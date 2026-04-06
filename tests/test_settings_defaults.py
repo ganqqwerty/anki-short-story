@@ -10,6 +10,14 @@ from anki_short_story.errors import LLMResult
 from anki_short_story.story_service import generate_story
 
 
+def _with_languages(config: dict) -> dict:
+    return {
+        "target_language": "German",
+        "translation_language": "English",
+        **config,
+    }
+
+
 def _ok_llm_result():
     return LLMResult(content="story", error=None)
 
@@ -31,7 +39,7 @@ class TestSettingsDefaults:
         mock_llm.return_value = _ok_llm_result()
 
         # Config with no card_selection section
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -60,7 +68,7 @@ class TestSettingsDefaults:
                      for i in range(10)]
 
         # Config with no randomize_order
-        config = {"llm": {"api_key": "sk-test"}}
+        config = _with_languages({"llm": {"api_key": "sk-test"}})
         col = MagicMock()
 
         generate_story(col, config, card_data=list(card_data))
@@ -99,10 +107,10 @@ class TestSettingsDefaults:
         mock_llm.return_value = _ok_llm_result()
 
         # Config with card_selection but no strategy
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"limit": 10, "days_back": 0},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -120,10 +128,10 @@ class TestSettingsDefaults:
         mock_llm.return_value = _ok_llm_result()
 
         # Config with card_selection but no days_back
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"limit": 10, "strategy": "most_fails"},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -141,10 +149,10 @@ class TestSettingsDefaults:
         mock_llm.return_value = _ok_llm_result()
 
         # Config with card_selection but no suspended
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"limit": 10, "strategy": "most_fails"},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -162,10 +170,10 @@ class TestSettingsDefaults:
         mock_llm.return_value = _ok_llm_result()
 
         # Config with card_selection but no limit
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"strategy": "most_fails"},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)

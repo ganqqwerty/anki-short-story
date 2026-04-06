@@ -534,6 +534,8 @@ class TestStoryAsyncOperations:
         mw.addonManager.getConfig.return_value = {
             "llm": {"prompt_template": "Tell a story"},
             "prompt_variables": [],
+            "target_language": "German",
+            "translation_language": "English",
         }
         progress_fn = MagicMock()
         providers = [
@@ -576,6 +578,13 @@ class TestStoryAsyncOperations:
     def test_regenerate_hobo_prompt_returns_actionable_error_for_invalid_template(self):
         from anki_short_story.story_dialog_commands import _op_regenerate_hobo_prompt
 
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {
+            "llm": {"prompt_template": "Tell a story"},
+            "prompt_variables": [],
+            "target_language": "German",
+            "translation_language": "English",
+        }
         progress_fn = MagicMock()
 
         with (
@@ -587,6 +596,29 @@ class TestStoryAsyncOperations:
             result = _op_regenerate_hobo_prompt({"card_ids": []}, progress_fn, deck_id=4)
 
         assert result["prompt"].startswith("Error: Invalid prompt template.")
+        assert result["provider_urls"] == []
+        assert result["prompt_too_long"] is False
+        assert result["prompt_length"] == 0
+
+    def test_regenerate_hobo_prompt_returns_actionable_error_for_missing_languages(self):
+        from anki_short_story.story_dialog_commands import _op_regenerate_hobo_prompt
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {
+            "llm": {"prompt_template": "Tell a story"},
+            "prompt_variables": [],
+            "target_language": "",
+            "translation_language": "English",
+        }
+        progress_fn = MagicMock()
+
+        with patch(
+            "anki_short_story.story_service.get_card_data_by_ids",
+            return_value=[{"card_id": 1, "word": "Haus"}],
+        ):
+            result = _op_regenerate_hobo_prompt({"card_ids": [1]}, progress_fn, deck_id=4)
+
+        assert "Settings -> Prompt" in result["prompt"]
         assert result["provider_urls"] == []
         assert result["prompt_too_long"] is False
         assert result["prompt_length"] == 0
@@ -605,6 +637,8 @@ class TestStoryAsyncOperations:
                 {"name": "Main Subject", "values": ["a missed meeting"], "use_in_prompt": True},
                 {"name": "Vibe", "values": ["calm"], "use_in_prompt": False},
             ],
+            "target_language": "German",
+            "translation_language": "English",
         }
         mw.addonManager.getConfig.return_value = config
         progress_fn = MagicMock()
