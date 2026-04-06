@@ -151,15 +151,75 @@ class TestPromptSettingsPreview:
 
         dialog.run_js(
             """
-            const valueInput = document.querySelector('.value-input');
-            if (valueInput) {
-              valueInput.value = 'storm on the horizon';
-              valueInput.dispatchEvent(new Event('input', { bubbles: true }));
-              valueInput.dispatchEvent(new Event('blur', { bubbles: true }));
+            const firstValueInput = document.querySelectorAll('.value-input')[0];
+            if (firstValueInput) {
+              firstValueInput.value = 'storm on the horizon';
+              firstValueInput.dispatchEvent(new Event('input', { bubbles: true }));
+              firstValueInput.dispatchEvent(new Event('blur', { bubbles: true }));
             }
             """
         )
         QApplication.processEvents()
+
+        dialog.run_js(
+            """
+            Array.from(document.querySelectorAll('button'))
+              .find((btn) => btn.textContent?.trim() === 'Add Possible Value')
+              ?.click()
+            """
+        )
+        QApplication.processEvents()
+
+        wait_for_js_condition(
+            dialog,
+            "document.querySelectorAll('.value-input').length",
+            predicate=lambda count: int(count) == 2,
+            timeout=2.0,
+        )
+
+        dialog.run_js(
+            """
+            const secondValueInput = document.querySelectorAll('.value-input')[1];
+            if (secondValueInput) {
+              secondValueInput.value = 'rain at dusk';
+              secondValueInput.dispatchEvent(new Event('input', { bubbles: true }));
+              secondValueInput.dispatchEvent(new Event('blur', { bubbles: true }));
+            }
+            """
+        )
+        QApplication.processEvents()
+
+        dialog.run_js(
+            """
+            Array.from(document.querySelectorAll('button'))
+              .find((btn) => btn.getAttribute('aria-label') === 'Delete value 1')
+              ?.click()
+            """
+        )
+        QApplication.processEvents()
+
+        wait_for_js_condition(
+            dialog,
+            "document.querySelectorAll('.value-input').length",
+            predicate=lambda count: int(count) == 1,
+            timeout=2.0,
+        )
+
+        remaining_value = wait_for_js_condition(
+            dialog,
+            "document.querySelector('.value-input')?.value ?? ''",
+            predicate=lambda value: str(value) == "rain at dusk",
+            timeout=2.0,
+        )
+        assert remaining_value == "rain at dusk"
+
+        last_delete_disabled = wait_for_js_condition(
+            dialog,
+            "document.querySelector('button[aria-label=\"Delete value 1\"]')?.disabled ?? false",
+            predicate=lambda disabled: bool(disabled) is True,
+            timeout=2.0,
+        )
+        assert last_delete_disabled is True
 
         dialog.run_js(
             """
@@ -203,8 +263,8 @@ class TestPromptSettingsPreview:
 
         assert "<word>" in prompt_text
         assert "<sentence>" not in prompt_text
-        assert "- New Variable: storm on the horizon" in prompt_text
-        assert "New Variable = storm on the horizon" in choices_text
+        assert "- New Variable: rain at dusk" in prompt_text
+        assert "New Variable = rain at dusk" in choices_text
 
         dialog.close()
         QApplication.processEvents()

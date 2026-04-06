@@ -8,12 +8,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
 import PromptTab from "../../src/tabs/prompt-tab.svelte";
+import type { PromptCardField } from "../../src/lib/types.js";
 
 const pycmd = (globalThis as unknown as Record<string, ReturnType<typeof vi.fn>>)["pycmd"]!;
 
 describe("PromptTab", () => {
   const baseProps = {
-    promptCardFields: ["word", "sentence"] as const,
+    promptCardFields: ["word", "sentence"] as PromptCardField[],
     annotatedMode: false,
     targetLanguage: "",
     translationLanguage: "",
@@ -171,5 +172,46 @@ describe("PromptTab", () => {
     expect(onVariablesChange).toHaveBeenCalledWith([
       { name: "Mood", values: ["happy", "sad"], use_in_prompt: true },
     ]);
+  });
+
+  it("editing possible values propagates through onVariablesChange and promptSaveState", async () => {
+    vi.useFakeTimers();
+    const onVariablesChange = vi.fn();
+    render(PromptTab, {
+      ...baseProps,
+      template: "Keep it moody",
+      variables: [{ name: "Mood", values: ["happy"], use_in_prompt: false }],
+      validationResult: null,
+      previewResult: null,
+      onTemplateChange: vi.fn(),
+      onVariablesChange,
+    });
+
+    await fireEvent.click(screen.getByText("Mood"));
+
+    const input = screen.getByDisplayValue("happy");
+    await fireEvent.input(input, { target: { value: "  stormy  " } });
+    await fireEvent.blur(input);
+
+    expect(onVariablesChange).toHaveBeenCalledWith([
+      { name: "Mood", values: ["stormy"], use_in_prompt: false },
+    ]);
+
+    vi.advanceTimersByTime(350);
+
+    const saveCalls = pycmd.mock.calls.filter(
+      (call: unknown[]) => (call[0] as string).startsWith("prompt_save_state:"),
+    );
+    const saveCall = saveCalls[saveCalls.length - 1];
+    expect(saveCall).toBeDefined();
+    const payload = JSON.parse(
+      (saveCall![0] as string).slice("prompt_save_state:".length),
+    ) as { template: string; variables: Array<{ name: string; values: string[]; use_in_prompt: boolean }> };
+    expect(payload).toEqual({
+      template: "Keep it moody",
+      variables: [{ name: "Mood", values: ["stormy"], use_in_prompt: false }],
+    });
+
+    vi.useRealTimers();
   });
 });
