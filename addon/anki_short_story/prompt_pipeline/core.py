@@ -49,13 +49,12 @@ def _pick_prompt_variable_values(
         template_context[jinja_key] = value
         chosen_values[name] = value
 
-    if config.get("annotated_mode"):
-        tl = config.get("target_language", "")
-        if tl:
-            template_context["target_language"] = tl
-        tr = config.get("translation_language", "")
-        if tr:
-            template_context["translation_language"] = tr
+    tl = config.get("target_language", "")
+    if tl:
+        template_context["target_language"] = tl
+    tr = config.get("translation_language", "")
+    if tr:
+        template_context["translation_language"] = tr
 
     return template_context, chosen_values
 

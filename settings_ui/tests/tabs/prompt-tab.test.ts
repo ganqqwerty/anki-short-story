@@ -7,16 +7,18 @@
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/svelte";
+import type { PromptCardField } from "../../src/lib/types.js";
 import PromptTab from "../../src/tabs/prompt-tab.svelte";
 
 const pycmd = (globalThis as unknown as Record<string, ReturnType<typeof vi.fn>>)["pycmd"]!;
 
 describe("PromptTab", () => {
   const baseProps = {
-    promptCardFields: ["word", "sentence"] as const,
+    promptCardFields: ["word", "sentence"] as PromptCardField[],
     annotatedMode: false,
     targetLanguage: "",
     translationLanguage: "",
+    onLanguageChange: vi.fn(),
     onPromptCardFieldsChange: vi.fn(),
   };
 
@@ -45,6 +47,21 @@ describe("PromptTab", () => {
       onVariablesChange: vi.fn(),
     });
     expect(screen.getByText("Mood")).toBeInTheDocument();
+  });
+
+  it("renders language inputs in the prompt tab", () => {
+    render(PromptTab, {
+      ...baseProps,
+      template: "",
+      variables: [],
+      validationResult: null,
+      previewResult: null,
+      onTemplateChange: vi.fn(),
+      onVariablesChange: vi.fn(),
+    });
+
+    expect(screen.getByLabelText(/story language/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/translation language/i)).toBeInTheDocument();
   });
 
   it("template change triggers promptSaveState after debounce", async () => {
@@ -97,10 +114,50 @@ describe("PromptTab", () => {
     expect(call).toBeDefined();
     const payload = JSON.parse(
       (call![0] as string).slice("prompt_validate:".length),
-    ) as { template: string; variables: unknown[]; prompt_card_fields: string[] };
+    ) as {
+      template: string;
+      variables: unknown[];
+      target_language: string;
+      translation_language: string;
+      prompt_card_fields: string[];
+    };
     expect(payload.template).toBe("My template");
     expect(payload.variables).toEqual([{ name: "X", values: ["a"], use_in_prompt: false }]);
+    expect(payload.target_language).toBe("");
+    expect(payload.translation_language).toBe("");
     expect(payload.prompt_card_fields).toEqual(["word", "sentence"]);
+  });
+
+  it("language input changes bubble through the prompt tab", async () => {
+    const onLanguageChange = vi.fn();
+    render(PromptTab, {
+      ...baseProps,
+      targetLanguage: "German",
+      translationLanguage: "English",
+      template: "",
+      variables: [],
+      validationResult: null,
+      previewResult: null,
+      onTemplateChange: vi.fn(),
+      onLanguageChange,
+      onVariablesChange: vi.fn(),
+    });
+
+    await fireEvent.input(screen.getByLabelText(/story language/i), {
+      target: { value: "Spanish" },
+    });
+    expect(onLanguageChange).toHaveBeenLastCalledWith({
+      targetLanguage: "Spanish",
+      translationLanguage: "English",
+    });
+
+    await fireEvent.input(screen.getByLabelText(/translation language/i), {
+      target: { value: "French" },
+    });
+    expect(onLanguageChange).toHaveBeenLastCalledWith({
+      targetLanguage: "German",
+      translationLanguage: "French",
+    });
   });
 
   it("Preview button calls promptPreview", async () => {

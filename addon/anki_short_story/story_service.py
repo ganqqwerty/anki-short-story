@@ -56,6 +56,15 @@ def _supports_annotated_mode(provider: str) -> bool:
     return provider in _ANNOTATED_SUPPORTED_PROVIDERS
 
 
+def get_language_settings_error(config: dict[str, Any]) -> str | None:
+    """Return an actionable error when prompt-level language settings are missing."""
+    if not config.get("target_language"):
+        return "Story generation requires target_language. Set it in Settings -> Prompt."
+    if not config.get("translation_language"):
+        return "Story generation requires translation_language. Set it in Settings -> Prompt."
+    return None
+
+
 def _prompt_mode_plugin(config: dict[str, Any]) -> Any:
     """Return the prompt plugin matching the current mode."""
     return annotated_prompt_mode if config.get("annotated_mode") else normal_prompt_mode
@@ -203,19 +212,17 @@ def _prepare_cards(config: dict, card_data: list[dict]) -> list[dict]:
 
 
 def _annotated_generation_config_error(config: dict, llm_config: dict) -> str | None:
+    language_error = get_language_settings_error(config)
+    if language_error is not None:
+        return language_error
     if not config.get("annotated_mode"):
         return None
-
     provider = llm_config.get("provider", "openai")
     if not _supports_annotated_mode(provider):
         return (
             f"Annotated mode is not supported by {provider}. "
             "Switch to OpenAI, Gemini, or Local in Settings → AI services."
         )
-    if not config.get("target_language"):
-        return "Annotated mode requires target_language. Set it in Settings → Annotated mode tab."
-    if not config.get("translation_language"):
-        return "Annotated mode requires translation_language. Set it in Settings → Annotated mode tab."
     return None
 
 

@@ -2,7 +2,7 @@
  * Tests for the annotated mode settings tab — Stage 2 acceptance criteria.
  *
  * Tests the AnnotatedTab component (to be created) which allows users
- * to configure annotated mode, target/translation languages, and tooltip trigger.
+ * to configure annotated mode, provider gating, and tooltip trigger.
  *
  * All tests are expected to FAIL until Stage 2 implementation lands:
  * the AnnotatedTab component does not exist yet.
@@ -19,14 +19,10 @@ import AnnotatedTab from "../../src/tabs/annotated-tab.svelte";
 
 interface AnnotatedTabProps {
   annotatedMode: boolean;
-  targetLanguage: string;
-  translationLanguage: string;
   tooltipTrigger: "click" | "modifier_hover";
   providerSupportsStructuredOutput: boolean;
   onchange: (state: {
     annotatedMode: boolean;
-    targetLanguage: string;
-    translationLanguage: string;
     tooltipTrigger: "click" | "modifier_hover";
   }) => void;
 }
@@ -34,8 +30,6 @@ interface AnnotatedTabProps {
 function makeProps(overrides?: Partial<AnnotatedTabProps>): AnnotatedTabProps {
   return {
     annotatedMode: false,
-    targetLanguage: "",
-    translationLanguage: "",
     tooltipTrigger: "click",
     providerSupportsStructuredOutput: true,
     onchange: vi.fn(),
@@ -52,16 +46,6 @@ describe("AnnotatedTab — rendering", () => {
     render(AnnotatedTab, { props: makeProps() });
     const toggle = screen.getByLabelText(/enable annotated mode/i) as HTMLInputElement;
     expect(toggle.type).toBe("checkbox");
-  });
-
-  it("renders target_language input", () => {
-    render(AnnotatedTab, { props: makeProps() });
-    expect(screen.getByLabelText(/story language/i)).toBeInTheDocument();
-  });
-
-  it("renders translation_language input", () => {
-    render(AnnotatedTab, { props: makeProps() });
-    expect(screen.getByLabelText(/translation language/i)).toBeInTheDocument();
   });
 
   it("renders tooltip_trigger selector", () => {
@@ -179,25 +163,27 @@ describe("AnnotatedTab — provider gating", () => {
     expect(toggle.checked).toBe(false);
   });
 
-  it("syncs text inputs from updated parent props", async () => {
+  it("syncs tooltip trigger from updated parent props", async () => {
     const { rerender } = render(AnnotatedTab, {
       props: makeProps({
-        targetLanguage: "",
-        translationLanguage: "",
+        tooltipTrigger: "click",
       }),
     });
 
     await rerender(
       makeProps({
-        targetLanguage: "German",
-        translationLanguage: "English",
+        tooltipTrigger: "modifier_hover",
       }),
     );
     await tick();
 
-    const target = screen.getByLabelText(/story language/i) as HTMLInputElement;
-    const translation = screen.getByLabelText(/translation language/i) as HTMLInputElement;
-    expect(target.value).toBe("German");
-    expect(translation.value).toBe("English");
+    const select = screen.getByLabelText(/tooltip trigger/i) as HTMLSelectElement;
+    expect(select.value).toBe("modifier_hover");
+  });
+
+  it("does not render language inputs", () => {
+    render(AnnotatedTab, { props: makeProps() });
+    expect(screen.queryByLabelText(/story language/i)).toBeNull();
+    expect(screen.queryByLabelText(/translation language/i)).toBeNull();
   });
 });

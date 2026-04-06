@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from typing import Any
 
 from .. import llm as llm_module
@@ -13,7 +12,6 @@ from ..annotated_schema import ANNOTATED_STORY_SCHEMA, VALID_POS_TAGS
 from ..annotated_validation import sanitize_annotated_response
 from ..card_linker import build_card_map, resolve_card_links
 
-_LANGUAGE_VAR_RE = re.compile(r"{{\s*Language\s*}}")
 _LEGACY_LINKS_MARKER = "\n\nLinks formation:"
 CARD_JSON_START = "BEGIN_SELECTED_CARDS_JSON"
 CARD_JSON_END = "END_SELECTED_CARDS_JSON"
@@ -27,10 +25,6 @@ def prepare_template(template: str) -> tuple[str, list[str]]:
     """Rewrite legacy template bits that conflict with annotated mode."""
     updated = template
     changes: list[str] = []
-
-    if _LANGUAGE_VAR_RE.search(updated):
-        updated = _LANGUAGE_VAR_RE.sub("{{ target_language }}", updated)
-        changes.append("replaced_legacy_language_variable")
 
     if _LEGACY_LINKS_MARKER in updated:
         updated = updated.split(_LEGACY_LINKS_MARKER, 1)[0].rstrip()

@@ -394,13 +394,28 @@ def _op_regenerate_hobo_prompt(
     from aqt import mw
 
     from . import hobo_mode
-    from .story_service import DEFAULT_PROMPT, get_card_data_by_ids, render_story_prompt
+    from .story_service import (
+        DEFAULT_PROMPT,
+        get_card_data_by_ids,
+        get_language_settings_error,
+        render_story_prompt,
+    )
 
     config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__)) or {}
     card_ids = payload.get("card_ids", [])
 
     progress_fn(10, "Regenerating prompt...")
     cards = get_card_data_by_ids(mw.col, config, card_ids)
+
+    language_error = get_language_settings_error(config)
+    if language_error is not None:
+        progress_fn(100, "Done")
+        return {
+            "prompt": f"{language_error}\n\nOpen Settings -> Prompt to fill in both language fields.",
+            "provider_urls": [],
+            "prompt_too_long": False,
+            "prompt_length": 0,
+        }
 
     template_str = config.get("llm", {}).get("prompt_template", "")
     if not template_str:

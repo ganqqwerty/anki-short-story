@@ -110,7 +110,7 @@ class TestBuildStoryInitialState:
 
     @patch("anki_short_story.story_service.render_story_prompt", return_value="Test prompt")
     def test_hobo_mode_no_api_key(self, _mock_render):
-        config = _base_config()
+        config = _base_config(target_language="German", translation_language="English")
         config["llm"]["api_key"] = ""
         result = json.loads(build_story_initial_state(
             cards=_sample_cards(), config=config,
@@ -123,7 +123,7 @@ class TestBuildStoryInitialState:
 
     @patch("anki_short_story.story_service.render_story_prompt", return_value="Test prompt")
     def test_hobo_mode_forced_by_setting(self, _mock_render):
-        config = _base_config(always_show_hobo_mode=True)
+        config = _base_config(always_show_hobo_mode=True, target_language="German", translation_language="English")
         result = json.loads(build_story_initial_state(
             cards=_sample_cards(), config=config,
             unmapped_note_types=[], is_dark_mode=False, fsrs_enabled=False,
@@ -134,7 +134,7 @@ class TestBuildStoryInitialState:
     @patch("anki_short_story.hobo_mode.generate_provider_urls", return_value=[])
     @patch("anki_short_story.hobo_mode.is_prompt_too_long", return_value=(False, 0))
     def test_hobo_mode_prompt_uses_shared_variable_block(self, _mock_too_long, _mock_urls):
-        config = _base_config(always_show_hobo_mode=True)
+        config = _base_config(always_show_hobo_mode=True, target_language="German", translation_language="English")
         config["llm"]["prompt_template"] = "Keep it centered on {{ Main_Subject }}."
         config["prompt_variables"] = [
             {"name": "Main Subject", "values": ["a missed meeting"], "use_in_prompt": True},
@@ -158,6 +158,18 @@ class TestBuildStoryInitialState:
             config=config,
         )
         assert prompt == expected_prompt
+
+    def test_hobo_mode_missing_languages_returns_actionable_prompt(self):
+        config = _base_config(always_show_hobo_mode=True, target_language="", translation_language="English")
+        result = json.loads(build_story_initial_state(
+            cards=_sample_cards(), config=config,
+            unmapped_note_types=[], is_dark_mode=False, fsrs_enabled=False,
+        ))
+
+        assert "Settings -> Prompt" in result["hobo_mode"]["prompt"]
+        assert result["hobo_mode"]["provider_urls"] == []
+        assert result["hobo_mode"]["prompt_too_long"] is False
+        assert result["hobo_mode"]["prompt_length"] == 0
 
     @patch("anki_short_story.story_service.render_story_prompt", return_value="Test prompt")
     def test_hobo_mode_no_tweaks(self, _mock_render):

@@ -74,8 +74,6 @@ def _disable_annotated_mode(anki_mw) -> None:
     """Disable annotated mode in the addon config."""
     cfg = anki_mw.addonManager.getConfig(ADDON_NUMERIC_ID) or {}
     cfg["annotated_mode"] = False
-    cfg.pop("target_language", None)
-    cfg.pop("translation_language", None)
     anki_mw.addonManager.writeConfig(ADDON_NUMERIC_ID, cfg)
 
 

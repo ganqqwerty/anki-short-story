@@ -25,6 +25,7 @@ const DEFAULT_LLM: LlmConfig = {
   api_key: "sk-test",
   model: "gpt-4o-mini",
   prompt_template: "",
+  prompt_card_fields: ["word", "sentence"],
   max_tokens: 1000,
   max_prompt_tokens: 20000,
 };

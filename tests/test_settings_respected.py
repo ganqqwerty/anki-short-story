@@ -10,6 +10,14 @@ from unittest.mock import MagicMock, patch
 from anki_short_story.errors import LLMResult
 from anki_short_story.story_service import generate_story, refine_story
 
+
+def _with_languages(config: dict) -> dict:
+    return {
+        "target_language": "German",
+        "translation_language": "English",
+        **config,
+    }
+
 # ---------------------------------------------------------------------------
 # LLM Settings Respected
 # ---------------------------------------------------------------------------
@@ -33,14 +41,14 @@ class TestLLMSettingsRespected:
 
         mock_llm.side_effect = _capture
 
-        config = {
+        config = _with_languages({
             "llm": {
                 "api_key": "sk-custom-key",
                 "provider": "openai",
                 "model": "gpt-4o",
                 "max_tokens": 2000,
             }
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, card_data=self._CARD_DATA)
@@ -59,9 +67,9 @@ class TestLLMSettingsRespected:
         mock_llm.side_effect = _capture
 
         custom_template = "Custom instruction: keep the story warm and funny."
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test", "prompt_template": custom_template}
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, card_data=self._CARD_DATA)
@@ -82,14 +90,14 @@ class TestLLMSettingsRespected:
 
         mock_llm.side_effect = _capture
 
-        config = {
+        config = _with_languages({
             "llm": {
                 "api_key": "sk-custom",
                 "provider": "anthropic",
                 "model": "claude-3-sonnet",
                 "max_tokens": 1500,
             }
-        }
+        })
         conversation = [
             {"role": "user", "content": "original prompt"},
             {"role": "assistant", "content": "original story"},
@@ -115,10 +123,10 @@ class TestCardSelectionSettingsRespected:
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_llm.return_value = LLMResult(content="story")
 
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"limit": 25},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -133,10 +141,10 @@ class TestCardSelectionSettingsRespected:
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_llm.return_value = LLMResult(content="story")
 
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"days_back": 7},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -151,10 +159,10 @@ class TestCardSelectionSettingsRespected:
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_llm.return_value = LLMResult(content="story")
 
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"strategy": "most_fails_hards"},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -169,10 +177,10 @@ class TestCardSelectionSettingsRespected:
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
         mock_llm.return_value = LLMResult(content="story")
 
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"suspended": "include"},
-        }
+        })
         col = MagicMock()
 
         generate_story(col, config, deck_id=42)
@@ -194,10 +202,10 @@ class TestCardSelectionSettingsRespected:
         card_data = [{"card_id": i, "word": f"w{i}", "definition": "", "sentence": "", "again_count": "1"}
                      for i in range(20)]
 
-        config = {
+        config = _with_languages({
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": True},
-        }
+        })
         col = MagicMock()
 
         # Run multiple times — should get different orders
