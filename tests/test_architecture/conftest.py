@@ -16,6 +16,13 @@ PURE_MODULES = {
     "card_strategies", "config_migration", "db_helpers",
     "hobo_mode", "errors", "_version", "story_initial_state",
     "annotated_schema", "annotated_parsing", "annotated_validation", "card_linker",
+    "prompt_pipeline",
+    "prompt_pipeline.types",
+    "prompt_pipeline.xml_cards",
+    "prompt_pipeline.template_contract",
+    "prompt_pipeline.core",
+    "prompt_pipeline.normal_mode",
+    "prompt_pipeline.annotated_mode",
 }
 UI_MODULES = {"congrats_page", "reviewer_menu", "story_dialog", "deck_browser_menu", "story_dialog_commands"}
 SETTINGS_MODULES = {"settings"}

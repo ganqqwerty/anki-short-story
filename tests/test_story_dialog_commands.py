@@ -1,13 +1,47 @@
 """Tests for story_dialog_commands.py - story dialog pycmd command handling."""
 
+import json
 import os
 import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from anki_short_story.story_dialog_commands import (
     _parse_json_command,
     handle_story_command,
 )
+
+
+class _ImmediateThread:
+    """Run background-thread targets synchronously during tests."""
+
+    def __init__(self, target, daemon=True):
+        self._target = target
+
+    def start(self):
+        self._target()
+
+
+def _capture_eval():
+    calls: list[str] = []
+
+    def eval_fn(js: str) -> None:
+        calls.append(js)
+
+    return calls, eval_fn
+
+
+def _extract_callback_payload(js: str, callback_name: str) -> dict:
+    prefix = f"window.{callback_name}("
+    assert js.startswith(prefix), f"Expected callback {callback_name}, got: {js}"
+    return json.loads(js[len(prefix):-1])
+
+
+def _find_callback_payload(calls: list[str], callback_name: str) -> dict:
+    for js in calls:
+        if js.startswith(f"window.{callback_name}("):
+            return _extract_callback_payload(js, callback_name)
+    raise AssertionError(f"{callback_name} was never called. Calls: {calls}")
 
 
 class TestParseJsonCommand:
@@ -248,6 +282,379 @@ class TestGetTtsTempDir:
 
         assert result == os.path.join("/profile", "temp", "anki_short_story")
         mock_makedirs.assert_called_once_with(result, exist_ok=True)
+
+
+class TestAsyncCommandBridge:
+    """Test async bridge callbacks exposed to the Svelte UI."""
+
+    def test_invalid_json_logs_error_without_eval_callback(self):
+        from anki_short_story.story_dialog_commands import _handle_async_cmd
+
+        calls, eval_fn = _capture_eval()
+
+        with patch("anki_short_story.story_dialog_commands.logger") as mock_logger:
+            _handle_async_cmd("not json", eval_fn, deck_id=7)
+
+        assert calls == []
+        mock_logger.error.assert_called_once()
+
+    def test_success_emits_progress_and_done_payloads(self):
+        from anki_short_story.story_dialog_commands import _handle_async_cmd
+
+        calls, eval_fn = _capture_eval()
+
+        def _dispatch(op, payload, progress_fn, deck_id):
+            assert op == "refresh_cards"
+            assert payload == {"limit": 3}
+            assert deck_id == 42
+            progress_fn(25, "Working...")
+            return {"cards": [{"card_id": 1}]}
+
+        with (
+            patch("anki_short_story.story_dialog_commands._dispatch_async_op", side_effect=_dispatch),
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+        ):
+            _handle_async_cmd(
+                json.dumps({"id": "job-1", "op": "refresh_cards", "payload": {"limit": 3}}),
+                eval_fn,
+                deck_id=42,
+            )
+
+        progress = _find_callback_payload(calls, "onAsyncProgress")
+        done = _find_callback_payload(calls, "onAsyncDone")
+
+        assert progress == {"id": "job-1", "progress": 25, "message": "Working..."}
+        assert done == {
+            "id": "job-1",
+            "ok": True,
+            "result": {"cards": [{"card_id": 1}]},
+        }
+
+    def test_failure_emits_error_payload(self):
+        from anki_short_story.story_dialog_commands import _handle_async_cmd
+
+        calls, eval_fn = _capture_eval()
+
+        with (
+            patch(
+                "anki_short_story.story_dialog_commands._dispatch_async_op",
+                side_effect=RuntimeError("boom"),
+            ),
+            patch("anki_short_story.story_dialog_commands.threading.Thread", _ImmediateThread),
+        ):
+            _handle_async_cmd(
+                json.dumps({"id": "job-2", "op": "generate_story", "payload": {}}),
+                eval_fn,
+                deck_id=9,
+            )
+
+        done = _find_callback_payload(calls, "onAsyncDone")
+        assert done == {"id": "job-2", "ok": False, "error": "boom"}
+
+
+class TestStoryAsyncOperations:
+    """Test behavior contracts for each async operation."""
+
+    def test_generate_story_plain_mode_returns_freeform_payload(self):
+        from anki_short_story.story_dialog_commands import _op_generate_story
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"annotated_mode": False}
+        progress_fn = MagicMock()
+
+        with (
+            patch(
+                "anki_short_story.story_service.get_card_data_by_ids",
+                return_value=[{"card_id": 1, "word": "Haus"}],
+            ) as mock_get_cards,
+            patch(
+                "anki_short_story.story_service.generate_story",
+                return_value=("Story text", "Prompt text", None, False),
+            ) as mock_generate,
+            patch("anki_short_story.story_service.get_last_story_data", return_value=None),
+            patch("anki_short_story.story_service.get_last_card_map", return_value=None),
+        ):
+            result = _op_generate_story({"card_ids": [1]}, progress_fn, deck_id=77)
+
+        assert result == {
+            "story": "Story text",
+            "conversation": [
+                {"role": "user", "content": "Prompt text"},
+                {"role": "assistant", "content": "Story text"},
+            ],
+            "truncated": False,
+        }
+        mock_get_cards.assert_called_once_with(mw.col, {"annotated_mode": False}, [1])
+        mock_generate.assert_called_once_with(
+            mw.col,
+            {"annotated_mode": False},
+            deck_id=77,
+            card_data=[{"card_id": 1, "word": "Haus"}],
+        )
+        assert progress_fn.call_args_list == [((10, "Preparing cards..."),), ((30, "Generating story..."),), ((100, "Done"),)]
+
+    def test_generate_story_annotated_mode_preserves_structured_metadata(self):
+        from anki_short_story.story_dialog_commands import _op_generate_story
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"annotated_mode": True}
+        progress_fn = MagicMock()
+        card_map = {1: {"word": "Haus"}}
+        story_data = {"paragraphs": []}
+
+        with (
+            patch(
+                "anki_short_story.story_service.get_card_data_by_ids",
+                return_value=[{"card_id": 1, "word": "Haus"}],
+            ),
+            patch(
+                "anki_short_story.story_service.generate_story",
+                return_value=("Annotated story", "Prompt text", None, True),
+            ),
+            patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
+            patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
+        ):
+            result = _op_generate_story({"card_ids": [1]}, progress_fn, deck_id=77)
+
+        assert result["annotated"] is True
+        assert result["story_data"] == story_data
+        assert result["story_text"] == "Annotated story"
+        assert result["card_map"] == card_map
+        assert result["conversation"] == [
+            {"role": "user", "content": "Prompt text"},
+            {"role": "assistant", "content": "Annotated story"},
+        ]
+        assert result["truncated"] is True
+        assert "Story was cut short by the token limit" in result["story"]
+
+    def test_tweak_story_plain_mode_returns_updated_conversation_only(self):
+        from anki_short_story.story_dialog_commands import _op_tweak_story
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"annotated_mode": False}
+        progress_fn = MagicMock()
+        conversation = [{"role": "assistant", "content": "Old story"}]
+        updated_conversation = conversation + [{"role": "user", "content": "More suspense"}]
+
+        with (
+            patch(
+                "anki_short_story.story_service.refine_story",
+                return_value=("New story", updated_conversation, None, False),
+            ) as mock_refine,
+            patch("anki_short_story.story_service.get_last_story_data", return_value=None),
+            patch("anki_short_story.story_service.get_last_card_map", return_value=None),
+        ):
+            result = _op_tweak_story(
+                {"conversation": conversation, "tweak_prompt": "More suspense"},
+                progress_fn,
+                deck_id=3,
+            )
+
+        assert result == {
+            "story": "New story",
+            "conversation": updated_conversation,
+            "truncated": False,
+        }
+        mock_refine.assert_called_once_with(
+            {"annotated_mode": False},
+            conversation,
+            "More suspense",
+        )
+        assert progress_fn.call_args_list == [((10, "Refining story..."),), ((100, "Done"),)]
+
+    def test_tweak_story_annotated_mode_keeps_story_data_and_card_map(self):
+        from anki_short_story.story_dialog_commands import _op_tweak_story
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"annotated_mode": True}
+        progress_fn = MagicMock()
+        card_map = {1: {"word": "Haus"}}
+        story_data = {"paragraphs": [{"sentences": []}]}
+
+        with (
+            patch(
+                "anki_short_story.story_service.refine_story",
+                return_value=("Updated annotated story", [{"role": "assistant", "content": "Updated"}], None, False),
+            ),
+            patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
+            patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
+        ):
+            result = _op_tweak_story(
+                {
+                    "conversation": [{"role": "assistant", "content": "Original"}],
+                    "tweak_prompt": "Use simpler words",
+                },
+                progress_fn,
+                deck_id=8,
+            )
+
+        assert result["annotated"] is True
+        assert result["story_data"] == story_data
+        assert result["story_text"] == "Updated annotated story"
+        assert result["card_map"] == card_map
+
+    def test_refresh_cards_forwards_filters_and_deck_id(self):
+        from anki_short_story.story_dialog_commands import _op_refresh_cards
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"card_selection": {"strategy": "random"}}
+        progress_fn = MagicMock()
+
+        with patch(
+            "anki_short_story.story_service.get_cards_for_story_with_strategy",
+            return_value=([{"card_id": 11}], []),
+        ) as mock_refresh:
+            result = _op_refresh_cards(
+                {
+                    "strategy": "least_recent",
+                    "days_back": 14,
+                    "suspended": "include",
+                    "limit": 5,
+                },
+                progress_fn,
+                deck_id=55,
+            )
+
+        assert result == {"cards": [{"card_id": 11}]}
+        mock_refresh.assert_called_once_with(
+            mw.col,
+            {"card_selection": {"strategy": "random"}},
+            strategy="least_recent",
+            days_back=14,
+            suspended="include",
+            limit=5,
+            deck_id=55,
+        )
+        assert progress_fn.call_args_list == [((10, "Fetching cards..."),), ((100, "Done"),)]
+
+    def test_regenerate_hobo_prompt_returns_prompt_metadata(self):
+        from anki_short_story.story_dialog_commands import _op_regenerate_hobo_prompt
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {"llm": {"prompt_template": "Tell a story"}}
+        progress_fn = MagicMock()
+        providers = [
+            SimpleNamespace(
+                name="Provider",
+                url="https://provider.example",
+                supports_prefill=True,
+                prefilled_url="https://provider.example/prefilled",
+            )
+        ]
+
+        with (
+            patch(
+                "anki_short_story.story_service.get_card_data_by_ids",
+                return_value=[{"card_id": 1, "word": "Haus"}],
+            ),
+            patch(
+                "anki_short_story.story_service.render_story_prompt",
+                return_value="Rendered prompt",
+            ),
+            patch("anki_short_story.hobo_mode.generate_provider_urls", return_value=providers),
+            patch("anki_short_story.hobo_mode.is_prompt_too_long", return_value=(True, 12001)),
+        ):
+            result = _op_regenerate_hobo_prompt({"card_ids": [1]}, progress_fn, deck_id=4)
+
+        assert result == {
+            "prompt": "Rendered prompt",
+            "provider_urls": [
+                {
+                    "name": "Provider",
+                    "url": "https://provider.example",
+                    "supports_prefill": True,
+                    "prefilled_url": "https://provider.example/prefilled",
+                }
+            ],
+            "prompt_too_long": True,
+            "prompt_length": 12001,
+        }
+
+    def test_regenerate_hobo_prompt_returns_actionable_error_for_invalid_template(self):
+        from anki_short_story.story_dialog_commands import _op_regenerate_hobo_prompt
+
+        progress_fn = MagicMock()
+
+        with (
+            patch("anki_short_story.story_service.get_card_data_by_ids", return_value=[]),
+            patch("anki_short_story.story_service.render_story_prompt", return_value=None),
+            patch("anki_short_story.hobo_mode.generate_provider_urls", return_value=[]),
+            patch("anki_short_story.hobo_mode.is_prompt_too_long", return_value=(False, 0)),
+        ):
+            result = _op_regenerate_hobo_prompt({"card_ids": []}, progress_fn, deck_id=4)
+
+        assert result["prompt"].startswith("Error: Invalid prompt template.")
+        assert result["provider_urls"] == []
+        assert result["prompt_too_long"] is False
+        assert result["prompt_length"] == 0
+
+    def test_tts_play_returns_base64_audio_and_saved_path(self):
+        from anki_short_story.story_dialog_commands import _op_tts_play
+
+        mw = sys.modules["aqt"].mw
+        mw.addonManager.getConfig.return_value = {
+            "tts": {
+                "provider": "elevenlabs",
+                "elevenlabs": {"voice_name": "Amy"},
+            }
+        }
+        progress_fn = MagicMock()
+
+        with (
+            patch(
+                "anki_short_story.tts.generate_speech",
+                return_value=(b"audio-bytes", None),
+            ),
+            patch("anki_short_story.tts.get_audio_mime_type", return_value="audio/mpeg"),
+            patch("anki_short_story.story_dialog_commands._get_tts_temp_dir", return_value="/tmp/tts"),
+            patch("anki_short_story.tts.cleanup_tts_files") as mock_cleanup,
+            patch("anki_short_story.tts.save_tts_audio", return_value="/tmp/tts/story.mp3") as mock_save,
+        ):
+            result = _op_tts_play({"text": "Hallo"}, progress_fn, deck_id=6)
+
+        assert result == {
+            "audio_base64": "YXVkaW8tYnl0ZXM=",
+            "mime_type": "audio/mpeg",
+            "file_path": "/tmp/tts/story.mp3",
+        }
+        mock_cleanup.assert_called_once_with("/tmp/tts")
+        mock_save.assert_called_once_with(b"audio-bytes", "/tmp/tts", "Amy", is_wav=False)
+        assert progress_fn.call_args_list == [((10, "Generating audio..."),), ((100, "Done"),)]
+
+    def test_tts_play_requires_text(self):
+        from anki_short_story.story_dialog_commands import _op_tts_play
+
+        with patch("anki_short_story.story_dialog_commands._get_tts_temp_dir") as mock_temp_dir:
+            try:
+                _op_tts_play({"text": ""}, MagicMock(), deck_id=1)
+            except ValueError as exc:
+                assert str(exc) == "No text provided for TTS"
+            else:
+                raise AssertionError("Expected ValueError for empty TTS text")
+
+        mock_temp_dir.assert_not_called()
+
+
+class TestFrontendLogging:
+    """Test frontend log mapping into the Python logger."""
+
+    def test_warn_level_includes_context_json(self):
+        from anki_short_story.story_dialog_commands import _handle_frontend_log
+
+        with patch("anki_short_story.story_dialog_commands.logger") as mock_logger:
+            _handle_frontend_log(
+                json.dumps(
+                    {
+                        "level": "warn",
+                        "message": "API request failed",
+                        "context": {"status": 500},
+                    }
+                )
+            )
+
+        mock_logger.warning.assert_called_once_with(
+            '[frontend] API request failed | {"status": 500}'
+        )
 
 
 class TestToggleViewMode:

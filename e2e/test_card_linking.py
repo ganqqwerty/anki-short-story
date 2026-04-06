@@ -14,13 +14,13 @@ import uuid
 
 from PyQt6.QtWidgets import QApplication
 
-from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 from e2e.fixtures.annotated_story import (
     make_annotated_fixture_json,
     make_fixture_with_ambiguous_cards_json,
     make_fixture_with_card_recovery_json,
     make_fixture_with_missing_fields_json,
 )
+from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 
 ADDON_NUMERIC_ID = "1000000001"
 

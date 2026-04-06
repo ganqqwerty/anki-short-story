@@ -1,5 +1,10 @@
 <script lang="ts">
-  import type { PreviewResultPayload, PromptVariable, ValidationResultPayload } from "$lib/types.js";
+  import type {
+    PreviewResultPayload,
+    PromptCardField,
+    PromptVariable,
+    ValidationResultPayload,
+  } from "$lib/types.js";
   import { promptSaveState } from "$lib/bridge.js";
   import { debounce } from "$lib/utils.js";
   import TemplateEditor from "./template-editor.svelte";
@@ -7,19 +12,29 @@
 
   interface Props {
     template: string;
+    promptCardFields: PromptCardField[];
+    annotatedMode: boolean;
+    targetLanguage: string;
+    translationLanguage: string;
     variables: PromptVariable[];
     validationResult: ValidationResultPayload | null;
     previewResult: PreviewResultPayload | null;
     onTemplateChange: (template: string) => void;
+    onPromptCardFieldsChange: (fields: PromptCardField[]) => void;
     onVariablesChange: (variables: PromptVariable[]) => void;
   }
 
   let {
     template,
+    promptCardFields,
+    annotatedMode,
+    targetLanguage,
+    translationLanguage,
     variables,
     validationResult,
     previewResult,
     onTemplateChange,
+    onPromptCardFieldsChange,
     onVariablesChange,
   }: Props = $props();
 
@@ -43,10 +58,15 @@
 <div class="container">
   <TemplateEditor
     {template}
+    {promptCardFields}
+    {annotatedMode}
+    {targetLanguage}
+    {translationLanguage}
     {variables}
     {validationResult}
     {previewResult}
     onTemplateChange={handleTemplateChange}
+    onPromptCardFieldsChange={onPromptCardFieldsChange}
   />
   <VariablesEditor
     {variables}

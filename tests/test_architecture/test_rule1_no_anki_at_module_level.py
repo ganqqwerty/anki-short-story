@@ -79,6 +79,27 @@ class TestPureModulesNoAnkiImports:
     def test_annotated_validation(self) -> None:
         self._check("annotated_validation")
 
+    def test_prompt_pipeline(self) -> None:
+        self._check("prompt_pipeline")
+
+    def test_prompt_pipeline_types(self) -> None:
+        self._check("prompt_pipeline.types")
+
+    def test_prompt_pipeline_xml_cards(self) -> None:
+        self._check("prompt_pipeline.xml_cards")
+
+    def test_prompt_pipeline_template_contract(self) -> None:
+        self._check("prompt_pipeline.template_contract")
+
+    def test_prompt_pipeline_core(self) -> None:
+        self._check("prompt_pipeline.core")
+
+    def test_prompt_pipeline_normal_mode(self) -> None:
+        self._check("prompt_pipeline.normal_mode")
+
+    def test_prompt_pipeline_annotated_mode(self) -> None:
+        self._check("prompt_pipeline.annotated_mode")
+
 
 def test_all_pure_modules_covered() -> None:
     """Ensure the test class covers every pure module."""

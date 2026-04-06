@@ -12,6 +12,7 @@ import type {
   AsyncProgressPayload,
   Config,
   DefaultsLoadedPayload,
+  PromptCardField,
   PreviewResultPayload,
   SaveErrorPayload,
   ValidationResultPayload,
@@ -67,13 +68,45 @@ export function sendAsyncCmd(id: string, op: string, payload: unknown): void {
 // ---------------------------------------------------------------------------
 
 /** Validate a prompt template. */
-export function promptValidate(template: string, variables: unknown[]): void {
-  sendBridgeCommand(`prompt_validate:${JSON.stringify({ template, variables })}`);
+export function promptValidate(
+  template: string,
+  variables: unknown[],
+  context: {
+    annotatedMode: boolean;
+    targetLanguage: string;
+    translationLanguage: string;
+    promptCardFields: PromptCardField[];
+  },
+): void {
+  sendBridgeCommand(`prompt_validate:${JSON.stringify({
+    template,
+    variables,
+    annotated_mode: context.annotatedMode,
+    target_language: context.targetLanguage,
+    translation_language: context.translationLanguage,
+    prompt_card_fields: context.promptCardFields,
+  })}`);
 }
 
 /** Request a prompt preview. */
-export function promptPreview(template: string, variables: unknown[]): void {
-  sendBridgeCommand(`prompt_preview:${JSON.stringify({ template, variables })}`);
+export function promptPreview(
+  template: string,
+  variables: unknown[],
+  context: {
+    annotatedMode: boolean;
+    targetLanguage: string;
+    translationLanguage: string;
+    promptCardFields: PromptCardField[];
+  },
+): void {
+  sendBridgeCommand(`prompt_preview:${JSON.stringify({
+    template,
+    variables,
+    annotated_mode: context.annotatedMode,
+    target_language: context.targetLanguage,
+    translation_language: context.translationLanguage,
+    prompt_card_fields: context.promptCardFields,
+  })}`);
 }
 
 /** Save prompt state (fire-and-forget during Phase 0 compatibility). */

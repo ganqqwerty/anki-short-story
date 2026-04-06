@@ -42,9 +42,8 @@ def _default_config() -> dict:
             "provider": "openai",
             "api_key": "e2e-test-key",
             "model": "gpt-4o-mini",
-            "prompt_template": (
-                "Write a story with: {% for c in cards %}{{c.word}} {% endfor %}"
-            ),
+            "prompt_template": "Write a concise story with a clear conflict.",
+            "prompt_card_fields": ["word", "sentence"],
             "max_tokens": 100,
         },
         "card_selection": {

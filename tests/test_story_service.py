@@ -153,7 +153,9 @@ class TestGenerateStory:
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
 
         assert story is None
-        assert prompt == "rendered prompt"
+        assert prompt is not None
+        assert prompt.startswith("Here is the list of selected words in XML format:")
+        assert prompt.endswith("rendered prompt")
         assert "Authentication failed" in error or "API key" in error
 
     @patch("anki_short_story.llm.call_llm_v2")
@@ -168,8 +170,40 @@ class TestGenerateStory:
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
 
         assert story == "Once upon a time there was an apple."
-        assert prompt == "rendered prompt"
+        assert prompt is not None
+        assert prompt.startswith("Here is the list of selected words in XML format:")
+        assert prompt.endswith("rendered prompt")
         assert error is None
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_normal_mode_respects_prompt_card_field_selection(self, mock_render, mock_llm):
+        """Normal mode should send only the selected fields in the visible XML block."""
+        captured: dict = {}
+        mock_render.return_value = "rendered prompt"
+
+        def _capture(prompt, llm_config):
+            captured["prompt"] = prompt
+            captured["llm_config"] = llm_config
+            return LLMResult(content="story")
+
+        mock_llm.side_effect = _capture
+        config = {
+            "llm": {
+                "api_key": "sk-test",
+                "prompt_card_fields": ["definition"],
+            }
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "story"
+        assert "<definition>a fruit</definition>" in captured["prompt"]
+        assert "<word>apple</word>" not in captured["prompt"]
+        assert "<sentence>eat an apple</sentence>" not in captured["prompt"]
+        assert "structured_output" not in captured["llm_config"]
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
@@ -221,6 +255,63 @@ class TestGenerateStory:
         assert error is None
         assert story == "Hallo."
         assert captured["llm_config"]["max_tokens"] == _ANNOTATED_MIN_MAX_TOKENS
+        assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
+
+    @patch("anki_short_story.llm.call_llm_v2")
+    @patch("anki_short_story.prompt.render_prompt")
+    def test_annotated_mode_keeps_hidden_card_json_but_filters_visible_xml(self, mock_render, mock_llm):
+        """Annotated mode should filter the shared XML block while preserving hidden ids."""
+        captured: dict = {}
+        mock_render.return_value = "short prompt"
+
+        def _capture(prompt, llm_config):
+            captured["prompt"] = prompt
+            captured["llm_config"] = llm_config
+            return LLMResult(
+                content=json.dumps(
+                    {
+                        "paragraphs": [
+                            {
+                                "sentences": [
+                                    {
+                                        "original": "Hallo.",
+                                        "translation": "Hello.",
+                                        "tokens": [
+                                            {"word": "Hallo", "pos": "INTJ", "space_after": False},
+                                            {"word": ".", "pos": "PUNCT"},
+                                        ],
+                                        "groups": [],
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                )
+            )
+
+        mock_llm.side_effect = _capture
+        config = {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "api_key": "sk-test",
+                "provider": "openai",
+                "model": "gpt-4o-mini",
+                "max_tokens": 2000,
+                "prompt_card_fields": ["definition"],
+            },
+        }
+        col = MagicMock()
+
+        story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
+
+        assert error is None
+        assert story == "Hallo."
+        assert "<definition>a fruit</definition>" in captured["prompt"]
+        assert "<word>apple</word>" not in captured["prompt"]
+        assert "<sentence>eat an apple</sentence>" not in captured["prompt"]
+        assert '"card_id": 1' in captured["prompt"]
         assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
 
     @patch("anki_short_story.llm.call_llm_v2")
@@ -468,7 +559,13 @@ class TestGenerateStoryRandomizeOrder:
     def test_preserves_order_when_disabled(self, mock_render, mock_llm):
         """When randomize_order is false (default), order is preserved."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = LLMResult(content="story")
+        captured: dict = {}
+
+        def _capture(prompt, _llm_config):
+            captured["prompt"] = prompt
+            return LLMResult(content="story")
+
+        mock_llm.side_effect = _capture
         config = {
             "llm": {"api_key": "sk-test"},
             "card_selection": {"randomize_order": False},
@@ -477,24 +574,36 @@ class TestGenerateStoryRandomizeOrder:
 
         generate_story(col, config, card_data=list(self._CARD_DATA))
 
-        rendered_cards = mock_render.call_args[0][0]
-        ids = [c["card_id"] for c in rendered_cards]
-        assert ids == list(range(10))
+        words = [
+            line.strip()[6:-7]
+            for line in captured["prompt"].split("<cards>", 1)[1].split("</cards>", 1)[0].splitlines()
+            if "<word>" in line
+        ]
+        assert words == [f"w{i}" for i in range(10)]
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
     def test_preserves_order_by_default(self, mock_render, mock_llm):
         """When randomize_order is not in config, order is preserved."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = LLMResult(content="story")
+        captured: dict = {}
+
+        def _capture(prompt, _llm_config):
+            captured["prompt"] = prompt
+            return LLMResult(content="story")
+
+        mock_llm.side_effect = _capture
         config = {"llm": {"api_key": "sk-test"}}
         col = MagicMock()
 
         generate_story(col, config, card_data=list(self._CARD_DATA))
 
-        rendered_cards = mock_render.call_args[0][0]
-        ids = [c["card_id"] for c in rendered_cards]
-        assert ids == list(range(10))
+        words = [
+            line.strip()[6:-7]
+            for line in captured["prompt"].split("<cards>", 1)[1].split("</cards>", 1)[0].splitlines()
+            if "<word>" in line
+        ]
+        assert words == [f"w{i}" for i in range(10)]
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
@@ -816,39 +925,44 @@ class TestRenderPromptPreview:
     """Tests for render_prompt_preview()."""
 
     def test_renders_with_variable_values(self):
-        template = "Genre: {{ Genre }}. Words: {% for card in cards %}{{ card.word }}{% endfor %}"
-        variables = [{"name": "Genre", "values": ["comedy"]}]
-        rendered, choices = render_prompt_preview(template, variables)
+        template = "Genre: {{ Genre }}"
+        config = {
+            "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
+            "llm": {"prompt_card_fields": ["word", "sentence"]},
+        }
+        rendered, choices = render_prompt_preview(template, config)
         assert rendered is not None
         assert "comedy" in rendered
+        assert "<cards>" in rendered
         assert choices == {"Genre": "comedy"}
 
     def test_returns_none_for_invalid_template(self):
-        template = "{% for card in cards %}"  # missing endfor
-        variables = []
-        rendered, choices = render_prompt_preview(template, variables)
+        template = "{% if True %}"  # missing endif
+        rendered, choices = render_prompt_preview(template, {"prompt_variables": [], "llm": {}})
         assert rendered is None
 
     def test_empty_variables_works(self):
-        template = "{% for card in cards %}{{ card.word }}{% endfor %}"
-        rendered, choices = render_prompt_preview(template, [])
-        assert rendered is not None  # no cards, but valid template
+        template = "Tell a short story."
+        rendered, choices = render_prompt_preview(template, {"prompt_variables": [], "llm": {}})
+        assert rendered is not None
+        assert "<cards>" in rendered
         assert choices == {}
 
     def test_variable_with_single_value_always_chosen(self):
         template = "{{ Protagonist }}"
-        variables = [{"name": "Protagonist", "values": ["Helga"]}]
-        rendered, choices = render_prompt_preview(template, variables)
-        assert rendered == "Helga"
+        config = {"prompt_variables": [{"name": "Protagonist", "values": ["Helga"]}], "llm": {}}
+        rendered, choices = render_prompt_preview(template, config)
+        assert rendered is not None
+        assert "Helga" in rendered
         assert choices == {"Protagonist": "Helga"}
 
     def test_choices_match_rendered_text(self):
         """The choices returned must be the same values used in rendering."""
         template = "{{ Mood }}"
-        variables = [{"name": "Mood", "values": ["happy", "sad", "tense"]}]
-        rendered, choices = render_prompt_preview(template, variables)
+        config = {"prompt_variables": [{"name": "Mood", "values": ["happy", "sad", "tense"]}], "llm": {}}
+        rendered, choices = render_prompt_preview(template, config)
         assert rendered is not None
-        assert rendered == choices["Mood"]
+        assert choices["Mood"] in rendered
 
 
 # ---------------------------------------------------------------------------
@@ -881,6 +995,7 @@ class TestGenerateStoryWithVariables:
         assert extra_context is not None
         assert "Genre" in extra_context
         assert extra_context["Genre"] == "comedy"
+        assert call_args[0][0] == []
 
 
 # ---------------------------------------------------------------------------
@@ -925,9 +1040,10 @@ class TestMaxPromptTokens:
         story, prompt, error, truncated = generate_story(col, config, card_data=self._CARD_DATA)
 
         assert story is None
-        assert prompt == "x" * 400
+        assert prompt is not None
+        assert prompt.endswith("x" * 400)
         assert "Prompt too long" in error
-        assert "~100" in error
+        assert "~137" in error
         assert "50" in error
         assert truncated is False
 

@@ -1,41 +1,76 @@
 <script lang="ts">
-  import type { PreviewResultPayload, PromptVariable, ValidationResultPayload } from "$lib/types.js";
+  import type {
+    PreviewResultPayload,
+    PromptCardField,
+    PromptVariable,
+    ValidationResultPayload,
+  } from "$lib/types.js";
   import { promptPreview, promptResetDefaults, promptValidate } from "$lib/bridge.js";
   import PreviewPanel from "./preview-panel.svelte";
 
   interface Props {
     template: string;
+    promptCardFields: PromptCardField[];
+    annotatedMode: boolean;
+    targetLanguage: string;
+    translationLanguage: string;
     variables: PromptVariable[];
     validationResult: ValidationResultPayload | null;
     previewResult: PreviewResultPayload | null;
     onTemplateChange: (newTemplate: string) => void;
+    onPromptCardFieldsChange: (fields: PromptCardField[]) => void;
   }
 
   let {
     template = "",
+    promptCardFields = ["word", "sentence"],
+    annotatedMode = false,
+    targetLanguage = "",
+    translationLanguage = "",
     variables = [],
     validationResult = null,
     previewResult = null,
     onTemplateChange,
+    onPromptCardFieldsChange,
   }: Props = $props();
 
   let showPreview = $state(false);
+  const CARD_FIELD_OPTIONS: PromptCardField[] = ["word", "definition", "sentence", "again_count"];
+
+  const promptContext = $derived({
+    annotatedMode,
+    targetLanguage,
+    translationLanguage,
+    promptCardFields,
+  });
 
   function handleInput(event: Event): void {
     onTemplateChange((event.currentTarget as HTMLTextAreaElement).value);
   }
 
   function handleValidate(): void {
-    promptValidate(template, variables);
+    promptValidate(template, variables, promptContext);
   }
 
   function handlePreview(): void {
-    promptPreview(template, variables);
+    promptPreview(template, variables, promptContext);
     showPreview = true;
   }
 
   function handleResetAll(): void {
     promptResetDefaults();
+  }
+
+  function handleCardFieldToggle(field: PromptCardField): void {
+    const exists = promptCardFields.includes(field);
+    if (exists && promptCardFields.length === 1) {
+      return;
+    }
+
+    const next = exists
+      ? promptCardFields.filter((item) => item !== field)
+      : [...promptCardFields, field];
+    onPromptCardFieldsChange(next);
   }
 
   const statusText = $derived.by(() => {
@@ -60,7 +95,11 @@
 </script>
 
 <div class="template-editor">
-  <label class="label" for="template-textarea">Prompt Template (Jinja2):</label>
+  <label class="label" for="template-textarea">Story Instructions (Jinja2):</label>
+  <p class="helper">
+    Selected cards are inserted automatically at the beginning of the final prompt as XML.
+    Your template controls only the instructions that come after that card block.
+  </p>
   <textarea
     id="template-textarea"
     class="template-textarea"
@@ -76,6 +115,22 @@
     {#if statusText}
       <span class="status" style="color: {statusColor}">{statusText}</span>
     {/if}
+  </div>
+
+  <div class="card-fields">
+    <div class="label">Fields included in the XML card block:</div>
+    <div class="field-grid">
+      {#each CARD_FIELD_OPTIONS as field}
+        <label class="card-field-option">
+          <input
+            type="checkbox"
+            checked={promptCardFields.includes(field)}
+            onchange={() => handleCardFieldToggle(field)}
+          />
+          {field}
+        </label>
+      {/each}
+    </div>
   </div>
 
   <PreviewPanel
@@ -95,6 +150,12 @@
   .label {
     font-size: 13px;
     font-weight: bold;
+  }
+  .helper {
+    margin: 0;
+    color: #666;
+    font-size: 12px;
+    line-height: 1.4;
   }
   .template-textarea {
     width: 100%;
@@ -117,6 +178,23 @@
     font-size: 13px;
   }
   .status {
+    font-size: 12px;
+  }
+  .card-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .field-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .card-field-option {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 12px;
   }
 </style>

@@ -65,7 +65,8 @@ def _make_config(col):
             "api_key": "sk-test",
             "provider": "openai",
             "model": "gpt-4o-mini",
-            "prompt_template": "Write a story with: {% for c in cards %}{{c.word}} {% endfor %}",
+            "prompt_template": "Write a story with a playful tone.",
+            "prompt_card_fields": ["word", "sentence"],
         },
         "card_selection": {"limit": 10, "days_back": 7, "strategy": "most_fails", "suspended": "exclude"},
     }

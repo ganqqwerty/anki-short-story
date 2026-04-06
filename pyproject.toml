@@ -152,6 +152,13 @@ source_modules = [
     "anki_short_story._version",
     "anki_short_story.llm",
     "anki_short_story.prompt",
+    "anki_short_story.prompt_pipeline",
+    "anki_short_story.prompt_pipeline.types",
+    "anki_short_story.prompt_pipeline.xml_cards",
+    "anki_short_story.prompt_pipeline.template_contract",
+    "anki_short_story.prompt_pipeline.core",
+    "anki_short_story.prompt_pipeline.normal_mode",
+    "anki_short_story.prompt_pipeline.annotated_mode",
     "anki_short_story.story_service",
     "anki_short_story.story_initial_state",
     "anki_short_story.problematic_cards",
@@ -228,6 +235,96 @@ source_modules = [
     "anki_short_story.settings.commands",
 ]
 forbidden_modules = [
+    "anki_short_story.settings.initial_state",
+]
+
+# Contract 5 ------------------------------------------------------
+# Shared prompt assembly core must stay pure and mode-agnostic.
+[[tool.importlinter.contracts]]
+name = "prompt-pipeline-core-no-transports-or-postprocess"
+type = "forbidden"
+source_modules = [
+    "anki_short_story.prompt_pipeline.core",
+    "anki_short_story.prompt_pipeline.xml_cards",
+    "anki_short_story.prompt_pipeline.template_contract",
+    "anki_short_story.prompt_pipeline.types",
+]
+forbidden_modules = [
+    "anki_short_story.llm",
+    "anki_short_story.annotated_schema",
+    "anki_short_story.annotated_validation",
+    "anki_short_story.annotated_parsing",
+    "anki_short_story.card_linker",
+    "anki_short_story.congrats_page",
+    "anki_short_story.reviewer_menu",
+    "anki_short_story.story_dialog",
+    "anki_short_story.story_dialog_commands",
+    "anki_short_story.deck_browser_menu",
+    "anki_short_story.settings.commands",
+    "anki_short_story.settings.initial_state",
+]
+
+# Contract 6 ------------------------------------------------------
+# Normal-mode plugin must never depend on the annotated stack.
+[[tool.importlinter.contracts]]
+name = "normal-mode-plugin-no-annotated-stack"
+type = "forbidden"
+source_modules = [
+    "anki_short_story.prompt_pipeline.normal_mode",
+]
+forbidden_modules = [
+    "anki_short_story.annotated_schema",
+    "anki_short_story.annotated_validation",
+    "anki_short_story.annotated_parsing",
+    "anki_short_story.card_linker",
+]
+
+# Contract 7 ------------------------------------------------------
+# UI and settings infrastructure must not reach prompt_pipeline directly.
+[[tool.importlinter.contracts]]
+name = "ui-settings-no-direct-prompt-pipeline"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = [
+    "anki_short_story.congrats_page",
+    "anki_short_story.reviewer_menu",
+    "anki_short_story.story_dialog",
+    "anki_short_story.story_dialog_commands",
+    "anki_short_story.deck_browser_menu",
+    "anki_short_story.settings.commands",
+    "anki_short_story.settings.initial_state",
+]
+forbidden_modules = [
+    "anki_short_story.prompt_pipeline",
+]
+
+# Contract 8 ------------------------------------------------------
+# llm.py remains transport-only and must not know about prompt assembly.
+[[tool.importlinter.contracts]]
+name = "llm-no-prompt-pipeline"
+type = "forbidden"
+source_modules = [
+    "anki_short_story.llm",
+]
+forbidden_modules = [
+    "anki_short_story.prompt_pipeline",
+]
+
+# Contract 9 ------------------------------------------------------
+# Annotated-mode plugin stays pure: no UI/settings infra allowed.
+[[tool.importlinter.contracts]]
+name = "annotated-plugin-no-ui"
+type = "forbidden"
+source_modules = [
+    "anki_short_story.prompt_pipeline.annotated_mode",
+]
+forbidden_modules = [
+    "anki_short_story.congrats_page",
+    "anki_short_story.reviewer_menu",
+    "anki_short_story.story_dialog",
+    "anki_short_story.story_dialog_commands",
+    "anki_short_story.deck_browser_menu",
+    "anki_short_story.settings.commands",
     "anki_short_story.settings.initial_state",
 ]
 

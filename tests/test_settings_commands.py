@@ -142,7 +142,7 @@ class TestHandlePromptValidate:
         dialog = _make_dialog()
         calls, eval_fn = _capture_eval()
         payload = json.dumps({
-            "template": "{% for card in cards %}{{ card.word }}{% endfor %}",
+            "template": "{{ Genre }} story",
             "variables": [],
         })
 
@@ -156,7 +156,7 @@ class TestHandlePromptValidate:
         dialog = _make_dialog()
         calls, eval_fn = _capture_eval()
         payload = json.dumps({
-            "template": "{% for card in cards %}",  # missing endfor
+            "template": "{% if True %}",  # missing endif
             "variables": [],
         })
 
@@ -193,6 +193,20 @@ class TestHandlePromptValidate:
         assert result_json["valid"] is True
         assert result_json.get("warnings", []) == []
 
+    def test_cards_reference_returns_error(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({
+            "template": "{% for card in cards %}{{ card.word }}{% endfor %}",
+            "variables": [],
+        })
+
+        handle_settings_command(f"prompt_validate:{payload}", eval_fn, dialog)
+
+        result_json = _find_callback_payload(calls, "onValidationResult")
+        assert result_json["valid"] is False
+        assert "cards" in (result_json["message"] or "")
+
 
 # ---------------------------------------------------------------------------
 # Prompt preview
@@ -206,22 +220,23 @@ class TestHandlePromptPreview:
         payload = json.dumps({
             "template": "{{ Mood }}",
             "variables": [{"name": "Mood", "values": ["happy"]}],
+            "prompt_card_fields": ["word", "sentence"],
         })
 
         result = handle_settings_command(f"prompt_preview:{payload}", eval_fn, dialog)
 
         assert result is True
         result_json = _find_callback_payload(calls, "onPreviewResult")
-        assert result_json["prompt_text"] == "happy"
+        assert "happy" in result_json["prompt_text"]
+        assert "<cards>" in result_json["prompt_text"]
         assert result_json["variable_choices"] == {"Mood": "happy"}
-        # Choices must match what was rendered
-        assert result_json["prompt_text"] == result_json["variable_choices"]["Mood"]
+        assert result_json["variable_choices"]["Mood"] in result_json["prompt_text"]
 
     def test_invalid_template_returns_error(self):
         dialog = _make_dialog()
         calls, eval_fn = _capture_eval()
         payload = json.dumps({
-            "template": "{% for card in cards %}",  # missing endfor
+            "template": "{% if True %}",  # missing endif
             "variables": [],
         })
 
@@ -237,6 +252,7 @@ class TestHandlePromptPreview:
         payload = json.dumps({
             "template": "{{ Genre }} story",
             "variables": [{"name": "Genre", "values": ["comedy"]}],
+            "prompt_card_fields": ["word", "sentence"],
         })
 
         handle_settings_command(f"prompt_preview:{payload}", eval_fn, dialog)
@@ -262,6 +278,16 @@ class TestHandlePromptSaveState:
         assert result is True
         assert any("onSaveError" in c for c in calls)
 
+    def test_reserved_cards_name_fires_error(self):
+        dialog = _make_dialog()
+        calls, eval_fn = _capture_eval()
+        payload = json.dumps({"variables": [{"name": "cards", "values": ["x"]}]})
+
+        result = handle_settings_command(f"prompt_save_state:{payload}", eval_fn, dialog)
+
+        assert result is True
+        assert any("onSaveError" in c for c in calls)
+
     def test_valid_name_does_not_fire_error(self):
         dialog = _make_dialog()
         calls, eval_fn = _capture_eval()
@@ -279,7 +305,7 @@ class TestHandlePromptResetDefaults:
         dialog = _make_dialog()
         calls, eval_fn = _capture_eval()
         default_config = {
-            "llm": {"prompt_template": "Default {{ Genre }}"},
+            "llm": {"prompt_template": "Default {{ Genre }}", "prompt_card_fields": ["word", "sentence"]},
             "prompt_variables": [{"name": "Genre", "values": ["comedy"]}],
         }
         mock_mw = sys.modules["aqt"].mw
@@ -292,6 +318,7 @@ class TestHandlePromptResetDefaults:
         assert payload == {
             "template": "Default {{ Genre }}",
             "variables": [{"name": "Genre", "values": ["comedy"]}],
+            "card_fields": ["word", "sentence"],
         }
 
 

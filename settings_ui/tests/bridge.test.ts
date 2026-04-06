@@ -77,29 +77,49 @@ describe("sendAsyncCmd", () => {
 });
 
 describe("promptValidate", () => {
-  it("sends prompt_validate: with template and variables", () => {
-    promptValidate("Hello {{cards}}", []);
+  it("sends prompt_validate: with template, variables, and prompt context", () => {
+    promptValidate("Hello {{Genre}}", [], {
+      annotatedMode: true,
+      targetLanguage: "German",
+      translationLanguage: "English",
+      promptCardFields: ["word", "sentence"],
+    });
     const call = pycmd.mock.calls[0]?.[0] ?? "";
     expect(call).toMatch(/^prompt_validate:/);
     const parsed = JSON.parse(call.slice("prompt_validate:".length)) as {
       template: string;
       variables: unknown[];
+      annotated_mode: boolean;
+      target_language: string;
+      translation_language: string;
+      prompt_card_fields: string[];
     };
-    expect(parsed.template).toBe("Hello {{cards}}");
+    expect(parsed.template).toBe("Hello {{Genre}}");
     expect(parsed.variables).toEqual([]);
+    expect(parsed.annotated_mode).toBe(true);
+    expect(parsed.target_language).toBe("German");
+    expect(parsed.translation_language).toBe("English");
+    expect(parsed.prompt_card_fields).toEqual(["word", "sentence"]);
   });
 });
 
 describe("promptPreview", () => {
-  it("sends prompt_preview: with template and variables", () => {
-    promptPreview("My template", [{ name: "x", values: ["a"] }]);
+  it("sends prompt_preview: with template, variables, and prompt context", () => {
+    promptPreview("My template", [{ name: "x", values: ["a"] }], {
+      annotatedMode: false,
+      targetLanguage: "",
+      translationLanguage: "",
+      promptCardFields: ["word"],
+    });
     const call = pycmd.mock.calls[0]?.[0] ?? "";
     expect(call).toMatch(/^prompt_preview:/);
     const parsed = JSON.parse(call.slice("prompt_preview:".length)) as {
       template: string;
       variables: unknown[];
+      prompt_card_fields: string[];
     };
     expect(parsed.template).toBe("My template");
+    expect(parsed.prompt_card_fields).toEqual(["word"]);
   });
 });
 

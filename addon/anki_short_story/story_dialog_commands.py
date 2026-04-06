@@ -406,7 +406,7 @@ def _op_regenerate_hobo_prompt(
     if not template_str:
         template_str = DEFAULT_PROMPT
 
-    rendered_prompt = render_story_prompt(cards, template_str)
+    rendered_prompt = render_story_prompt(cards, template_str, config=config)
     if not rendered_prompt:
         rendered_prompt = (
             "Error: Invalid prompt template. Please check your settings.\n\n"

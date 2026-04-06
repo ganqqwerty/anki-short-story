@@ -37,9 +37,9 @@ import shlex
 import shutil
 import subprocess
 import sys
+import textwrap
 import threading
 import time
-import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
@@ -196,6 +196,114 @@ def _format_duration(seconds: float) -> str:
     return f"{secs}s"
 
 
+def _print_run_header(
+    rendered_cmd: str,
+    run_cwd: Path,
+    env: dict[str, str] | None,
+    label: str | None,
+    idle_warning_s: float,
+    idle_timeout_s: float,
+) -> None:
+    """Print command metadata before streaming output."""
+    print(f"\n[dev] {label or 'running command'}")
+    print(f"[dev] cwd: {run_cwd}")
+    print(f"[dev] cmd: {rendered_cmd}")
+    if env:
+        env_preview = ", ".join(f"{key}={value}" for key, value in sorted(env.items()))
+        print(f"[dev] env: {env_preview}")
+    print("[dev] output: live")
+    if idle_warning_s:
+        print(f"[dev] idle warning: {_format_duration(idle_warning_s)} without output")
+    if idle_timeout_s:
+        print(f"[dev] idle timeout: {_format_duration(idle_timeout_s)} without output")
+
+
+def _handle_idle_warning(
+    *,
+    now: float,
+    start: float,
+    last_output: float,
+    next_warning: float,
+    idle_warning_s: float,
+) -> float:
+    """Emit the periodic idle warning and return the next warning deadline."""
+    if idle_warning_s and now >= next_warning:
+        idle_for = now - last_output
+        print(
+            f"[dev] still waiting: no output for {_format_duration(idle_for)} "
+            f"(elapsed {_format_duration(now - start)})"
+        )
+        return now + idle_warning_s
+    return next_warning
+
+
+def _terminate_process_after_idle(
+    process: subprocess.Popen[str],
+    *,
+    idle_for: float,
+    terminate_grace_s: float,
+) -> None:
+    """Terminate a hung process after the configured idle timeout."""
+    print(
+        f"[dev] idle timeout reached after {_format_duration(idle_for)}; "
+        "terminating command...",
+        file=sys.stderr,
+    )
+    process.terminate()
+    try:
+        process.wait(timeout=terminate_grace_s)
+    except subprocess.TimeoutExpired:
+        print("[dev] command ignored terminate; killing now.", file=sys.stderr)
+        process.kill()
+
+
+def _handle_idle_queue_wait(
+    *,
+    output_queue: queue.Queue[str | None],
+    process: subprocess.Popen[str],
+    start: float,
+    last_output: float,
+    next_warning: float,
+    stream_closed: bool,
+    idle_warning_s: float,
+    idle_timeout_s: float,
+    terminate_grace_s: float,
+) -> tuple[bool, bool, bool, float, float]:
+    """Handle a one-second queue wait with idle warning/timeout behavior."""
+    try:
+        line = output_queue.get(timeout=1)
+    except queue.Empty:
+        now = time.monotonic()
+        idle_for = now - last_output
+        next_warning = _handle_idle_warning(
+            now=now,
+            start=start,
+            last_output=last_output,
+            next_warning=next_warning,
+            idle_warning_s=idle_warning_s,
+        )
+        if idle_timeout_s and idle_for >= idle_timeout_s and process.poll() is None:
+            _terminate_process_after_idle(
+                process,
+                idle_for=idle_for,
+                terminate_grace_s=terminate_grace_s,
+            )
+            return False, True, stream_closed, last_output, next_warning
+        if stream_closed and process.poll() is not None:
+            return True, False, stream_closed, last_output, next_warning
+        return False, False, stream_closed, last_output, next_warning
+    if line is None:
+        if process.poll() is not None:
+            return True, False, True, last_output, next_warning
+        return False, False, True, last_output, next_warning
+
+    sys.stdout.write(line)
+    sys.stdout.flush()
+    last_output = time.monotonic()
+    next_warning = last_output + idle_warning_s if idle_warning_s else float("inf")
+    return False, False, stream_closed, last_output, next_warning
+
+
 def _run(
     cmd: list[str],
     env: dict[str, str] | None = None,
@@ -215,17 +323,14 @@ def _run(
     terminate_grace_s = _read_seconds_env("DEV_TERMINATE_GRACE_SECS", 5.0)
     rendered_cmd = shlex.join(str(part) for part in cmd)
 
-    print(f"\n[dev] {label or 'running command'}")
-    print(f"[dev] cwd: {run_cwd}")
-    print(f"[dev] cmd: {rendered_cmd}")
-    if env:
-        env_preview = ", ".join(f"{key}={value}" for key, value in sorted(env.items()))
-        print(f"[dev] env: {env_preview}")
-    print("[dev] output: live")
-    if idle_warning_s:
-        print(f"[dev] idle warning: {_format_duration(idle_warning_s)} without output")
-    if idle_timeout_s:
-        print(f"[dev] idle timeout: {_format_duration(idle_timeout_s)} without output")
+    _print_run_header(
+        rendered_cmd,
+        run_cwd,
+        env,
+        label,
+        idle_warning_s,
+        idle_timeout_s,
+    )
 
     process = subprocess.Popen(
         [str(part) for part in cmd],
@@ -258,49 +363,22 @@ def _run(
     interrupted_for_idle = False
 
     while True:
-        try:
-            line = output_queue.get(timeout=1)
-        except queue.Empty:
-            now = time.monotonic()
-            idle_for = now - last_output
-
-            if idle_warning_s and now >= next_warning:
-                print(
-                    f"[dev] still waiting: no output for {_format_duration(idle_for)} "
-                    f"(elapsed {_format_duration(now - start)})"
-                )
-                next_warning = now + idle_warning_s
-
-            if idle_timeout_s and idle_for >= idle_timeout_s and process.poll() is None:
-                interrupted_for_idle = True
-                print(
-                    f"[dev] idle timeout reached after {_format_duration(idle_for)}; "
-                    "terminating command...",
-                    file=sys.stderr,
-                )
-                process.terminate()
-                try:
-                    process.wait(timeout=terminate_grace_s)
-                except subprocess.TimeoutExpired:
-                    print("[dev] command ignored terminate; killing now.", file=sys.stderr)
-                    process.kill()
-                continue
-
-            if stream_closed and process.poll() is not None:
-                break
+        should_break, timed_out, stream_closed, last_output, next_warning = _handle_idle_queue_wait(
+            output_queue=output_queue,
+            process=process,
+            start=start,
+            last_output=last_output,
+            next_warning=next_warning,
+            stream_closed=stream_closed,
+            idle_warning_s=idle_warning_s,
+            idle_timeout_s=idle_timeout_s,
+            terminate_grace_s=terminate_grace_s,
+        )
+        if timed_out:
+            interrupted_for_idle = True
             continue
-
-        if line is None:
-            stream_closed = True
-            if process.poll() is not None:
-                break
-            continue
-
-        sys.stdout.write(line)
-        sys.stdout.flush()
-        last_output = time.monotonic()
-        if idle_warning_s:
-            next_warning = last_output + idle_warning_s
+        if should_break:
+            break
 
     rc = process.wait()
     reader.join(timeout=1)

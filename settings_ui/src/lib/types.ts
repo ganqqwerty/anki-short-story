@@ -15,9 +15,12 @@ export interface LlmConfig {
   api_key: string;
   model: string;
   prompt_template: string;
+  prompt_card_fields: PromptCardField[];
   max_tokens: number;
   max_prompt_tokens: number;
 }
+
+export type PromptCardField = "word" | "definition" | "sentence" | "again_count";
 
 export interface TtsProviderConfig {
   api_key: string;
@@ -166,6 +169,7 @@ export interface PreviewResultPayload {
 export interface DefaultsLoadedPayload {
   template: string;
   variables: PromptVariable[];
+  card_fields: PromptCardField[];
 }
 
 export interface SaveErrorPayload {

@@ -355,8 +355,8 @@ def _handle_prompt_save_state(
     variables: list[dict[str, Any]] = payload.get("variables", [])
     for var in variables:
         name = var.get("name", "")
-        if name.lower() == "card":
-            error_payload = {"error": 'Variable name "card" is reserved.'}
+        if name.lower() in {"card", "cards", "cards_block"}:
+            error_payload = {"error": f'Variable name "{name}" is reserved.'}
             eval_fn(f"window.onSaveError({json.dumps(error_payload)})")
             return
 
@@ -382,8 +382,13 @@ def _handle_prompt_validate(
     template_str: str = payload.get("template", "")
     variables: list[dict[str, Any]] = payload.get("variables", [])
     variable_names = frozenset(v.get("name", "") for v in variables if v.get("name"))
+    annotated_mode = bool(payload.get("annotated_mode", False))
 
-    validation = validate_template(template_str, prompt_variable_names=variable_names)
+    validation = validate_template(
+        template_str,
+        prompt_variable_names=variable_names,
+        annotated_mode=annotated_mode,
+    )
     result = {
         "valid": validation.valid,
         "message": validation.error_message,
@@ -408,8 +413,17 @@ def _handle_prompt_preview(
 
     template_str: str = payload.get("template", "")
     variables: list[dict[str, Any]] = payload.get("variables", [])
+    preview_config = {
+        "prompt_variables": variables,
+        "annotated_mode": bool(payload.get("annotated_mode", False)),
+        "target_language": payload.get("target_language", ""),
+        "translation_language": payload.get("translation_language", ""),
+        "llm": {
+            "prompt_card_fields": payload.get("prompt_card_fields", []),
+        },
+    }
 
-    rendered, choices = render_prompt_preview(template_str, variables)
+    rendered, choices = render_prompt_preview(template_str, preview_config)
     if rendered is None:
         result = {"error": "Invalid template — could not render.", "prompt_text": None}
     else:
@@ -429,5 +443,6 @@ def _handle_prompt_reset_defaults(eval_fn: Callable[[str], None]) -> None:
 
     template: str = defaults.get("llm", {}).get("prompt_template", "")
     variables: list[dict[str, Any]] = defaults.get("prompt_variables", [])
-    payload = {"template": template, "variables": variables}
+    card_fields: list[str] = defaults.get("llm", {}).get("prompt_card_fields", [])
+    payload = {"template": template, "variables": variables, "card_fields": card_fields}
     eval_fn(f"window.onDefaultsLoaded({json.dumps(payload)})")

@@ -82,6 +82,7 @@
       },
       onDefaultsLoaded: (payload: DefaultsLoadedPayload) => {
         config.llm.prompt_template = payload.template;
+        config.llm.prompt_card_fields = payload.card_fields;
         config.prompt_variables = payload.variables;
       },
     });
@@ -139,10 +140,15 @@
     {:else if activeTab === "prompt"}
       <PromptTab
         template={config.llm.prompt_template}
+        promptCardFields={config.llm.prompt_card_fields}
+        annotatedMode={config.annotated_mode ?? false}
+        targetLanguage={config.target_language ?? ""}
+        translationLanguage={config.translation_language ?? ""}
         variables={config.prompt_variables}
         {validationResult}
         {previewResult}
         onTemplateChange={(t) => { config.llm.prompt_template = t; }}
+        onPromptCardFieldsChange={(fields) => { config.llm.prompt_card_fields = fields; }}
         onVariablesChange={(v) => { config.prompt_variables = v; }}
       />
     {:else if activeTab === "fields"}

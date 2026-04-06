@@ -16,8 +16,8 @@ import uuid
 
 from PyQt6.QtWidgets import QApplication
 
-from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 from e2e.fixtures.annotated_story import make_annotated_fixture_json
+from e2e.helpers import parse_async_done_payload, wait_for_js_condition
 
 ADDON_NUMERIC_ID = "1000000001"
 

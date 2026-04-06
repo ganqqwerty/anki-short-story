@@ -168,6 +168,7 @@ def _build_hobo_state(
     variable_context = build_variable_context(config)
     rendered_prompt = render_story_prompt(
         cards, template_str, extra_context=variable_context,
+        config=config,
     )
 
     if not rendered_prompt:

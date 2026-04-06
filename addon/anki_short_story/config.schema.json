@@ -72,8 +72,19 @@
                 },
                 "prompt_template": {
                     "type": "string",
-                    "description": "Jinja2 template string for the story generation prompt. Available variables: {{ cards }} (list of card objects with card_id, word, definition, sentence), plus any user-defined prompt_variables.",
-                    "examples": ["Create a {{ Story_Genre }} using the following words: {% for card in cards %}{{ card.word }}{% endfor %}"]
+                    "description": "Jinja2 instruction template for story generation. Cards are inserted automatically by the app as an XML block before this template is rendered. Available variables are user-defined prompt_variables and, in annotated mode, {{ target_language }} and {{ translation_language }}.",
+                    "examples": ["Write a {{ Story_Genre }} with a calm tone and a memorable conflict."]
+                },
+                "prompt_card_fields": {
+                    "type": "array",
+                    "description": "Which extracted card fields to include in the XML card block inserted at the beginning of the final prompt.",
+                    "items": {
+                        "type": "string",
+                        "enum": ["word", "definition", "sentence", "again_count"]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "examples": [["word", "sentence"]]
                 },
                 "max_tokens": {
                     "type": "integer",
@@ -88,7 +99,7 @@
                     "examples": [20000]
                 }
             },
-            "required": ["provider", "api_key", "model", "prompt_template", "max_tokens", "max_prompt_tokens"],
+            "required": ["provider", "api_key", "model", "prompt_template", "prompt_card_fields", "max_tokens", "max_prompt_tokens"],
             "additionalProperties": false
         },
         "card_selection": {

@@ -143,9 +143,8 @@ class TestAnnotatedPromptRendering:
         }
         context = build_variable_context(config)
         # Template uses target_language instead of Language
-        template = "Write a story in {{ target_language }}. Cards: {% for c in cards %}{{ c.word }}{% endfor %}"
-        cards = [{"word": "Haus", "definition": "house", "sentence": "", "again_count": 1}]
-        result = render_prompt(cards, template, extra_context=context)
+        template = "Write a story in {{ target_language }}."
+        result = render_prompt([], template, extra_context=context)
         assert result is not None
         assert "German" in result
 

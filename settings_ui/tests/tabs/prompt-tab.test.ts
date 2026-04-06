@@ -12,21 +12,31 @@ import PromptTab from "../../src/tabs/prompt-tab.svelte";
 const pycmd = (globalThis as unknown as Record<string, ReturnType<typeof vi.fn>>)["pycmd"]!;
 
 describe("PromptTab", () => {
+  const baseProps = {
+    promptCardFields: ["word", "sentence"] as const,
+    annotatedMode: false,
+    targetLanguage: "",
+    translationLanguage: "",
+    onPromptCardFieldsChange: vi.fn(),
+  };
+
   it("renders template textarea with initial value", () => {
     render(PromptTab, {
-      template: "Hello {{card.word}}",
+      ...baseProps,
+      template: "Hello {{Genre}}",
       variables: [],
       validationResult: null,
       previewResult: null,
       onTemplateChange: vi.fn(),
       onVariablesChange: vi.fn(),
     });
-    const textarea = screen.getByLabelText(/Prompt Template/i);
-    expect(textarea).toHaveValue("Hello {{card.word}}");
+    const textarea = screen.getByLabelText(/Story Instructions/i);
+    expect(textarea).toHaveValue("Hello {{Genre}}");
   });
 
   it("renders initial variables in the variable list", () => {
     render(PromptTab, {
+      ...baseProps,
       template: "",
       variables: [{ name: "Mood", values: ["happy", "sad"] }],
       validationResult: null,
@@ -40,6 +50,7 @@ describe("PromptTab", () => {
   it("template change triggers promptSaveState after debounce", async () => {
     vi.useFakeTimers();
     render(PromptTab, {
+      ...baseProps,
       template: "",
       variables: [],
       validationResult: null,
@@ -48,7 +59,7 @@ describe("PromptTab", () => {
       onVariablesChange: vi.fn(),
     });
 
-    const textarea = screen.getByLabelText(/Prompt Template/i);
+    const textarea = screen.getByLabelText(/Story Instructions/i);
     await fireEvent.input(textarea, { target: { value: "new template" } });
 
     // Not yet — debounce pending
@@ -68,6 +79,7 @@ describe("PromptTab", () => {
 
   it("Validate button calls promptValidate with current template and variables", async () => {
     render(PromptTab, {
+      ...baseProps,
       template: "My template",
       variables: [{ name: "X", values: ["a"] }],
       validationResult: null,
@@ -85,13 +97,15 @@ describe("PromptTab", () => {
     expect(call).toBeDefined();
     const payload = JSON.parse(
       (call![0] as string).slice("prompt_validate:".length),
-    ) as { template: string; variables: unknown[] };
+    ) as { template: string; variables: unknown[]; prompt_card_fields: string[] };
     expect(payload.template).toBe("My template");
     expect(payload.variables).toEqual([{ name: "X", values: ["a"] }]);
+    expect(payload.prompt_card_fields).toEqual(["word", "sentence"]);
   });
 
   it("Preview button calls promptPreview", async () => {
     render(PromptTab, {
+      ...baseProps,
       template: "Preview me",
       variables: [],
       validationResult: null,
@@ -110,6 +124,7 @@ describe("PromptTab", () => {
 
   it("Reset All button calls promptResetDefaults", async () => {
     render(PromptTab, {
+      ...baseProps,
       template: "",
       variables: [],
       validationResult: null,
@@ -126,6 +141,7 @@ describe("PromptTab", () => {
 
   it("shows validation error when validationResult is invalid", () => {
     render(PromptTab, {
+      ...baseProps,
       template: "bad template",
       variables: [],
       validationResult: { valid: false, message: "Syntax error at line 1" },

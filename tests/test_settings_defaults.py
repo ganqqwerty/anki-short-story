@@ -48,7 +48,13 @@ class TestSettingsDefaults:
     def test_missing_randomize_order_defaults_to_false(self, mock_render, mock_llm):
         """When randomize_order is missing, should preserve card order."""
         mock_render.return_value = "prompt"
-        mock_llm.return_value = _ok_llm_result()
+        captured: dict = {}
+
+        def _capture(prompt, _llm_config):
+            captured["prompt"] = prompt
+            return _ok_llm_result()
+
+        mock_llm.side_effect = _capture
 
         card_data = [{"card_id": i, "word": f"w{i}", "definition": "", "sentence": "", "again_count": "1"}
                      for i in range(10)]
@@ -60,9 +66,12 @@ class TestSettingsDefaults:
         generate_story(col, config, card_data=list(card_data))
 
         # Order should be preserved (default behavior)
-        rendered_cards = mock_render.call_args[0][0]
-        ids = [c["card_id"] for c in rendered_cards]
-        assert ids == list(range(10))
+        words = [
+            line.strip()[6:-7]
+            for line in captured["prompt"].split("<cards>", 1)[1].split("</cards>", 1)[0].splitlines()
+            if "<word>" in line
+        ]
+        assert words == [f"w{i}" for i in range(10)]
 
     @patch("anki_short_story.llm._call_openai")
     def test_missing_llm_provider_defaults_to_openai(self, mock_openai):

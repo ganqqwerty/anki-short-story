@@ -137,36 +137,44 @@ class _ConfigAccessVisitor(ast.NodeVisitor):
             and node.func.attr in CONFIG_LOADER_ATTRS
         )
 
+    def _path_from_boolop(self, node: ast.BoolOp) -> tuple[str, ...] | None:
+        for value in node.values:
+            path = self._path_from_node(value)
+            if path is not None:
+                return path
+        return None
+
+    def _path_from_call(self, node: ast.Call) -> tuple[str, ...] | None:
+        if self._is_root_config_source(node):
+            return ()
+        if not isinstance(node.func, ast.Attribute):
+            return None
+        key = _literal_str(node.args[0]) if node.args else None
+        if node.func.attr != "get" or key is None:
+            return None
+        base = self._path_from_node(node.func.value)
+        if base is None:
+            return None
+        return base + (key,)
+
+    def _path_from_subscript(self, node: ast.Subscript) -> tuple[str, ...] | None:
+        base = self._path_from_node(node.value)
+        key = _literal_str(node.slice)
+        if base is None or key is None:
+            return None
+        return base + (key,)
+
     def _path_from_node(self, node: ast.AST) -> tuple[str, ...] | None:
         if isinstance(node, ast.Name):
             return self._lookup(node.id)
-
         if isinstance(node, ast.BoolOp):
-            for value in node.values:
-                path = self._path_from_node(value)
-                if path is not None:
-                    return path
-            return None
-
+            return self._path_from_boolop(node)
         if isinstance(node, ast.IfExp):
             return self._path_from_node(node.body) or self._path_from_node(node.orelse)
-
-        if self._is_root_config_source(node):
-            return ()
-
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            key = _literal_str(node.args[0]) if node.args else None
-            if node.func.attr == "get" and key is not None:
-                base = self._path_from_node(node.func.value)
-                if base is not None:
-                    return base + (key,)
-
+        if isinstance(node, ast.Call):
+            return self._path_from_call(node)
         if isinstance(node, ast.Subscript):
-            base = self._path_from_node(node.value)
-            key = _literal_str(node.slice)
-            if base is not None and key is not None:
-                return base + (key,)
-
+            return self._path_from_subscript(node)
         return None
 
     def _bind_assignment(self, targets: list[ast.expr], value: ast.AST) -> None:

@@ -23,11 +23,9 @@ class TestLLMSettingsRespected:
     ]
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
-    def test_generate_story_uses_llm_config(self, mock_render, mock_llm):
+    def test_generate_story_uses_llm_config(self, mock_llm):
         """Config dict should be passed to call_llm (not hardcoded values)."""
         captured = {}
-        mock_render.return_value = "rendered prompt"
 
         def _capture(_prompt, llm_config):
             captured["llm_config"] = llm_config
@@ -50,22 +48,17 @@ class TestLLMSettingsRespected:
         assert captured["llm_config"] == config["llm"]
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
-    def test_generate_story_uses_prompt_template(self, mock_render, mock_llm):
-        """Custom prompt template from config should be rendered."""
+    def test_generate_story_uses_prompt_template(self, mock_llm):
+        """Custom prompt template should appear after the backend XML card block."""
         captured = {}
 
-        def _capture(card_data, template, *, extra_context=None):
-            captured["card_data"] = card_data
-            captured["template"] = template
-            captured["extra_context"] = extra_context
-            return "rendered"
+        def _capture(prompt, _llm_config):
+            captured["prompt"] = prompt
+            return LLMResult(content="story")
 
-        mock_render.side_effect = _capture
-        mock_render.return_value = "rendered"
-        mock_llm.return_value = LLMResult(content="story")
+        mock_llm.side_effect = _capture
 
-        custom_template = "Custom template: {% for card in cards %}{{ card.word }}{% endfor %}"
+        custom_template = "Custom instruction: keep the story warm and funny."
         config = {
             "llm": {"api_key": "sk-test", "prompt_template": custom_template}
         }
@@ -73,9 +66,10 @@ class TestLLMSettingsRespected:
 
         generate_story(col, config, card_data=self._CARD_DATA)
 
-        assert captured["template"] == custom_template
-        assert captured["card_data"] == self._CARD_DATA
-        assert captured["extra_context"] == {}
+        assert captured["prompt"].startswith("Here is the list of selected words in XML format:")
+        assert "<word>apple</word>" in captured["prompt"]
+        assert "<sentence>eat an apple</sentence>" in captured["prompt"]
+        assert captured["prompt"].rstrip().endswith(custom_template)
 
     @patch("anki_short_story.llm.call_llm_v2")
     def test_refine_story_uses_llm_config(self, mock_llm):
@@ -115,12 +109,10 @@ class TestCardSelectionSettingsRespected:
     """Test that card selection settings affect data extraction."""
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
-    def test_card_limit_is_respected(self, mock_extract, mock_render, mock_llm):
+    def test_card_limit_is_respected(self, mock_extract, mock_llm):
         """card_selection.limit should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
-        mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
 
         config = {
@@ -135,12 +127,10 @@ class TestCardSelectionSettingsRespected:
         assert mock_extract.call_args[1]["limit"] == 25
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
-    def test_days_back_is_respected(self, mock_extract, mock_render, mock_llm):
+    def test_days_back_is_respected(self, mock_extract, mock_llm):
         """card_selection.days_back should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
-        mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
 
         config = {
@@ -155,12 +145,10 @@ class TestCardSelectionSettingsRespected:
         assert mock_extract.call_args[1]["days_back"] == 7
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
-    def test_strategy_is_respected(self, mock_extract, mock_render, mock_llm):
+    def test_strategy_is_respected(self, mock_extract, mock_llm):
         """card_selection.strategy should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
-        mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
 
         config = {
@@ -175,12 +163,10 @@ class TestCardSelectionSettingsRespected:
         assert mock_extract.call_args[1]["strategy"] == "most_fails_hards"
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
     @patch("anki_short_story.card_strategies.extract_card_data_by_strategy")
-    def test_suspended_is_respected(self, mock_extract, mock_render, mock_llm):
+    def test_suspended_is_respected(self, mock_extract, mock_llm):
         """card_selection.suspended should be passed to extraction."""
         mock_extract.return_value = ([{"card_id": 1, "word": "test"}], [])
-        mock_render.return_value = "prompt"
         mock_llm.return_value = LLMResult(content="story")
 
         config = {
@@ -195,11 +181,15 @@ class TestCardSelectionSettingsRespected:
         assert mock_extract.call_args[1]["suspended"] == "include"
 
     @patch("anki_short_story.llm.call_llm_v2")
-    @patch("anki_short_story.prompt.render_prompt")
-    def test_randomize_order_is_respected(self, mock_render, mock_llm):
+    def test_randomize_order_is_respected(self, mock_llm):
         """randomize_order=true should shuffle cards."""
-        mock_render.return_value = "prompt"
-        mock_llm.return_value = LLMResult(content="story")
+        captured_prompts: list[str] = []
+
+        def _capture(prompt, _llm_config):
+            captured_prompts.append(prompt)
+            return LLMResult(content="story")
+
+        mock_llm.side_effect = _capture
 
         card_data = [{"card_id": i, "word": f"w{i}", "definition": "", "sentence": "", "again_count": "1"}
                      for i in range(20)]
@@ -214,8 +204,14 @@ class TestCardSelectionSettingsRespected:
         orders = set()
         for _ in range(5):
             generate_story(col, config, card_data=list(card_data))
-            rendered_cards = mock_render.call_args[0][0]
-            orders.add(tuple(c["card_id"] for c in rendered_cards))
+            prompt = captured_prompts[-1]
+            cards_section = prompt.split("<cards>", 1)[1].split("</cards>", 1)[0]
+            words_in_order = tuple(
+                line.strip()[6:-7]
+                for line in cards_section.splitlines()
+                if "<word>" in line
+            )
+            orders.add(words_in_order)
 
         assert len(orders) > 1, "Expected different card orders when randomize_order=True"
 

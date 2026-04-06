@@ -1,0 +1,178 @@
+"""Tests for the shared prompt pipeline."""
+
+from __future__ import annotations
+
+import logging
+from unittest.mock import patch
+
+from anki_short_story.prompt_pipeline import annotated_mode, normal_mode
+from anki_short_story.prompt_pipeline.core import (
+    assemble_preview_prompt,
+    assemble_story_prompt,
+)
+from anki_short_story.prompt_pipeline.xml_cards import (
+    build_cards_xml,
+    get_prompt_card_fields,
+)
+
+
+def test_build_cards_xml_includes_selected_fields_and_escapes() -> None:
+    cards_xml = build_cards_xml(
+        [
+            {
+                "word": "Haus & Hof",
+                "definition": "home <place>",
+                "sentence": "Das ist ein Haus.",
+                "again_count": "2",
+            }
+        ],
+        ["word", "definition"],
+    )
+
+    assert "<word>Haus &amp; Hof</word>" in cards_xml
+    assert "<definition>home &lt;place&gt;</definition>" in cards_xml
+    assert "<sentence>" not in cards_xml
+    assert "<again_count>" not in cards_xml
+
+
+def test_get_prompt_card_fields_falls_back_to_defaults() -> None:
+    fields = get_prompt_card_fields({"llm": {"prompt_card_fields": ["bogus"]}})
+    assert fields == ["word", "sentence"]
+
+
+@patch("anki_short_story.prompt.render_prompt")
+def test_assemble_story_prompt_orders_xml_before_instructions(mock_render) -> None:
+    mock_render.return_value = "Rendered instructions"
+
+    assembled = assemble_story_prompt(
+        [{"card_id": 1, "word": "apple", "sentence": "Eat an apple.", "definition": "fruit", "again_count": "3"}],
+        {
+            "llm": {
+                "prompt_template": "Write a vivid story.",
+                "prompt_card_fields": ["word", "sentence"],
+            }
+        },
+        normal_mode,
+    )
+
+    assert assembled is not None
+    assert assembled.prompt.startswith("Here is the list of selected words in XML format:\n<cards>")
+    assert "<word>apple</word>" in assembled.prompt
+    assert "<sentence>Eat an apple.</sentence>" in assembled.prompt
+    assert assembled.prompt.endswith("Rendered instructions")
+    assert assembled.changes == []
+
+
+@patch("anki_short_story.prompt.render_prompt")
+def test_assemble_story_prompt_rejects_legacy_card_references(mock_render) -> None:
+    mock_render.return_value = "should not be used"
+
+    assembled = assemble_story_prompt(
+        [{"card_id": 1, "word": "apple"}],
+        {"llm": {"prompt_template": "{% for card in cards %}{{ card.word }}{% endfor %}"}},
+        normal_mode,
+    )
+
+    assert assembled is None
+
+
+@patch("anki_short_story.prompt.render_prompt")
+def test_assemble_preview_prompt_appends_annotated_suffix(mock_render) -> None:
+    mock_render.return_value = "Use a gentle tone in German."
+
+    assembled = assemble_preview_prompt(
+        "Use {{ target_language }} naturally.",
+        {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {"prompt_card_fields": ["word"]},
+        },
+        annotated_mode,
+    )
+
+    assert assembled is not None
+    assert assembled.prompt.startswith("Here is the list of selected words in XML format:\n<cards>")
+    assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in assembled.prompt
+    assert "BEGIN_SELECTED_CARDS_JSON" in assembled.prompt
+    assert "German" in assembled.prompt
+    assert "English" in assembled.prompt
+
+
+@patch("anki_short_story.prompt.render_prompt")
+def test_assemble_story_prompt_annotated_respects_selected_fields(mock_render) -> None:
+    mock_render.return_value = "Rendered instructions"
+
+    assembled = assemble_story_prompt(
+        [
+            {
+                "card_id": 1,
+                "word": "Haus",
+                "sentence": "Das ist ein Haus.",
+                "definition": "house",
+                "again_count": "3",
+            }
+        ],
+        {
+            "annotated_mode": True,
+            "target_language": "German",
+            "translation_language": "English",
+            "llm": {
+                "prompt_template": "Write a calm story.",
+                "prompt_card_fields": ["definition"],
+            },
+        },
+        annotated_mode,
+    )
+
+    assert assembled is not None
+    assert "<definition>house</definition>" in assembled.prompt
+    assert "<word>Haus</word>" not in assembled.prompt
+    assert "<sentence>Das ist ein Haus.</sentence>" not in assembled.prompt
+    assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in assembled.prompt
+    assert "BEGIN_SELECTED_CARDS_JSON" in assembled.prompt
+
+
+@patch("anki_short_story.prompt.render_prompt")
+def test_assemble_preview_prompt_normal_has_no_annotated_suffix(mock_render) -> None:
+    mock_render.return_value = "Keep it light."
+
+    assembled = assemble_preview_prompt(
+        "Keep it light.",
+        {"llm": {"prompt_card_fields": ["word"]}},
+        normal_mode,
+    )
+
+    assert assembled is not None
+    assert "<cards>" in assembled.prompt
+    assert "SYSTEM ANNOTATED MODE REQUIREMENTS" not in assembled.prompt
+
+
+def test_normal_mode_has_no_suffix() -> None:
+    assert normal_mode.build_suffix() == ("", [])
+
+
+def test_annotated_mode_process_response_returns_story_and_card_map() -> None:
+    content = (
+        '{"paragraphs":[{"sentences":[{"original":"Haus.","translation":"House.",'
+        '"tokens":[{"word":"Haus","pos":"NOUN","translation":"house","lemma":"Haus","ipa":null,'
+        '"group":null,"card_id":1,"space_after":false},{"word":".","pos":"PUNCT","translation":null,'
+        '"lemma":null,"ipa":null,"group":null,"card_id":null,"space_after":false}],"groups":[]}]}]}'
+    )
+    logger = logging.getLogger("test")
+
+    story, prompt, error, truncated, story_data, card_map = annotated_mode.process_annotated_response(
+        content,
+        "prompt text",
+        False,
+        [{"card_id": 1, "word": "Haus", "definition": "house", "sentence": "Das ist ein Haus."}],
+        logger,
+    )
+
+    assert story == "Haus."
+    assert prompt == "prompt text"
+    assert error is None
+    assert truncated is False
+    assert story_data is not None
+    assert card_map is not None
+    assert card_map[1]["word"] == "Haus"
