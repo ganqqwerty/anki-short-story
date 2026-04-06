@@ -421,7 +421,11 @@ class TestStoryAsyncOperations:
         assert result["story_text"] == "Annotated story"
         assert result["card_map"] == card_map
         assert result["conversation"] == [
-            {"role": "user", "content": "Prompt text"},
+            {
+                "role": "user",
+                "content": "Prompt text",
+                "visible_cards": [{"card_id": 1, "word": "Haus", "definition": "", "sentence": ""}],
+            },
             {"role": "assistant", "content": "Annotated story"},
         ]
         assert result["truncated"] is True

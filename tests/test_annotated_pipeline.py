@@ -221,5 +221,5 @@ class TestAnnotatedPipeline:
         assert "Create a story in German." in sent_prompt
         assert "story-word" not in sent_prompt
         assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in sent_prompt
-        assert "Selected cards with authoritative ids" in sent_prompt
+        assert "Selected cards with authoritative ids" not in sent_prompt
         assert sent_config["structured_output"]["schema"]["type"] == "object"

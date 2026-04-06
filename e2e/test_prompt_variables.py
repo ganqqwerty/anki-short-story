@@ -413,8 +413,8 @@ class TestPromptModesEndToEnd:
         assert "<word>Wort0</word>" in visible_prompt
         assert "<sentence>" not in visible_prompt
         assert "<definition>" not in visible_prompt
-        assert '"sentence": "Satz0"' in suffix
-        assert '"definition": "Definition0"' in suffix
+        assert '"sentence": "Satz0"' not in suffix
+        assert '"definition": "Definition0"' not in suffix
 
         dialog.close()
         QApplication.processEvents()

@@ -73,7 +73,7 @@
                 "prompt_template": {
                     "type": "string",
                     "description": "Jinja2 instruction template for story generation. Cards are inserted automatically by the app as an XML block before this template is rendered. Active prompt_variables are appended automatically after the rendered instructions. Available template variables are user-defined prompt_variables plus {{ target_language }} and {{ translation_language }} from Settings -> Prompt.",
-                    "examples": ["Write a {{ Story_Genre }} with a calm tone and a memorable conflict."]
+                    "examples": ["Write a {{ Genre }} with a calm tone and a memorable conflict."]
                 },
                 "prompt_card_fields": {
                     "type": "array",
@@ -229,14 +229,14 @@
         },
         "prompt_variables": {
             "type": "array",
-            "description": "User-defined variables injected into the Jinja2 prompt template. On each generation, one value per variable is chosen randomly. Variables marked use_in_prompt are also appended automatically to the final prompt in a backend-owned directions block. Variable names with spaces are converted to underscores in the template (e.g. 'Story Genre' becomes {{ Story_Genre }}).",
+            "description": "User-defined variables injected into the Jinja2 prompt template. On each generation, one value per variable is chosen randomly. Variables marked use_in_prompt are also appended automatically to the final prompt in a backend-owned directions block. Variable names with spaces are converted to underscores in the template (e.g. 'Main Subject' becomes {{ Main_Subject }}).",
             "items": {
                 "type": "object",
                 "properties": {
                     "name": {
                         "type": "string",
                         "description": "Variable name. Used as-is in the template (spaces become underscores).",
-                        "examples": ["Story_Genre", "Target_Audience", "Vibe"]
+                        "examples": ["Genre", "Target_Audience", "Vibe"]
                     },
                     "values": {
                         "type": "array",
@@ -256,7 +256,7 @@
             },
             "examples": [
                 [
-                    {"name": "Story_Genre", "values": ["short story", "mystery story"], "use_in_prompt": true},
+                    {"name": "Genre", "values": ["short story", "mystery story"], "use_in_prompt": true},
                     {"name": "Target_Audience", "values": ["adult learners"], "use_in_prompt": false}
                 ]
             ]

@@ -56,7 +56,7 @@ class TestValidTemplates:
         assert result.warnings == []
 
     def test_default_template_validates(self) -> None:
-        result = validate_template(DEFAULT_TEMPLATE)
+        result = validate_template(DEFAULT_TEMPLATE, prompt_variable_names=frozenset({"Genre"}))
         assert result.valid is True
         assert result.warnings == []
 

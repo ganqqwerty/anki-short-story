@@ -375,9 +375,9 @@ def generate_story(
 
 def refine_story(
     config: dict,
-    conversation: list[dict[str, str]],
+    conversation: list[dict[str, Any]],
     tweak_prompt: str,
-) -> tuple[str | None, list[dict[str, str]] | None, str | None, bool]:
+) -> tuple[str | None, list[dict[str, Any]] | None, str | None, bool]:
     """Refine an existing story by appending a tweak prompt to the conversation.
 
     Args:
@@ -403,7 +403,16 @@ def refine_story(
     logger.info("Refining story with tweak: %.50s", tweak_prompt)
 
     # Build updated conversation with the tweak prompt
-    messages = list(conversation) + [{"role": "user", "content": tweak_prompt}]
+    base_conversation = list(conversation)
+    messages = [
+        {
+            "role": str(message.get("role", "user")),
+            "content": str(message.get("content", "")),
+        }
+        for message in base_conversation
+    ]
+    updated_conversation = base_conversation + [{"role": "user", "content": tweak_prompt}]
+    messages.append({"role": "user", "content": tweak_prompt})
 
     conversation_error = _conversation_length_error(messages, llm_config)
     if conversation_error is not None:
@@ -411,10 +420,10 @@ def refine_story(
 
     visible_cards: list[dict[str, Any]] = []
     if config.get("annotated_mode"):
-        visible_cards = extract_visible_cards_from_conversation(conversation, logger)
+        visible_cards = extract_visible_cards_from_conversation(base_conversation, logger)
         if not visible_cards:
             logger.warning(
-                "refine_story: no visible-card metadata recovered from prompt before generation; "
+                "refine_story: no visible-card metadata recovered from conversation before generation; "
                 "card relinking may be incomplete",
             )
         result = call_annotated_llm_with_retry(
@@ -449,19 +458,19 @@ def refine_story(
         if parse_error:
             return None, None, parse_error, False
 
-        messages.append({"role": "assistant", "content": refined_story or ""})
+        updated_conversation.append({"role": "assistant", "content": refined_story or ""})
         logger.info(
             "Story refinement completed: %d chars, truncated=%s",
             len(refined_story or ""),
             result.truncated,
         )
-        return refined_story, messages, None, result.truncated
+        return refined_story, updated_conversation, None, result.truncated
 
     # Append assistant response to conversation
-    messages.append({"role": "assistant", "content": result.content})
+    updated_conversation.append({"role": "assistant", "content": result.content})
 
     logger.info("Story refinement completed: %d chars, truncated=%s", len(result.content), result.truncated)
-    return result.content, messages, None, result.truncated
+    return result.content, updated_conversation, None, result.truncated
 
 
 def render_story_prompt(

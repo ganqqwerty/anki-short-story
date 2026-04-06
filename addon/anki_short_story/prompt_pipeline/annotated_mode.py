@@ -13,8 +13,7 @@ from ..annotated_validation import sanitize_annotated_response
 from ..card_linker import build_card_map, resolve_card_links
 
 _LEGACY_LINKS_MARKER = "\n\nLinks formation:"
-CARD_JSON_START = "BEGIN_SELECTED_CARDS_JSON"
-CARD_JSON_END = "END_SELECTED_CARDS_JSON"
+_VISIBLE_CARDS_KEY = "visible_cards"
 ANNOTATED_MIN_MAX_TOKENS = 4000
 ANNOTATED_AUTO_MAX_TOKENS_CAP = 12000
 ANNOTATED_RETRY_MIN_MAX_TOKENS = 8000
@@ -40,15 +39,7 @@ def build_suffix(
 ) -> tuple[str, list[str]]:
     """Return the authoritative annotated-mode suffix."""
     pos_values = ", ".join(sorted(VALID_POS_TAGS))
-    prompt_card_data = [
-        {
-            "card_id": card["card_id"],
-            "word": card.get("word", ""),
-            "definition": card.get("definition", ""),
-            "sentence": card.get("sentence", ""),
-        }
-        for card in card_data
-    ]
+    del card_data
 
     suffix = (
         "\n\nSYSTEM ANNOTATED MODE REQUIREMENTS\n"
@@ -72,11 +63,7 @@ def build_suffix(
         "- Keep token and group translations concise, usually 1-3 words.\n"
         "- Honor the requested story length and paragraph count. If space is tight, prefer null optional metadata and concise translations before shortening the story itself.\n"
         "- Preserve source card_id on every token or grouped realization derived from a selected card.\n"
-        "- Use groups for separable verbs or multi-word expressions when needed.\n"
-        "Selected cards with authoritative ids:\n"
-        f"{CARD_JSON_START}\n"
-        f"{json.dumps(prompt_card_data, ensure_ascii=False)}\n"
-        f"{CARD_JSON_END}"
+        "- Use groups for separable verbs or multi-word expressions when needed."
     )
     return suffix, ["appended_annotated_suffix"]
 
@@ -212,43 +199,39 @@ def call_annotated_llm_with_retry(
 
 
 def extract_visible_cards_from_conversation(
-    conversation: list[dict[str, str]],
+    conversation: list[dict[str, Any]],
     logger: logging.Logger,
 ) -> list[dict[str, Any]]:
-    """Recover visible card metadata from the original annotated prompt."""
+    """Recover visible card metadata from hidden conversation payload state."""
     if not conversation:
         return []
 
-    prompt = conversation[0].get("content", "")
-    if CARD_JSON_START not in prompt or CARD_JSON_END not in prompt:
-        return []
-
-    raw_block = prompt.split(CARD_JSON_START, 1)[1].split(CARD_JSON_END, 1)[0].strip()
-    try:
-        data = json.loads(raw_block)
-    except json.JSONDecodeError:
-        logger.warning("refine_story: failed to parse visible-card JSON from prompt")
-        return []
-
-    if not isinstance(data, list):
-        return []
-
-    visible_cards: list[dict[str, Any]] = []
-    for item in data:
-        if not isinstance(item, dict):
+    for message in conversation:
+        data = message.get(_VISIBLE_CARDS_KEY)
+        if data is None:
             continue
-        card_id = item.get("card_id")
-        if not isinstance(card_id, int):
-            continue
-        visible_cards.append(
-            {
-                "card_id": card_id,
-                "word": item.get("word", ""),
-                "definition": item.get("definition", ""),
-                "sentence": item.get("sentence", ""),
-            }
-        )
-    return visible_cards
+        if not isinstance(data, list):
+            logger.warning("refine_story: visible-card metadata is not a list")
+            return []
+
+        visible_cards: list[dict[str, Any]] = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            card_id = item.get("card_id")
+            if not isinstance(card_id, int):
+                continue
+            visible_cards.append(
+                {
+                    "card_id": card_id,
+                    "word": item.get("word", ""),
+                    "definition": item.get("definition", ""),
+                    "sentence": item.get("sentence", ""),
+                }
+            )
+        return visible_cards
+
+    return []
 
 
 def _annotated_json_error(

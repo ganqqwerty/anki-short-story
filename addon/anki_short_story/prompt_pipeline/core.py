@@ -10,7 +10,7 @@ from .template_contract import get_template_reference_errors
 from .types import PromptAssemblyResult
 from .xml_cards import build_cards_xml, get_prompt_card_fields, get_sample_cards
 
-DEFAULT_PROMPT_TEMPLATE = """Write a natural, engaging short story that helps a language learner remember the selected words.
+DEFAULT_PROMPT_TEMPLATE = """Write a natural, engaging short {{ Genre }} in {{ target_language }} that helps a language learner that knows {{ translation_language }} remember the selected words.
 Use the selected words naturally in context instead of forcing them into a list.
 Keep the wording clear, the plot coherent, and the language approachable for learners.
 

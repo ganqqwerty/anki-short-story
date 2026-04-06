@@ -35,8 +35,6 @@ HOBO_PROMPT_CONSUMERS = {
 }
 STRUCTURED_OUTPUT_MARKERS = (
     '"structured_output"',
-    "BEGIN_SELECTED_CARDS_JSON",
-    "END_SELECTED_CARDS_JSON",
 )
 SHARED_PROMPT_SECTION_MARKERS = (
     "Here is the list of selected words in XML format:",

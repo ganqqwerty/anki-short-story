@@ -277,8 +277,20 @@ def _op_generate_story(
             'Increase "Max tokens" in Settings \u2192 AI tab.</p>'
         )
 
+    conversation_user_message: dict[str, Any] = {"role": "user", "content": prompt or ""}
+    if config.get("annotated_mode"):
+        conversation_user_message["visible_cards"] = [
+            {
+                "card_id": card["card_id"],
+                "word": card.get("word", ""),
+                "definition": card.get("definition", ""),
+                "sentence": card.get("sentence", ""),
+            }
+            for card in (fetched_card_data or [])
+        ]
+
     conversation = [
-        {"role": "user", "content": prompt or ""},
+        conversation_user_message,
         {"role": "assistant", "content": story or ""},
     ]
 

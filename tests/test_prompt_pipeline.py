@@ -95,7 +95,7 @@ def test_assemble_preview_prompt_appends_annotated_suffix(mock_render) -> None:
     assert assembled is not None
     assert assembled.prompt.startswith("Here is the list of selected words in XML format:\n<cards>")
     assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in assembled.prompt
-    assert "BEGIN_SELECTED_CARDS_JSON" in assembled.prompt
+    assert "Selected cards with authoritative ids" not in assembled.prompt
     assert "German" in assembled.prompt
     assert "English" in assembled.prompt
 
@@ -131,7 +131,7 @@ def test_assemble_story_prompt_annotated_respects_selected_fields(mock_render) -
     assert "<word>Haus</word>" not in assembled.prompt
     assert "<sentence>Das ist ein Haus.</sentence>" not in assembled.prompt
     assert "SYSTEM ANNOTATED MODE REQUIREMENTS" in assembled.prompt
-    assert "BEGIN_SELECTED_CARDS_JSON" in assembled.prompt
+    assert "Selected cards with authoritative ids" not in assembled.prompt
 
 
 @patch("anki_short_story.prompt.render_prompt")
@@ -260,3 +260,34 @@ def test_annotated_mode_process_response_returns_story_and_card_map() -> None:
     assert story_data is not None
     assert card_map is not None
     assert card_map[1]["word"] == "Haus"
+
+
+def test_extract_visible_cards_from_conversation_reads_hidden_metadata() -> None:
+    logger = logging.getLogger("test")
+
+    visible_cards = annotated_mode.extract_visible_cards_from_conversation(
+        [
+            {
+                "role": "user",
+                "content": "prompt",
+                "visible_cards": [
+                    {
+                        "card_id": 1,
+                        "word": "Haus",
+                        "definition": "house",
+                        "sentence": "Das ist ein Haus.",
+                    }
+                ],
+            }
+        ],
+        logger,
+    )
+
+    assert visible_cards == [
+        {
+            "card_id": 1,
+            "word": "Haus",
+            "definition": "house",
+            "sentence": "Das ist ein Haus.",
+        }
+    ]

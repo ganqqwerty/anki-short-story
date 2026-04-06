@@ -266,8 +266,8 @@ class TestGenerateStory:
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
-    def test_annotated_mode_keeps_hidden_card_json_but_filters_visible_xml(self, mock_render, mock_llm):
-        """Annotated mode should filter the shared XML block while preserving hidden ids."""
+    def test_annotated_mode_filters_visible_xml_without_hidden_prompt_card_json(self, mock_render, mock_llm):
+        """Annotated mode should filter the shared XML block without appending hidden card JSON."""
         captured: dict = {}
         mock_render.return_value = "short prompt"
 
@@ -318,7 +318,7 @@ class TestGenerateStory:
         assert "<definition>a fruit</definition>" in captured["prompt"]
         assert "<word>apple</word>" not in captured["prompt"]
         assert "<sentence>eat an apple</sentence>" not in captured["prompt"]
-        assert '"card_id": 1' in captured["prompt"]
+        assert "Selected cards with authoritative ids" not in captured["prompt"]
         assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
 
     @patch("anki_short_story.llm.call_llm_v2")
@@ -782,12 +782,15 @@ class TestRefineStory:
         conversation = [
             {
                 "role": "user",
-                "content": (
-                    "annotated prompt with suffix\n"
-                    "BEGIN_SELECTED_CARDS_JSON\n"
-                    '[{"card_id": 1, "word": "Hallo", "definition": "hello", "sentence": "Hallo."}]\n'
-                    "END_SELECTED_CARDS_JSON"
-                ),
+                "content": "annotated prompt",
+                "visible_cards": [
+                    {
+                        "card_id": 1,
+                        "word": "Hallo",
+                        "definition": "hello",
+                        "sentence": "Hallo.",
+                    }
+                ],
             },
             {"role": "assistant", "content": "plain story"},
         ]
@@ -797,8 +800,10 @@ class TestRefineStory:
         assert error is None
         assert story == "Hallo."
         assert captured["llm_config"]["structured_output"]["schema"]["type"] == "object"
+        assert captured["messages"][0] == {"role": "user", "content": "annotated prompt"}
         assert captured["messages"][-1] == {"role": "user", "content": "Make it shorter"}
         assert conv[-1] == {"role": "assistant", "content": "Hallo."}
+        assert conv[0]["visible_cards"][0]["card_id"] == 1
 
     @patch("anki_short_story.llm.call_llm_v2")
     def test_annotated_refine_retries_once_on_truncation(self, mock_llm):
@@ -845,12 +850,15 @@ class TestRefineStory:
         conversation = [
             {
                 "role": "user",
-                "content": (
-                    "annotated prompt with suffix\n"
-                    "BEGIN_SELECTED_CARDS_JSON\n"
-                    '[{"card_id": 1, "word": "Hallo", "definition": "hello", "sentence": "Hallo."}]\n'
-                    "END_SELECTED_CARDS_JSON"
-                ),
+                "content": "annotated prompt",
+                "visible_cards": [
+                    {
+                        "card_id": 1,
+                        "word": "Hallo",
+                        "definition": "hello",
+                        "sentence": "Hallo.",
+                    }
+                ],
             },
             {"role": "assistant", "content": "plain story"},
         ]
