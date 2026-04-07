@@ -1,12 +1,14 @@
-Audit and update documentation files (CLAUDE.md, ARCHITECTURE.md, TESTING.md, CONFIG_SCHEMA.md, WEBVIEW_AND_TEMPLATES.md) to match the current state of the codebase.
+Audit and update documentation files (`AGENTS.md`, `ARCHITECTURE.md`, `TESTING.md`, `CONFIG_SCHEMA.md`, `WEBVIEW_AND_TEMPLATES.md`, `DEVELOPMENT.md`) to match the current state of the codebase.
 
 ## What to sync
 
-### CLAUDE.md
-- **Layout — addon files**: every `.py` file in `addon/anki_short_story/` must be listed with a short description. Read the actual directory to get the truth.
-- **Layout — `settings/` package**: every `.py` file in `addon/anki_short_story/settings/` (excluding `auto_mapping/`) must be listed.
-- **Layout — `tests/test_architecture/`**: list only test files that actually exist; update the rule count (e.g. "14 active rules: 1, 4–7, 9–14").
-- **Pointers**: verify that pointer sections (Templates & WebView, Config Schema, Anki API source, GitNexus MCP) link to files that exist and are up-to-date.
+### AGENTS.md
+- **Workflow helpers**: keep the Claude Code slash commands and Codex skill names aligned (`/doc-maintain` + `$doc-maintain`, `/test` + `$test`, `/add-dep` + `$add-dep`).
+- **Layout table**: verify directory rows match what actually exists, including `.claude/commands/` and `.codex/skills/`.
+- **Key facts**: verify Anki version, Python version, symlink path, and add-on id are still correct.
+- **Pointers**: verify that pointer sections (Templates & WebView, Config Schema, Anki API source) link to files that exist and are up-to-date.
+- **Testing section**: keep the command table aligned with `scripts/dev.py`, and preserve the rule that a feature is not complete until `python3 scripts/dev.py test-e2e` passes.
+- **GitNexus section**: keep the repo stats, resources, and repo-local Claude Code GitNexus skill paths current.
 
 ### CONFIG_SCHEMA.md
 - **Config Structure**: must match the top-level keys and nested structure of `addon/anki_short_story/config.json` exactly — no missing sections, no legacy keys.
@@ -17,7 +19,7 @@ Audit and update documentation files (CLAUDE.md, ARCHITECTURE.md, TESTING.md, CO
 - **Story Generator Architecture**: must match current entry points and dialog class names.
 
 ### ARCHITECTURE.md
-- **Module Responsibilities**: every module listed in CLAUDE.md Layout must have an entry here describing its public API and purpose.
+- **Module Responsibilities**: every module documented in the repo structure should have an entry here describing its public API and purpose.
 - **Config Structure**: same sync requirement as CONFIG_SCHEMA.md.
 - **Hooks Used**: list every hook registered in `__init__.py` with its handler and purpose.
 - **Import-linter contracts table**: contract names must match `pyproject.toml` `[tool.importlinter]` exactly (`grep name =` to verify).
@@ -66,3 +68,4 @@ Audit and update documentation files (CLAUDE.md, ARCHITECTURE.md, TESTING.md, CO
    - `"period"` as a config key (legacy, replaced by `days_back`)
    - Old contract names: `pure-and-bridge-no-upper-layers`, `bridge-py-no-sibling-tabs`
    - `setModal(True)` / "Dialog is modal" claims (dialog uses `setModal(False)`)
+   - Large duplicated guidance blocks reappearing in `CLAUDE.md` instead of pointing to `AGENTS.md`

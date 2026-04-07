@@ -1,4 +1,4 @@
-Run the full quality-control suite and report results with coverage analysis.
+Run the full quality-control suite and report results with coverage analysis. If the work changes a feature, include e2e verification because a feature is not complete until `python3 scripts/dev.py test-e2e` passes.
 
 ## Setup
 
@@ -101,6 +101,14 @@ sonar start    # or: brew services start sonar
 
 Wait ~30s for it to become ready, then re-run `sonar-scanner`. Results: http://localhost:9000/dashboard?id=anki-short-story
 
+### 13. E2E tests
+
+```bash
+python3 scripts/dev.py test-e2e 2>&1
+```
+
+This is required for feature completeness. If the user asked for a lighter-weight check instead of full feature verification, still report clearly that e2e was skipped and the work is not fully validated.
+
 ## Coverage analysis
 
 After collecting the coverage output from step 7, read the uncovered lines from the source files and classify each uncovered region:
@@ -141,6 +149,7 @@ After all steps complete, produce a summary in this format:
 | svelte tests | PASS / FAIL / skipped | brief note |
 | coverage | XX% | brief note |
 | sonar-scanner | PASS / FAIL / skipped | brief note |
+| e2e | PASS / FAIL / skipped | brief note |
 
 ### Failures requiring action
 <for each failing check, list the specific errors and which file/line they are in>
@@ -165,9 +174,8 @@ After all steps complete, produce a summary in this format:
 <prioritised list of what to fix first, then what to test next>
 ```
 
-If all checks pass, say so clearly at the top.
+If all checks pass, say so clearly at the top. Also state explicitly whether e2e passed, because feature completeness depends on it.
 
 ## Note
 
-E2E tests are excluded (they need the full Anki runtime with Qt event loop, ~4s startup).
-Run separately: `python3 scripts/dev.py test-e2e`
+E2E tests need the full Anki runtime with the Qt event loop and can take longer than the rest of the QC suite, but they are still required before calling a feature complete.
