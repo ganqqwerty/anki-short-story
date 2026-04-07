@@ -4,9 +4,16 @@
   interface Props {
     prompt: string;
     isLoading: boolean;
+    title?: string;
+    copyLabel?: string;
   }
 
-  let { prompt, isLoading }: Props = $props();
+  let {
+    prompt,
+    isLoading,
+    title = "Your prompt:",
+    copyLabel = "Copy Prompt to Clipboard",
+  }: Props = $props();
   let copied = $state(false);
 
   async function copyToClipboard(): Promise<void> {
@@ -34,7 +41,7 @@
 
 <div class="mb-4">
   <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-    Your prompt:
+    {title}
   </p>
   {#if isLoading}
     <div class="flex h-40 items-center justify-center rounded-lg border border-gray-300 bg-gray-50 dark:border-gray-600 dark:bg-gray-800">
@@ -57,7 +64,7 @@
     {#if copied}
       Copied!
     {:else}
-      Copy Prompt to Clipboard
+      {copyLabel}
     {/if}
   </button>
 </div>

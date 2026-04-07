@@ -16,7 +16,9 @@ function makeInitialState(overrides?: Partial<StoryInitialState>): StoryInitialS
     config: {
       card_view_mode: "compact",
       clickable_words: true,
+      debug_mode: false,
       tts_configured: false,
+      tts_auto_generate: false,
       card_selection: { strategy: "most_fails", days_back: 0, suspended: "exclude", limit: 10, randomize_order: true },
     },
     hobo_mode: { active: false, reason: "", prompt: "", provider_urls: [], prompt_too_long: false, prompt_length: 0, video_url: "" },

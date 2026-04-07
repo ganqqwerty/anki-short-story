@@ -13,6 +13,7 @@ from anki_short_story.story_service import (
     build_variable_context,
     generate_story,
     get_card_data_by_ids,
+    get_last_raw_llm_answer,
     get_last_visible_cards,
     refine_story,
     render_prompt_preview,
@@ -182,6 +183,7 @@ class TestGenerateStory:
         assert prompt.startswith("Here is the list of selected words in XML format:")
         assert prompt.endswith("rendered prompt")
         assert error is None
+        assert get_last_raw_llm_answer() == "Once upon a time there was an apple."
 
     @patch("anki_short_story.llm.call_llm_v2")
     @patch("anki_short_story.prompt.render_prompt")
@@ -737,6 +739,7 @@ class TestRefineStory:
 
         assert story == "A shorter story."
         assert error is None
+        assert get_last_raw_llm_answer() == "A shorter story."
 
     @patch("anki_short_story.llm.call_llm_v2")
     def test_appends_tweak_to_conversation(self, mock_llm):

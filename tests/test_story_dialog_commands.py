@@ -373,6 +373,7 @@ class TestStoryAsyncOperations:
             ) as mock_generate,
             patch("anki_short_story.story_service.get_last_story_data", return_value=None),
             patch("anki_short_story.story_service.get_last_card_map", return_value=None),
+            patch("anki_short_story.story_service.get_last_raw_llm_answer", return_value="Raw story answer"),
         ):
             result = _op_generate_story({"card_ids": [1]}, progress_fn, deck_id=77)
 
@@ -383,6 +384,7 @@ class TestStoryAsyncOperations:
                 {"role": "assistant", "content": "Story text"},
             ],
             "truncated": False,
+            "raw_llm_answer": "Raw story answer",
         }
         mock_get_cards.assert_called_once_with(mw.col, {"annotated_mode": False}, [1])
         mock_generate.assert_called_once_with(
@@ -413,10 +415,12 @@ class TestStoryAsyncOperations:
             ),
             patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
             patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
+            patch("anki_short_story.story_service.get_last_raw_llm_answer", return_value='{"paragraphs":[]}'),
         ):
             result = _op_generate_story({"card_ids": [1]}, progress_fn, deck_id=77)
 
         assert result["annotated"] is True
+        assert result["raw_llm_answer"] == '{"paragraphs":[]}'
         assert result["story_data"] == story_data
         assert result["story_text"] == "Annotated story"
         assert result["card_map"] == card_map
@@ -450,6 +454,7 @@ class TestStoryAsyncOperations:
             patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
             patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
             patch("anki_short_story.story_service.get_last_visible_cards", return_value=visible_cards),
+            patch("anki_short_story.story_service.get_last_raw_llm_answer", return_value='{"paragraphs":[]}'),
         ):
             result = _op_generate_story({}, progress_fn, deck_id=77)
 
@@ -480,6 +485,7 @@ class TestStoryAsyncOperations:
             ) as mock_refine,
             patch("anki_short_story.story_service.get_last_story_data", return_value=None),
             patch("anki_short_story.story_service.get_last_card_map", return_value=None),
+            patch("anki_short_story.story_service.get_last_raw_llm_answer", return_value="Raw tweak answer"),
         ):
             result = _op_tweak_story(
                 {"conversation": conversation, "tweak_prompt": "More suspense"},
@@ -491,6 +497,7 @@ class TestStoryAsyncOperations:
             "story": "New story",
             "conversation": updated_conversation,
             "truncated": False,
+            "raw_llm_answer": "Raw tweak answer",
         }
         mock_refine.assert_called_once_with(
             {"annotated_mode": False},
@@ -515,6 +522,7 @@ class TestStoryAsyncOperations:
             ),
             patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
             patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
+            patch("anki_short_story.story_service.get_last_raw_llm_answer", return_value='{"updated":true}'),
         ):
             result = _op_tweak_story(
                 {
@@ -526,6 +534,7 @@ class TestStoryAsyncOperations:
             )
 
         assert result["annotated"] is True
+        assert result["raw_llm_answer"] == '{"updated":true}'
         assert result["story_data"] == story_data
         assert result["story_text"] == "Updated annotated story"
         assert result["card_map"] == card_map

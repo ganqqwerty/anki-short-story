@@ -72,7 +72,7 @@ describe("ParamsTab", () => {
     expect(screen.getByRole("checkbox", { name: /show story dialog/i })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /random order/i })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: /hobo mode/i })).not.toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /debug logging/i })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /debug mode/i })).not.toBeChecked();
   });
 
   it("checkbox change propagates via onchange", async () => {

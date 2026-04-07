@@ -186,14 +186,15 @@
         checked={debugLog}
         onchange={handleDebugLogChange}
       />
-      Enable debug logging (requires restart)
+      Enable debug mode
     </label>
   </div>
 
   <div class="log-section">
     <p class="help-text">
+      Debug mode also shows final prompts and raw LLM answers in the Story Window.<br />
       Logs are always written to file (at DEBUG level).<br />
-      This checkbox only controls console output.<br /><br />
+      Console DEBUG output may require an Anki restart to fully take effect.<br /><br />
       Log file location:
     </p>
     <code class="log-path">{logFilePath}</code>

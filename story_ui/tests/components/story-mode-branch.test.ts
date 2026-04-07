@@ -28,6 +28,7 @@ function makeInitialState(overrides?: Partial<StoryInitialState>): StoryInitialS
     config: {
       card_view_mode: "compact",
       clickable_words: true,
+      debug_mode: false,
       tts_configured: false,
       tts_auto_generate: false,
       card_selection: {
@@ -66,6 +67,7 @@ describe("Story mode branching", () => {
       config: {
         card_view_mode: "compact",
         clickable_words: true,
+        debug_mode: false,
         tts_configured: false,
         tts_auto_generate: false,
         card_selection: {

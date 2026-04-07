@@ -56,11 +56,17 @@ def get_last_visible_cards() -> list[dict[str, Any]] | None:
     return getattr(_tls, "last_visible_cards", None)
 
 
+def get_last_raw_llm_answer() -> str | None:
+    """Return the raw LLM answer from the last generate/tweak operation, or None."""
+    return getattr(_tls, "last_raw_llm_answer", None)
+
+
 def _clear_last_generation_state() -> None:
     """Clear thread-local state shared between generation and bridge handlers."""
     _tls.last_story_data = None
     _tls.last_card_map = None
     _tls.last_visible_cards = None
+    _tls.last_raw_llm_answer = None
 
 
 def _serialize_visible_cards(card_data: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -402,11 +408,11 @@ def generate_story(
 
     logger.info("Story generation completed: %d cards, %d chars, truncated=%s",
                 len(card_data), len(result.content), result.truncated)
+    _tls.last_raw_llm_answer = result.content
 
     if config.get("annotated_mode"):
         return _annotated_story_result(result, prompt, card_data)
 
-    _clear_last_generation_state()
     return result.content, prompt, None, result.truncated
 
 
@@ -427,6 +433,7 @@ def refine_story(
         - On success: (story, conversation_with_response, None, truncated)
         - On failure: (None, None, error_message, False)
     """
+    _clear_last_generation_state()
     llm_config = config.get("llm", {})
     api_key = llm_config.get("api_key", "")
 
@@ -476,11 +483,15 @@ def refine_story(
 
     if result.error:
         logger.debug("refine_story: LLM call failed: %s", result.error)
+        _clear_last_generation_state()
         return None, None, str(result.error), False
 
     if result.content is None:
         logger.debug("refine_story: Empty response from LLM")
+        _clear_last_generation_state()
         return None, None, "Empty response from LLM", False
+
+    _tls.last_raw_llm_answer = result.content
 
     if config.get("annotated_mode"):
         refined_story, _prompt, parse_error, _truncated, story_data, card_map = process_annotated_response(
@@ -493,6 +504,7 @@ def refine_story(
         _tls.last_story_data = story_data
         _tls.last_card_map = card_map
         if parse_error:
+            _clear_last_generation_state()
             return None, None, parse_error, False
 
         updated_conversation.append({"role": "assistant", "content": refined_story or ""})

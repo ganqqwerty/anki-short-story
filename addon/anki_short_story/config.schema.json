@@ -327,7 +327,7 @@
         },
         "debug_logging": {
             "type": "boolean",
-            "description": "Enable DEBUG level logging for the add-on. Requires Anki restart to take effect.",
+            "description": "Enable debug mode. This exposes extra debugging UI in the story window and enables DEBUG-level console logging for the add-on; console logging may require an Anki restart to fully take effect.",
             "examples": [false]
         }
     },

@@ -66,6 +66,7 @@ class TestBuildStoryInitialState:
         cfg = result["config"]
         assert cfg["card_view_mode"] == "compact"
         assert cfg["clickable_words"] is True
+        assert cfg["debug_mode"] is False
         assert cfg["annotated_mode"] is False
         assert cfg["target_language"] == ""
         assert cfg["translation_language"] == ""
@@ -86,6 +87,7 @@ class TestBuildStoryInitialState:
         ))
         cfg = result["config"]
         assert cfg["clickable_words"] is False
+        assert cfg["debug_mode"] is False
         assert cfg["annotated_mode"] is True
         assert cfg["target_language"] == "German"
         assert cfg["translation_language"] == "English"
@@ -239,6 +241,14 @@ class TestBuildStoryInitialState:
         ))
         assert result["config"]["card_view_mode"] == "detailed"
 
+    def test_debug_mode_uses_debug_logging_config(self):
+        config = _base_config(debug_logging=True)
+        result = json.loads(build_story_initial_state(
+            cards=_sample_cards(), config=config,
+            unmapped_note_types=[], is_dark_mode=False, fsrs_enabled=False,
+        ))
+        assert result["config"]["debug_mode"] is True
+
 
 class TestDefaultInitialState:
     """Tests for default_initial_state() fallback."""
@@ -257,6 +267,10 @@ class TestDefaultInitialState:
     def test_hobo_mode_inactive(self):
         state = default_initial_state()
         assert state["hobo_mode"]["active"] is False
+
+    def test_default_config_includes_debug_mode(self):
+        state = default_initial_state()
+        assert state["config"]["debug_mode"] is False
 
     def test_config_has_card_selection(self):
         state = default_initial_state()

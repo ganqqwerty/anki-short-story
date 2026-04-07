@@ -19,6 +19,7 @@
     config: {
       card_view_mode: "compact",
       clickable_words: true,
+      debug_mode: false,
       tts_configured: false,
       tts_auto_generate: true,
       card_selection: { strategy: "most_fails", days_back: 0, suspended: "exclude", limit: 10, randomize_order: true },

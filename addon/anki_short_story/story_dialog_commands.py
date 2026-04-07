@@ -299,6 +299,7 @@ def _op_generate_story(
 
     from .story_service import (
         get_last_card_map,
+        get_last_raw_llm_answer,
         get_last_story_data,
         get_last_visible_cards,
     )
@@ -314,6 +315,9 @@ def _op_generate_story(
         card_map = get_last_card_map()
         if card_map is not None:
             result["card_map"] = card_map
+    raw_llm_answer = get_last_raw_llm_answer()
+    if raw_llm_answer is not None:
+        result["raw_llm_answer"] = raw_llm_answer
 
     return result
 
@@ -326,7 +330,12 @@ def _op_tweak_story(
     """Refine an existing story with a tweak prompt."""
     from aqt import mw
 
-    from .story_service import get_last_card_map, get_last_story_data, refine_story
+    from .story_service import (
+        get_last_card_map,
+        get_last_raw_llm_answer,
+        get_last_story_data,
+        refine_story,
+    )
 
     conversation = payload.get("conversation", [])
     tweak_prompt = payload.get("tweak_prompt", "")
@@ -369,6 +378,9 @@ def _op_tweak_story(
         card_map = get_last_card_map()
         if card_map is not None:
             result["card_map"] = card_map
+    raw_llm_answer = get_last_raw_llm_answer()
+    if raw_llm_answer is not None:
+        result["raw_llm_answer"] = raw_llm_answer
 
     return result
 

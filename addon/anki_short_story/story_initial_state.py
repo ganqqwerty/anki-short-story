@@ -73,6 +73,7 @@ def build_story_initial_state(
     story_config = {
         "card_view_mode": config.get("card_view_mode", "compact"),
         "clickable_words": not config.get("annotated_mode", False),
+        "debug_mode": bool(config.get("debug_logging", False)),
         "annotated_mode": bool(config.get("annotated_mode", False)),
         "target_language": config.get("target_language", ""),
         "translation_language": config.get("translation_language", ""),
@@ -131,6 +132,7 @@ def default_initial_state(
         "config": {
             "card_view_mode": "compact",
             "clickable_words": True,
+            "debug_mode": False,
             "annotated_mode": False,
             "target_language": "",
             "translation_language": "",

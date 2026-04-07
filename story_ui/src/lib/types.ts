@@ -51,6 +51,7 @@ export interface CardSelectionConfig {
 export interface StoryConfig {
   card_view_mode: "compact" | "detailed";
   clickable_words: boolean;
+  debug_mode: boolean;
   tts_configured: boolean;
   tts_auto_generate: boolean;
   card_selection: CardSelectionConfig;
@@ -174,6 +175,7 @@ export interface StoryGenerateResult {
   story: string;
   conversation: Message[];
   truncated: boolean;
+  raw_llm_answer?: string;
   /** Present when annotated mode is active. */
   story_data?: AnnotatedStory;
   /** Reconstructed plain text for TTS/conversation (annotated mode). */
