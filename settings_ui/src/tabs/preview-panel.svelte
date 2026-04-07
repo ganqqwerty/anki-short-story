@@ -1,14 +1,29 @@
 <script lang="ts">
+  import type { PromptVariable } from "$lib/types.js";
+
   interface Props {
     visible: boolean;
     promptText: string | null;
     variableChoices: Record<string, string>;
+    variables: PromptVariable[];
     error: string | null;
   }
 
-  let { visible = false, promptText = null, variableChoices = {}, error = null }: Props = $props();
+  let {
+    visible = false,
+    promptText = null,
+    variableChoices = {},
+    variables = [],
+    error = null,
+  }: Props = $props();
 
-  const choiceEntries = $derived(Object.entries(variableChoices));
+  const choiceEntries = $derived.by(() => {
+    const activeVariableNames = new Set(
+      variables.filter((variable) => variable.use_in_prompt).map((variable) => variable.name),
+    );
+
+    return Object.entries(variableChoices).filter(([name]) => activeVariableNames.has(name));
+  });
 </script>
 
 {#if visible}

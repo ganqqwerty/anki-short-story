@@ -415,6 +415,7 @@ class TestStoryAsyncOperations:
             ),
             patch("anki_short_story.story_service.get_last_story_data", return_value=story_data),
             patch("anki_short_story.story_service.get_last_card_map", return_value=card_map),
+            patch("anki_short_story.story_service.get_last_visible_cards", return_value=None),
             patch("anki_short_story.story_service.get_last_raw_llm_answer", return_value='{"paragraphs":[]}'),
         ):
             result = _op_generate_story({"card_ids": [1]}, progress_fn, deck_id=77)

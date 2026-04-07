@@ -144,6 +144,7 @@
     visible={showPreview}
     promptText={previewText}
     variableChoices={previewChoices}
+    {variables}
     error={previewError}
   />
 </div>

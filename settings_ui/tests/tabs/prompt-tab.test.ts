@@ -210,6 +210,31 @@ describe("PromptTab", () => {
     expect(payload.prompt_card_fields).toEqual(["word"]);
   });
 
+  it("preview shows only chosen values returned for use-in-prompt variables", async () => {
+    render(PromptTab, {
+      ...baseProps,
+      template: "Preview me",
+      variables: [
+        { name: "Mood", values: ["happy"], use_in_prompt: true },
+        { name: "Genre", values: ["comedy"], use_in_prompt: false },
+      ],
+      validationResult: null,
+      previewResult: {
+        prompt_text: "happy / comedy",
+        variable_choices: { Mood: "happy", Genre: "comedy" },
+      },
+      onTemplateChange: vi.fn(),
+      onVariablesChange: vi.fn(),
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: /preview/i }));
+
+    expect(screen.getByText("Chosen values for this preview:")).toBeInTheDocument();
+    expect(screen.getByText("Mood =")).toBeInTheDocument();
+    expect(screen.queryByText("Genre =")).not.toBeInTheDocument();
+    expect(screen.getByText("happy / comedy")).toBeInTheDocument();
+  });
+
   it("Reset All button calls promptResetDefaults", async () => {
     render(PromptTab, {
       ...baseProps,
