@@ -1,7 +1,7 @@
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **anki-short-story** (3512 symbols, 10538 relationships, 299 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **anki-short-story** (2772 symbols, 7405 relationships, 232 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
@@ -61,13 +61,6 @@ This project is indexed by GitNexus as **anki-short-story** (3512 symbols, 10538
 | `gitnexus://repo/anki-short-story/processes` | All execution flows |
 | `gitnexus://repo/anki-short-story/process/{name}` | Step-by-step execution trace |
 
-## Commit Messages
-
-- Write a short imperative subject line that states what the commit does.
-- Separate the subject from the body with a blank line.
-- Use the body to explain the big things: what layers were touched, how did arcitecture changed, important context, tradeoffs. Don't just comment on code, explain bigger concepts. If tests or specs were changed or added, explain why.
-- **MUST explain the why in the detailed commit message.** Make the reason for the change explicit. If just a little bit unsure, ask the user. 
-
 ## Self-Check Before Finishing
 
 Before completing any code modification task, verify:
@@ -106,3 +99,12 @@ To check whether embeddings exist, inspect `.gitnexus/meta.json` — the `stats.
 | Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
 
 <!-- gitnexus:end -->
+
+## Commit Messages
+
+- Write a short imperative subject line that states what the commit does.
+- Keep the subject focused and specific; avoid vague messages like `fix stuff` or `updates`.
+- Separate the subject from the body with a blank line when more detail is needed.
+- Use the body to explain important context, tradeoffs, migrations, or follow-up work.
+- Explain the scope in terms of user-facing behavior or system impact, not just file-by-file edits.
+- **MUST explain the why in the detailed commit message.** Make the reason for the change explicit, especially when the code alone does not make the motivation obvious.
