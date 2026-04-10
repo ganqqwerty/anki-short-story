@@ -167,7 +167,6 @@ source_modules = [
     "anki_short_story.prompt_enhancer",
     "anki_short_story.tts",
     "anki_short_story.card_strategies",
-    "anki_short_story.config_migration",
     "anki_short_story.db_helpers",
     "anki_short_story.hobo_mode",
     "anki_short_story.errors",

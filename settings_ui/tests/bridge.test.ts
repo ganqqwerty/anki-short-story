@@ -37,12 +37,12 @@ describe("sendBridgeCommand", () => {
 
 describe("settingsSave", () => {
   it("sends settings_save: prefixed JSON", () => {
-    const config = { _config_version: 1, llm: { provider: "openai" } } as unknown as Config;
+    const config = { llm: { provider: "openai" } } as unknown as Config;
     settingsSave(config);
     const call = pycmd.mock.calls[0]?.[0] ?? "";
     expect(call).toMatch(/^settings_save:/);
     const json = JSON.parse(call.slice("settings_save:".length)) as Config;
-    expect(json._config_version).toBe(1);
+    expect(json.llm.provider).toBe("openai");
   });
 });
 

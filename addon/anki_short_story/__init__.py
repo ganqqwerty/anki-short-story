@@ -73,19 +73,6 @@ setup_deck_browser_menu()
 # ---------------------------------------------------------------------------
 
 
-def _migrate_config():
-    """Deep-merge defaults into user config and run versioned migrations."""
-    from .config_migration import migrate_config
-
-    addon = mw.addonManager.addonFromModule(__name__)
-    user_config = mw.addonManager.getConfig(addon) or {}
-    defaults = mw.addonManager.addonConfigDefaults(addon) or {}
-    migrated, changed = migrate_config(user_config, defaults)
-    if changed:
-        mw.addonManager.writeConfig(addon, migrated)
-        logger.info("config migrated to version %s", migrated.get("_config_version"))
-
-
 def _setup_file_logging():
     """Add rotating file handler for persistent debug logs.
 
@@ -190,7 +177,6 @@ def _cleanup_tts_temp():
 
 
 # Register startup callbacks
-gui_hooks.main_window_did_init.append(_migrate_config)
 gui_hooks.main_window_did_init.append(_setup_file_logging)
 gui_hooks.main_window_did_init.append(_apply_log_level)
 gui_hooks.main_window_did_init.append(_setup_menu)

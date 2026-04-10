@@ -13,7 +13,7 @@ PURE_MODULES = {
     "llm", "prompt", "story_service",
     "problematic_cards", "settings.auto_mapping",
     "prompt_validator", "prompt_enhancer", "tts",
-    "card_strategies", "config_migration", "db_helpers",
+    "card_strategies", "db_helpers",
     "hobo_mode", "errors", "_version", "story_initial_state",
     "annotated_schema", "annotated_parsing", "annotated_validation", "card_linker",
     "prompt_pipeline",

@@ -41,7 +41,6 @@ initialization that needs `mw.col`.
 ```python
 from aqt import gui_hooks
 
-gui_hooks.main_window_did_init.append(_migrate_config)
 gui_hooks.main_window_did_init.append(_setup_menu)
 ```
 
@@ -105,9 +104,9 @@ mw.addonManager.setConfigAction(__name__, callback)
 addon_dir = mw.addonManager.addonsFolder(addon)
 ```
 
-**Deep-merge pattern** (picks up new nested keys from defaults without
-clobbering user values) — see `config_migration.py` for the full
-implementation. Always call at startup, before reading config.
+`getConfig()` returns the saved config overlaid on the current defaults.
+Keep `config.json`, `config.schema.json`, and frontend config types aligned so
+the persisted shape stays simple and predictable.
 
 ---
 
@@ -225,14 +224,17 @@ instance.
 // Simple command:
 pycmd("open_settings");
 
-// Command with JSON payload:
-pycmd("generate_story:" + JSON.stringify(cardIds));
+// Async story op with JSON payload:
+pycmd("async_cmd:" + JSON.stringify({
+  op: "generate_story",
+  payload: { card_ids: cardIds }
+}));
 ```
 
 **Python → JS** (via `eval_fn`):
 ```python
 # eval_fn is webview.eval, passed into handlers
-eval_fn(f"document.getElementById('status').innerText = {json.dumps(message)};")
+eval_fn(f"window.onAsyncProgress({json.dumps(payload)})")
 ```
 
 **Critical safety rules** (from `story_dialog_commands.py`):

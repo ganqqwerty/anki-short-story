@@ -20,6 +20,28 @@ Use the same repo workflows in either tool:
 
 After any major refactoring, adding/removing/renaming modules, changing config schema, adding hooks, changing layer architecture, or completing a migration phase, run `/doc-maintain` in Claude Code or use the `$doc-maintain` Codex skill to audit and update documentation.
 
+## Documentation Entry Point
+
+Start here for every task. `AGENTS.md` is the required entry point; the files below are the required follow-up reads based on the task area.
+
+Before coding:
+
+- Read the relevant linked docs from this table before making changes.
+- If a task spans multiple areas, read every matching document.
+- If you change code in a way that makes any linked doc stale, update that doc in the same task.
+
+| Task area | Required docs to open from here | Use for |
+|-----------|----------------------------------|---------|
+| First-pass repo orientation | [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) | Product surface, runtime flow, module boundaries |
+| Dependency or environment work | [`DEVELOPMENT.md`](DEVELOPMENT.md), [`TESTING.md`](TESTING.md) | Two-Python setup, vendoring, install/setup flow, validation commands |
+| Prompt templates, story dialog, settings webview, JS bridge | [`WEBVIEW_AND_TEMPLATES.md`](WEBVIEW_AND_TEMPLATES.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) | Svelte bundle layout, bridge contracts, prompt/template behavior |
+| Config or settings changes | [`CONFIG_SCHEMA.md`](CONFIG_SCHEMA.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) | Persisted config shape, invariants, settings/runtime config flow |
+| Anki hook/API usage | [`ANKI_API.md`](ANKI_API.md), [`ARCHITECTURE.md`](ARCHITECTURE.md) | Hook signatures, `mw` usage, collection access patterns |
+| Python/unit/architecture checks | [`TESTING.md`](TESTING.md) | QC commands, suite boundaries, architecture enforcement |
+| Real runtime / UI / Qt verification | [`E2E_TESTING.md`](E2E_TESTING.md), [`TESTING.md`](TESTING.md) | Real Anki runtime tests and when they are required |
+| Debugging or reproducing bugs | [`DEBUGGING.md`](DEBUGGING.md), [`ANKI_API.md`](ANKI_API.md) | Launch/attach workflow, log collection, runtime inspection |
+| Documentation updates after refactors | [`README.md`](README.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`CONFIG_SCHEMA.md`](CONFIG_SCHEMA.md), [`WEBVIEW_AND_TEMPLATES.md`](WEBVIEW_AND_TEMPLATES.md), [`DEVELOPMENT.md`](DEVELOPMENT.md), [`TESTING.md`](TESTING.md), [`E2E_TESTING.md`](E2E_TESTING.md), [`ANKI_API.md`](ANKI_API.md), [`DEBUGGING.md`](DEBUGGING.md) | Full doc sync after structural changes |
+
 ## Layout
 
 | Directory | Contents |
@@ -30,7 +52,7 @@ After any major refactoring, adding/removing/renaming modules, changing config s
 | `addon/anki_short_story/templates/` | Svelte build output (settings + story bundles) |
 | `addon/anki_short_story/vendor/` | Bundled dependencies (Jinja2, MarkupSafe) |
 | `tests/` | Unit + architecture tests |
-| `tests/test_architecture/` | Architecture boundary enforcement (14 active rules) |
+| `tests/test_architecture/` | Architecture boundary enforcement |
 | `e2e/` | End-to-end tests (real Qt widgets, real Anki runtime) |
 | `scripts/` | `dev.py` (task runner), `release.py` (build `.ankiaddon`) |
 | `settings_ui/` | Svelte 5 + TypeScript source for settings UI |
@@ -40,7 +62,7 @@ After any major refactoring, adding/removing/renaming modules, changing config s
 
 ## Key Facts
 
-- Anki desktop add-ons are **Python**, not Java. The IntelliJ `.idea/` config is a leftover from project init.
+- Anki desktop add-ons are **Python**. The IntelliJ `.idea/` config is a leftover from project init.
 - Anki on this machine is version **25.09** (uv-based launcher) and uses **Python 3.13.5**.
 - Add-ons directory: `~/Library/Application Support/Anki2/addons21/`
 - Each add-on is symlinked from `addons21/<numeric-id>` into `addon/<name>/` in this repo. The symlink for `anki_short_story` already exists at id `1000000001`.
@@ -55,19 +77,19 @@ ln -sf /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/anki_short_story \
 
 ## Development Setup & Dependencies
 
-When adding dependencies, setting up a dev environment, or troubleshooting the two-Python problem (system Python vs Anki's bundled Python), read [`DEVELOPMENT.md`](DEVELOPMENT.md) first. Use `/add-dep` in Claude Code or the `$add-dep` Codex skill when adding or updating any dependency.
+When adding dependencies, setting up a dev environment, or troubleshooting the two-Python problem (system Python vs Anki's bundled Python), read [`DEVELOPMENT.md`](DEVELOPMENT.md) first. For command coverage and validation steps, also read [`TESTING.md`](TESTING.md). Use `/add-dep` in Claude Code or the `$add-dep` Codex skill when adding or updating any dependency.
 
 ## Templates & WebView
 
-When working on templates, story dialog, congrats page, or JS injection into Anki's webview, read [`WEBVIEW_AND_TEMPLATES.md`](WEBVIEW_AND_TEMPLATES.md) first. It covers Jinja2 rendering, story generator architecture, and critical JS-in-webview gotchas.
+When working on templates, story dialog, congrats page, or JS injection into Anki's webview, read [`WEBVIEW_AND_TEMPLATES.md`](WEBVIEW_AND_TEMPLATES.md) first. For the surrounding runtime/module boundaries, also read [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Config Schema
 
-When working on config structure, settings UI, or `config_migration.py`, read [`CONFIG_SCHEMA.md`](CONFIG_SCHEMA.md) first. The machine-readable schema is [`addon/anki_short_story/config.schema.json`](addon/anki_short_story/config.schema.json) (JSON Schema draft-07). Validate with `python3 scripts/dev.py config-schema`.
+When working on config structure or the settings UI, read [`CONFIG_SCHEMA.md`](CONFIG_SCHEMA.md) first. For how config participates in runtime flow, also read [`ARCHITECTURE.md`](ARCHITECTURE.md). The machine-readable schema is [`addon/anki_short_story/config.schema.json`](addon/anki_short_story/config.schema.json) (JSON Schema draft-07). Validate with `python3 scripts/dev.py config-schema`.
 
 ## Anki API Source
 
-When using any Anki API, read [`ANKI_API.md`](ANKI_API.md) first. Do **not** rely on training data for hook names or signatures. Always read the installed source at `~/Library/Application Support/AnkiProgramFiles/.venv/lib/python3.13/site-packages`.
+When using any Anki API, read [`ANKI_API.md`](ANKI_API.md) first. For where that API fits in this add-on, also read [`ARCHITECTURE.md`](ARCHITECTURE.md). Do **not** rely on training data for hook names or signatures. Always read the installed source at `~/Library/Application Support/AnkiProgramFiles/.venv/lib/python3.13/site-packages`.
 
 ## Running Tests And Linter
 
@@ -85,6 +107,8 @@ Use `python3 scripts/dev.py check` for the full QC suite, `/test` in Claude Code
 | Config schema | `python3 scripts/dev.py config-schema` |
 
 **A feature is NOT complete until `python3 scripts/dev.py test-e2e` passes.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests, but it does **not** run e2e tests. Run `python3 scripts/dev.py test-e2e` separately and confirm it passes before considering any feature done.
+
+For real-runtime Qt/webview expectations and fixture layout, read [`E2E_TESTING.md`](E2E_TESTING.md).
 
 ## Planning Features
 
@@ -125,17 +149,17 @@ Use the unified logging function. Add debug logs to make debugging easier. Use i
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **anki-short-story** (2772 symbols, 7405 relationships, 232 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **anki-short-story** (2773 symbols, 7406 relationships, 232 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
 ## Always Do
 
-- **MUST run impact analysis before editing any function, class, method, or module.** Before modifying one, run `gitnexus_impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `gitnexus_detect_changes()` before committing and before finishing refactoring or exploration work** to verify your changes only affect expected symbols and execution flows.
+- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `gitnexus_impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
+- **MUST run `gitnexus_detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows.
 - **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
 - When exploring unfamiliar code, use `gitnexus_query({query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol, use `gitnexus_context({name: "symbolName"})` to inspect callers, callees, and process participation.
+- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `gitnexus_context({name: "symbolName"})`.
 
 ## When Debugging
 
@@ -146,16 +170,16 @@ This project is indexed by GitNexus as **anki-short-story** (2772 symbols, 7405 
 
 ## When Refactoring
 
-- **Renaming**: MUST use `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` first. Review the preview. `graph` edits are safe; `text_search` edits need manual review. Then run with `dry_run: false`.
+- **Renaming**: MUST use `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` first. Review the preview — graph edits are safe, text_search edits need manual review. Then run with `dry_run: false`.
 - **Extracting/Splitting**: MUST run `gitnexus_context({name: "target"})` to see all incoming/outgoing refs, then `gitnexus_impact({target: "target", direction: "upstream"})` to find all external callers before moving code.
 - After any refactor: run `gitnexus_detect_changes({scope: "all"})` to verify only expected files changed.
 
 ## Never Do
 
-- NEVER edit a function, class, method, or module without first running `gitnexus_impact`.
+- NEVER edit a function, class, or method without first running `gitnexus_impact` on it.
 - NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace. Use `gitnexus_rename`, which understands the call graph.
-- NEVER commit changes without running `gitnexus_detect_changes()`.
+- NEVER rename symbols with find-and-replace — use `gitnexus_rename` which understands the call graph.
+- NEVER commit changes without running `gitnexus_detect_changes()` to check affected scope.
 
 ## Tools Quick Reference
 
@@ -164,7 +188,7 @@ This project is indexed by GitNexus as **anki-short-story** (2772 symbols, 7405 
 | `query` | Find code by concept | `gitnexus_query({query: "auth validation"})` |
 | `context` | 360-degree view of one symbol | `gitnexus_context({name: "validateUser"})` |
 | `impact` | Blast radius before editing | `gitnexus_impact({target: "X", direction: "upstream"})` |
-| `detect_changes` | Pre-commit or pre-finish scope check | `gitnexus_detect_changes({scope: "staged"})` |
+| `detect_changes` | Pre-commit scope check | `gitnexus_detect_changes({scope: "staged"})` |
 | `rename` | Safe multi-file rename | `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` |
 | `cypher` | Custom graph queries | `gitnexus_cypher({query: "MATCH ..."})` |
 
@@ -188,12 +212,12 @@ This project is indexed by GitNexus as **anki-short-story** (2772 symbols, 7405 
 ## Self-Check Before Finishing
 
 Before completing any code modification task, verify:
-1. `gitnexus_impact` was run for all modified functions, classes, methods, and modules
-2. No HIGH or CRITICAL risk warnings were ignored
+1. `gitnexus_impact` was run for all modified symbols
+2. No HIGH/CRITICAL risk warnings were ignored
 3. `gitnexus_detect_changes()` confirms changes match expected scope
 4. All d=1 (WILL BREAK) dependents were updated
 
-## Keeping The Index Fresh
+## Keeping the Index Fresh
 
 After committing code changes, the GitNexus index becomes stale. Re-run analyze to update it:
 
@@ -207,16 +231,14 @@ If the index previously included embeddings, preserve them by adding `--embeddin
 npx gitnexus analyze --embeddings
 ```
 
-To check whether embeddings exist, inspect `.gitnexus/meta.json`. The `stats.embeddings` field shows the count (`0` means no embeddings). **Running analyze without `--embeddings` deletes any previously generated embeddings.**
+To check whether embeddings exist, inspect `.gitnexus/meta.json` — the `stats.embeddings` field shows the count (0 means no embeddings). **Running analyze without `--embeddings` will delete any previously generated embeddings.**
 
-> Claude Code users: a PostToolUse hook handles this automatically after `git commit` and `git merge`.
+> Claude Code users: A PostToolUse hook handles this automatically after `git commit` and `git merge`.
 
-## Claude Code GitNexus Skills
+## CLI
 
-These repo-local Claude Code skills are available for GitNexus workflows:
-
-| Task | Skill file |
-|------|------------|
+| Task | Read this skill file |
+|------|---------------------|
 | Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
 | Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
 | Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |

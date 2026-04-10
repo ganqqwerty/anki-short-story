@@ -64,7 +64,6 @@ export interface AutoMapFieldResult {
 }
 
 export interface Config {
-  _config_version: number;
   mappings: Record<string, FieldMapping>;
   card_selection: CardSelection;
   llm: LlmConfig;

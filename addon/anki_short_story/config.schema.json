@@ -9,11 +9,6 @@
             "type": "string",
             "description": "JSON Schema reference for IDE validation and autocompletion."
         },
-        "_config_version": {
-            "type": "integer",
-            "description": "Internal config schema version managed by config_migration.py. Do not edit manually.",
-            "examples": [1]
-        },
         "mappings": {
             "type": "object",
             "description": "Maps Anki note type IDs to field names used for story generation. Each key is a string note type ID (e.g. \"1234567890123\"). A note type is only used if all three fields are mapped.",
@@ -331,6 +326,6 @@
             "examples": [false]
         }
     },
-    "required": ["_config_version", "mappings", "llm", "card_selection", "tts", "prompt_variables", "show_story_on_congrats", "always_show_hobo_mode", "tweaks", "debug_logging"],
+    "required": ["mappings", "llm", "card_selection", "tts", "prompt_variables", "show_story_on_congrats", "always_show_hobo_mode", "tweaks", "debug_logging"],
     "additionalProperties": false
 }

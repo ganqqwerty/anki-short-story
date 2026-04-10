@@ -1,6 +1,5 @@
 {
     "$schema": "./config.schema.json",
-    "_config_version": 1,
     "mappings": {},
     "card_selection": {
         "limit": 10,

@@ -43,15 +43,11 @@ ALLOWED_EXTRA_KEYS = {
     "structured_output",
     "structured_output.schema",
     "schema",
-    # Legacy migration keys still read defensively.
-    "period",
-    "card_selection.period",
 }
 
 IGNORED_CONFIG_LEAVES = {
     # Metadata/config-management keys that are not product settings.
     "$schema",
-    "_config_version",
     # These are consumed indirectly through sub-config helpers where the
     # current AST heuristic does not preserve the full config path.
     "llm.provider",

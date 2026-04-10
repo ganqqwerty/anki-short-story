@@ -5,7 +5,7 @@
 | Item | Value |
 |------|-------|
 | Anki version | 25.09 (uv-based launcher) |
-| Python | 3.13.5, managed by uv at `~/.local/share/uv/python/cpython-3.13.5-macos-aarch64-none/` |
+| Python | `~/Library/Application Support/AnkiProgramFiles/.venv/bin/python3` (Python 3.13.5) |
 | Add-ons directory | `~/Library/Application Support/Anki2/addons21/` |
 | Debugging IDE | VS Code (has Python extension + debugpy installed) |
 | IntelliJ | Does **not** have the Python plugin — cannot debug Python from it |
@@ -120,12 +120,12 @@ find ~/.vscode/extensions -name "debugpy" -type d | head -5
 
 When reporting an issue, please include the log file to help diagnose the problem:
 
-### 1. Enable debug logging (if not already enabled)
+### 1. Enable debug mode (if not already enabled)
 
 - Open Anki
 - Go to **Tools → Anki Short Story → Short Story Settings**
-- Click the **"Story Generation Params"** tab
-- Check **"Enable debug logging (requires restart)"**
+- Click the **"Story generation params"** tab
+- Check **"Enable debug mode"**
 - Click **OK** and restart Anki
 
 ### 2. Reproduce the issue

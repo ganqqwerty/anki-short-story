@@ -1,104 +1,170 @@
 # WebView & Templates Reference
 
-Reference for Jinja2 templates and JavaScript injection in Anki's webview.
-Read this when working on templates, story dialog, congrats page, or JS injection.
+Read this when working on prompt templates, the story dialog, the settings dialog, or any JavaScript injected into Anki webviews.
 
----
+## There are three different "template" systems
 
-## Template System
+### 1. Prompt templates
 
-The add-on uses **Jinja2** (bundled with Anki 25.09) for two purposes:
+User-editable prompt text lives in config under `llm.prompt_template`.
 
-### 1. LLM Prompt Rendering (`prompt.py`)
+Current architecture:
 
-Renders prompts using Jinja2 template strings from config (user-editable in settings). Templates access `cards` variable with word/definition/sentence/again_count fields. Returns rendered prompt or None if invalid.
+- Jinja2 rendering still exists, but prompt assembly is now owned by `prompt_pipeline.core`
+- prompt templates are instruction-only; they do not directly iterate over `cards`
+- the XML card block is built separately in `prompt_pipeline/xml_cards.py`
+- prompt variables and language fields are merged into the final prompt by backend code
+- annotated mode appends its required structured-output suffix in `prompt_pipeline.annotated_mode`
 
-### 2. Story Dialog UI (Svelte)
+If you are changing prompt behavior, read:
 
-The story dialog UI is a **Svelte 5 application** compiled to a single JS+CSS bundle:
-- Source: `story_ui/src/` (TypeScript + Svelte components)
-- Build output: `addon/anki_short_story/templates/story_svelte/story_bundle.{js,css}`
-- Rebuild after changes: `python3 scripts/dev.py build-story`
-- Bundle files are committed to git (users without Node.js can still install)
+- `addon/anki_short_story/prompt_pipeline/core.py`
+- `addon/anki_short_story/prompt_pipeline/normal_mode.py`
+- `addon/anki_short_story/prompt_pipeline/annotated_mode.py`
+- `addon/anki_short_story/prompt_validator.py`
 
-**Story Generator Architecture**:
-`story_dialog.py._render_story_html()` builds an HTML shell that:
-1. Injects `window.__INITIAL_STATE__` (JSON built by `story_initial_state.py`)
-2. Inlines the compiled `story_bundle.js` and `story_bundle.css`
-3. Mounts the Svelte app on `<div id="app">`
+### 2. Settings webview
 
-The `StoryWebDialog` (non-modal `QDialog` with `AnkiWebView`) is opened from both:
-- **Congrats page** (automatically via `congrats_page.py` when review session ends)
-- **Reviewer menu** (manually via "Generate Short Story" in the More menu)
+- source: `settings_ui/src/`
+- compiled bundle: `addon/anki_short_story/templates/settings/settings_bundle.{js,css}`
+- host shell: `addon/anki_short_story/settings/__init__.py`
+- initial state builder: `addon/anki_short_story/settings/initial_state.py`
+- bridge dispatcher: `addon/anki_short_story/settings/commands.py`
 
-Both places are one-liner calls to `StoryWebDialog.open_if_cards()`.
+### 3. Story webview
 
-All communication between Svelte and Python goes through `bridge.ts` → `pycmd()` → `story_dialog_commands.py`. Async operations (generate, tweak, refresh, TTS) use the `async_cmd:` dispatch pattern.
+- source: `story_ui/src/`
+- compiled bundle: `addon/anki_short_story/templates/story_svelte/story_bundle.{js,css}`
+- host shell: `addon/anki_short_story/story_dialog.py`
+- initial state builder: `addon/anki_short_story/story_initial_state.py`
+- bridge dispatcher: `addon/anki_short_story/story_dialog_commands.py`
 
----
+## How the webviews are rendered
 
-## JavaScript in Anki WebView (CRITICAL)
+Both dialogs use the same pattern:
 
-When injecting JavaScript into Anki's webview, there are important gotchas:
+1. build a Python-side initial-state object
+2. serialize it into `window.__INITIAL_STATE__`
+3. inline bundle CSS and JS
+4. mount the Svelte app on `<div id="app">`
 
-### 1. Scripts in innerHTML don't execute
+Neither dialog loads assets from a dev server at runtime.
 
-When you inject HTML via `element.innerHTML = ...`, any `<script>` tags are **NOT executed**. This is a browser security feature.
+## Build commands
 
-**Wrong approach** (scripts won't run):
-```python
-overview.mw.web.eval(f"""
-    div.innerHTML = {json.dumps(html_with_script_tags)};
-""")
+After changing frontend code:
+
+```bash
+python3 scripts/dev.py build
+python3 scripts/dev.py build-ui
+python3 scripts/dev.py build-story
 ```
 
-**Correct approach** - inject JavaScript directly via `web.eval()`:
+## Bridge contracts
+
+### Story bridge
+
+`story_ui` communicates with Python through `story_ui/src/lib/bridge.ts` and `story_dialog_commands.py`.
+
+Current top-level command prefixes are:
+
+- `open_browser:`
+- `open_settings`
+- `toggle_view_mode`
+- `async_cmd:`
+- `frontend_log:`
+- `tts_download:`
+
+Current async story ops are:
+
+- `generate_story`
+- `tweak_story`
+- `refresh_cards`
+- `regenerate_hobo_prompt`
+- `tts_play`
+
+### Settings bridge
+
+`settings_ui` communicates with Python through `settings_ui/src/lib/bridge.ts` and `settings/commands.py`.
+
+Current simple commands:
+
+- `settings_cancel`
+- `settings_reset_defaults`
+- `prompt_reset_defaults`
+
+Current prefixed commands:
+
+- `settings_save:`
+- `async_cmd:`
+- `frontend_log:`
+- `prompt_save_state:`
+- `prompt_validate:`
+- `prompt_preview:`
+- `prompt_js_error:`
+
+Current async settings ops are:
+
+- `test_api`
+- `fetch_voices`
+- `test_voice`
+- `auto_map_field`
+- `suggest_tweak`
+- `open_log_folder`
+
+## JavaScript gotchas in Anki webviews
+
+### Scripts inside `innerHTML` do not execute
+
+If you inject HTML with `<script>` tags through `innerHTML`, the scripts are ignored.
+
+Wrong:
+
 ```python
-overview.mw.web.eval(f"""
-    div.innerHTML = {json.dumps(html)};
-    // JavaScript code here runs immediately
-    {javascript_code}
-""")
+web.eval(f"container.innerHTML = {json.dumps(html_with_scripts)}")
 ```
 
-### 2. Functions must be on `window` for onclick handlers
+Right:
 
-Functions defined inside an IIFE (immediately invoked function expression) are not globally accessible. HTML `onclick` handlers need global functions.
-
-**Wrong approach** (functions not accessible):
 ```python
-_JS = """
-(function() {
-    function myHandler() { ... }  // NOT global!
+web.eval(f"container.innerHTML = {json.dumps(html)}; {javascript_code}")
+```
+
+### Functions used by inline handlers must live on `window`
+
+Wrong:
+
+```javascript
+(function () {
+  function myHandler() {}
 })();
-"""
 ```
 
-**Correct approach** - attach to `window`:
+Right:
+
+```javascript
+window.myHandler = function () {};
+```
+
+### Escape `</script>` inside serialized state
+
+Both dialog shells already do this:
+
 ```python
-_JS = """
-window.myHandler = function() { ... };  // Globally accessible
-"""
+initial_state_json = initial_state_json.replace("</script>", "<\\/script>")
 ```
 
-### 3. JSON in templates needs `|safe` filter
+Keep doing it whenever you inline JSON into a `<script>` tag.
 
-Jinja2's autoescape converts `"` to `&#34;`, breaking JSON parsing.
+### Always `json.dumps()` user-controlled data before `eval`
 
-**Wrong** (JSON gets escaped):
-```html
-<script type="application/json" id="data">{{ my_json }}</script>
-```
+Never interpolate raw story text, prompt text, or card content directly into JavaScript source.
 
-**Correct** - use `|safe` filter:
-```html
-<script type="application/json" id="data">{{ my_json|safe }}</script>
-```
+## Where to look for UI behavior
 
-The JSON is already safely escaped by Python's `json.dumps()`, so `|safe` is appropriate here.
-
-### 4. Current JavaScript location
-
-**Story dialog**: JavaScript lives in `story_ui/src/` as Svelte 5 + TypeScript components, compiled to `story_bundle.js`. The `StoryWebDialog` inlines the bundle into the webview HTML.
-
-**Settings dialog**: JavaScript lives in `settings_ui/src/` as Svelte 5 + TypeScript, compiled to `settings_bundle.js`. Same inline approach.
+- settings root app: `settings_ui/src/App.svelte`
+- story root app: `story_ui/src/App.svelte`
+- story async helpers: `story_ui/src/lib/async-jobs.ts`
+- settings async helpers: `settings_ui/src/lib/async-jobs.ts`
+- story bridge helpers: `story_ui/src/lib/bridge.ts`
+- settings bridge helpers: `settings_ui/src/lib/bridge.ts`
