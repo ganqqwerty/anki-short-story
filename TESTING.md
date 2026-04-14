@@ -22,6 +22,14 @@ python3 scripts/dev.py test-e2e
 
 It does **not** run e2e. A feature is not done until `python3 scripts/dev.py test-e2e` passes too.
 
+The hosted backend in `backend/` has its own test and build gates:
+
+```bash
+cd backend
+npm run check
+npm run build
+```
+
 ## Main commands
 
 ```bash
@@ -39,6 +47,17 @@ python3 scripts/dev.py deadcode
 python3 scripts/dev.py deps
 python3 scripts/dev.py complexity
 python3 scripts/dev.py muttest
+```
+
+Hosted backend commands:
+
+```bash
+cd backend
+npm run test
+npm run lint
+npm run typecheck
+npm run check
+npm run build
 ```
 
 If Anki is not auto-detected, set `ANKI_PYTHON` in `.env`.
@@ -114,6 +133,33 @@ Rebuild bundles after frontend changes:
 python3 scripts/dev.py build
 python3 scripts/dev.py build-ui
 python3 scripts/dev.py build-story
+```
+
+## Hosted backend tests
+
+`backend/` contains the hosted Next.js workspace for auth, billing, device-link sign-in, and managed OpenAI/Gemini forwarding.
+
+Current backend coverage lives in `backend/src/**/*.test.ts` and focuses on:
+
+- device-link lifecycle
+- backend access-token and refresh-session helpers
+- managed model catalog behavior
+- credit accounting and token-estimation fallbacks
+- provider error normalization
+
+Run the backend suite with:
+
+```bash
+cd backend
+npm run test
+```
+
+For the backend workspace, the verification gate is:
+
+```bash
+cd backend
+npm run check
+npm run build
 ```
 
 ## Architecture enforcement
@@ -215,6 +261,9 @@ When adding or changing behavior:
 
 1. add or update Python tests in `tests/`
 2. add or update Vitest coverage if the behavior lives in `settings_ui/` or `story_ui/`
-3. add e2e coverage for user-visible flows, especially dialog, bridge, annotated-mode, or Anki-runtime interactions
-4. run the narrowest relevant suites while iterating
-5. finish with `python3 scripts/dev.py check` and `python3 scripts/dev.py test-e2e`
+3. add or update backend tests in `backend/src/**/*.test.ts` if the behavior lives in the hosted backend
+4. add e2e coverage for user-visible add-on flows, especially dialog, bridge, annotated-mode, or Anki-runtime interactions
+5. run the narrowest relevant suites while iterating
+6. finish with the relevant gates:
+   `python3 scripts/dev.py check` and `python3 scripts/dev.py test-e2e` for add-on changes
+   `cd backend && npm run check` and `cd backend && npm run build` for backend changes

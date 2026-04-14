@@ -4,7 +4,7 @@ This is the canonical repository instructions document. [`CLAUDE.md`](CLAUDE.md)
 
 ## Project Overview
 
-Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. Remote: https://github.com/ganqqwerty/anki-short-story.git
+Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. This repository also contains a separate hosted backend workspace in `backend/` for managed authentication, billing, and LLM forwarding. Remote: https://github.com/ganqqwerty/anki-short-story.git
 
 ## Workflow Helpers
 
@@ -57,6 +57,7 @@ Before coding:
 | `scripts/` | `dev.py` (task runner), `release.py` (build `.ankiaddon`) |
 | `settings_ui/` | Svelte 5 + TypeScript source for settings UI |
 | `story_ui/` | Svelte 5 + TypeScript source for story dialog UI |
+| `backend/` | Next.js + TypeScript hosted app for auth, billing, device linking, and managed OpenAI/Gemini forwarding |
 | `.claude/commands/` | Claude Code workflow commands |
 | `.codex/skills/` | Repo-local Codex skills mirroring shared workflows |
 
@@ -73,7 +74,8 @@ ln -sf /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/anki_short_story \
        "$HOME/Library/Application Support/Anki2/addons21/1000000001"
 ```
 
-- **No build step.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
+- **No build step for the Python add-on runtime.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
+- The hosted backend in `backend/` has its own Node.js build and test workflow.
 
 ## Development Setup & Dependencies
 
@@ -107,6 +109,14 @@ Use `python3 scripts/dev.py check` for the full QC suite, `/test` in Claude Code
 | Config schema | `python3 scripts/dev.py config-schema` |
 
 **A feature is NOT complete until `python3 scripts/dev.py test-e2e` passes.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests, but it does **not** run e2e tests. Run `python3 scripts/dev.py test-e2e` separately and confirm it passes before considering any feature done.
+
+For hosted backend changes, also run:
+
+```bash
+cd backend
+npm run check
+npm run build
+```
 
 For real-runtime Qt/webview expectations and fixture layout, read [`E2E_TESTING.md`](E2E_TESTING.md).
 
@@ -149,7 +159,7 @@ Use the unified logging function. Add debug logs to make debugging easier. Use i
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **anki-short-story** (2773 symbols, 7406 relationships, 232 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **anki-short-story** (2673 symbols, 7204 relationships, 223 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
