@@ -4,7 +4,7 @@ This is the canonical repository instructions document. [`CLAUDE.md`](CLAUDE.md)
 
 ## Project Overview
 
-Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. Remote: https://github.com/ganqqwerty/anki-short-story.git
+Anki desktop add-on. Add-ons are written in Python and live in `addon/`. Each subdirectory under `addon/` is one add-on. This repository also contains a separate hosted backend workspace in `backend/` for managed authentication, billing, and LLM forwarding. Remote: https://github.com/ganqqwerty/anki-short-story.git
 
 ## Workflow Helpers
 
@@ -57,6 +57,7 @@ Before coding:
 | `scripts/` | `dev.py` (task runner), `release.py` (build `.ankiaddon`) |
 | `settings_ui/` | Svelte 5 + TypeScript source for settings UI |
 | `story_ui/` | Svelte 5 + TypeScript source for story dialog UI |
+| `backend/` | Next.js + TypeScript hosted app for auth, billing, device linking, and managed OpenAI/Gemini forwarding |
 | `.claude/commands/` | Claude Code workflow commands |
 | `.codex/skills/` | Repo-local Codex skills mirroring shared workflows |
 
@@ -73,7 +74,8 @@ ln -sf /Users/iuriikatkov/IdeaProjects/anki-short-story/addon/anki_short_story \
        "$HOME/Library/Application Support/Anki2/addons21/1000000001"
 ```
 
-- **No build step.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
+- **No build step for the Python add-on runtime.** Anki loads `__init__.py` directly. Edit the file, restart Anki, done.
+- The hosted backend in `backend/` has its own Node.js build and test workflow.
 
 ## Development Setup & Dependencies
 
@@ -107,6 +109,14 @@ Use `python3 scripts/dev.py check` for the full QC suite, `/test` in Claude Code
 | Config schema | `python3 scripts/dev.py config-schema` |
 
 **A feature is NOT complete until `python3 scripts/dev.py test-e2e` passes.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests, but it does **not** run e2e tests. Run `python3 scripts/dev.py test-e2e` separately and confirm it passes before considering any feature done.
+
+For hosted backend changes, also run:
+
+```bash
+cd backend
+npm run check
+npm run build
+```
 
 For real-runtime Qt/webview expectations and fixture layout, read [`E2E_TESTING.md`](E2E_TESTING.md).
 
@@ -149,7 +159,7 @@ Use the unified logging function. Add debug logs to make debugging easier. Use i
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **anki-short-story** (2773 symbols, 7406 relationships, 232 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **anki-short-story** (11333 symbols, 20255 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
@@ -161,44 +171,12 @@ This project is indexed by GitNexus as **anki-short-story** (2773 symbols, 7406 
 - When exploring unfamiliar code, use `gitnexus_query({query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
 - When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `gitnexus_context({name: "symbolName"})`.
 
-## When Debugging
-
-1. `gitnexus_query({query: "<error or symptom>"})` — find execution flows related to the issue
-2. `gitnexus_context({name: "<suspect function>"})` — see all callers, callees, and process participation
-3. `READ gitnexus://repo/anki-short-story/process/{processName}` — trace the full execution flow step by step
-4. For regressions: `gitnexus_detect_changes({scope: "compare", base_ref: "main"})` — see what your branch changed
-
-## When Refactoring
-
-- **Renaming**: MUST use `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` first. Review the preview — graph edits are safe, text_search edits need manual review. Then run with `dry_run: false`.
-- **Extracting/Splitting**: MUST run `gitnexus_context({name: "target"})` to see all incoming/outgoing refs, then `gitnexus_impact({target: "target", direction: "upstream"})` to find all external callers before moving code.
-- After any refactor: run `gitnexus_detect_changes({scope: "all"})` to verify only expected files changed.
-
 ## Never Do
 
 - NEVER edit a function, class, or method without first running `gitnexus_impact` on it.
 - NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
 - NEVER rename symbols with find-and-replace — use `gitnexus_rename` which understands the call graph.
 - NEVER commit changes without running `gitnexus_detect_changes()` to check affected scope.
-
-## Tools Quick Reference
-
-| Tool | When to use | Command |
-|------|-------------|---------|
-| `query` | Find code by concept | `gitnexus_query({query: "auth validation"})` |
-| `context` | 360-degree view of one symbol | `gitnexus_context({name: "validateUser"})` |
-| `impact` | Blast radius before editing | `gitnexus_impact({target: "X", direction: "upstream"})` |
-| `detect_changes` | Pre-commit scope check | `gitnexus_detect_changes({scope: "staged"})` |
-| `rename` | Safe multi-file rename | `gitnexus_rename({symbol_name: "old", new_name: "new", dry_run: true})` |
-| `cypher` | Custom graph queries | `gitnexus_cypher({query: "MATCH ..."})` |
-
-## Impact Risk Levels
-
-| Depth | Meaning | Action |
-|-------|---------|--------|
-| d=1 | WILL BREAK — direct callers/importers | MUST update these |
-| d=2 | LIKELY AFFECTED — indirect deps | Should test |
-| d=3 | MAY NEED TESTING — transitive | Test if critical path |
 
 ## Resources
 
@@ -208,32 +186,6 @@ This project is indexed by GitNexus as **anki-short-story** (2773 symbols, 7406 
 | `gitnexus://repo/anki-short-story/clusters` | All functional areas |
 | `gitnexus://repo/anki-short-story/processes` | All execution flows |
 | `gitnexus://repo/anki-short-story/process/{name}` | Step-by-step execution trace |
-
-## Self-Check Before Finishing
-
-Before completing any code modification task, verify:
-1. `gitnexus_impact` was run for all modified symbols
-2. No HIGH/CRITICAL risk warnings were ignored
-3. `gitnexus_detect_changes()` confirms changes match expected scope
-4. All d=1 (WILL BREAK) dependents were updated
-
-## Keeping the Index Fresh
-
-After committing code changes, the GitNexus index becomes stale. Re-run analyze to update it:
-
-```bash
-npx gitnexus analyze
-```
-
-If the index previously included embeddings, preserve them by adding `--embeddings`:
-
-```bash
-npx gitnexus analyze --embeddings
-```
-
-To check whether embeddings exist, inspect `.gitnexus/meta.json` — the `stats.embeddings` field shows the count (0 means no embeddings). **Running analyze without `--embeddings` will delete any previously generated embeddings.**
-
-> Claude Code users: A PostToolUse hook handles this automatically after `git commit` and `git merge`.
 
 ## CLI
 

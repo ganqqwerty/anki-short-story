@@ -680,7 +680,10 @@ def cmd_muttest() -> int:
     """Run mutation testing (slow, opt-in). Pass extra args after --."""
     anki_python = _find_anki_python()
     extra = sys.argv[2:]
-    return _run([str(anki_python), "-m", "mutmut", "run"] + extra, label="mutmut mutation testing")
+    return _run(
+        [str(anki_python), "scripts/run_mutmut.py", "run"] + extra,
+        label="mutmut mutation testing",
+    )
 
 
 def cmd_coverage() -> int:
@@ -699,7 +702,9 @@ def cmd_sonar() -> int:
         _die("sonar-scanner not found. Install: brew install sonar-scanner")
     scanner: str = scanner_path
     dotenv = _load_dotenv()
-    token = os.environ.get("SONAR_TOKEN") or dotenv.get("SONAR_TOKEN")
+    # Prefer the repo-local .env token when present so a stale shell export
+    # does not silently break local SonarQube runs for this project.
+    token = dotenv.get("SONAR_TOKEN") or os.environ.get("SONAR_TOKEN")
     if not token:
         _die("SONAR_TOKEN not set. Add it to .env or export it. Generate at http://localhost:9000.")
     # Generate coverage XML (proceed to scanner even if some tests fail)

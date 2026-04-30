@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the current runtime flow, module boundaries, and testing-oriented architecture of the add-on as it exists in `addon/anki_short_story/`.
+This document describes the current runtime flow, module boundaries, and testing-oriented architecture of the add-on as it exists in `addon/anki_short_story/`, plus the separate hosted backend workspace in `backend/`.
 
 ## Overview
 
@@ -19,6 +19,21 @@ The high-level flow is:
 6. Python dispatchers call pure services and route results back into the webview
 
 When we make UI, we use Svelte, we avoid using Qt widgets unless it's nessesary.
+
+## Repository Surfaces
+
+The repository now has two runtime surfaces that are deployed independently:
+
+- the Anki add-on in `addon/anki_short_story/`
+- the hosted backend in `backend/`
+
+The add-on remains the source of truth for card selection, prompt assembly, tweak flows, annotated-mode orchestration, and TTS. The backend owns hosted authentication, billing state, credit checks, and managed forwarding for curated OpenAI and Gemini models.
+
+For v1 of the managed backend integration:
+
+- the add-on still assembles prompts locally
+- `BYOK` remains a direct add-on path and does not consume backend credits
+- the backend is intentionally app-scoped and does not expose a generic public OpenAI-compatible proxy
 
 ## Runtime Entry Points
 
@@ -57,6 +72,19 @@ Main entry points for story generator:
 - `llm.py`: provider transport layer using stdlib HTTP
 - `tts.py`: TTS providers and temp-file handling
 - `hobo_mode.py`: external-provider link generation and Hobo Mode detection
+
+### Hosted backend workspace
+
+`backend/` is a standalone Next.js + TypeScript app with these responsibilities:
+
+- `src/auth.ts`: Auth.js configuration for browser sign-in
+- `src/lib/db/*`: PostgreSQL schema and DB access
+- `src/lib/auth/*`: device-link flow, backend access tokens, refresh-session lifecycle
+- `src/lib/schematic/*`: Schematic customer sync, entitlement lookup, billing portal helpers, and usage metering
+- `src/lib/managed/*`: curated model catalog, provider adapters, credit accounting, and managed chat orchestration
+- `src/app/api/*`: add-on-facing API routes for device sign-in, account status, managed model catalog, connection testing, token refresh, and managed chat
+- `src/app/{login,account,billing,link-device}`: minimal hosted web UI for login, billing, and device approval
+
 ### Prompt pipeline
 
 - `prompt_pipeline/core.py`: shared prompt assembly
@@ -147,7 +175,7 @@ The Prompt tab uses a pull model:
 
 ## Prompt Assembly
 
-Prompt assembly is now backend-owned and instruction-first.
+Prompt assembly is add-on-owned and instruction-first.
 
 Important rules:
 
@@ -157,6 +185,8 @@ Important rules:
 - prompt variables are selected in `prompt_pipeline.core`
 - annotated-mode requirements are appended by `prompt_pipeline.annotated_mode`
 - Hobo Mode callers must ask `story_service` for a compiled prompt instead of rebuilding prompt context themselves
+
+The hosted backend does not rebuild prompt context in v1. It accepts already-assembled chat messages from the add-on, applies curated model routing plus credit enforcement, forwards the request to the upstream provider, and meters the resulting usage.
 
 ## Configuration
 
@@ -189,6 +219,8 @@ Runtime dependencies stay deliberately small:
 - vendored `jinja2` and `markupsafe`
 - no runtime Node.js requirement for users because compiled bundles are committed
 
+The hosted backend has its own Node.js dependency tree under `backend/`. Those dependencies are for the hosted web app only and are not required for the local Anki runtime.
+
 ## Architectural Boundaries
 
 ### Import-linter contracts
@@ -204,14 +236,16 @@ The repository uses three complementary layers:
 
 - Python unit/service tests in `tests/`
 - Svelte/Vitest suites in `settings_ui/tests/` and `story_ui/tests/`
+- backend unit/integration tests in `backend/src/**/*.test.ts`
 - full-stack Anki E2E tests in `e2e/`
 
-`python3 scripts/dev.py check` runs linting, typing, security, dead-code, dependency, architecture, Python tests, and Svelte tests. It does not run e2e; `python3 scripts/dev.py test-e2e` is the completion gate for features.
+`python3 scripts/dev.py check` runs linting, typing, security, dead-code, dependency, architecture, Python tests, and Svelte tests for the Anki add-on workspace. It does not run e2e; `python3 scripts/dev.py test-e2e` is the completion gate for add-on features. The hosted backend is verified separately with `cd backend && npm run check` and `cd backend && npm run build`.
 
 ## Development Workflow
 
 - edit Python under `addon/anki_short_story/`
 - rebuild Svelte bundles after frontend changes with `python3 scripts/dev.py build`
+- run backend checks from `backend/` when changing the hosted workspace
 - restart Anki
 - run the relevant test suites
 - update docs when modules, config, hooks, or architecture boundaries change

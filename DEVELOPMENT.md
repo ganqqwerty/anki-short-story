@@ -1,6 +1,6 @@
 # Development Setup & Dependencies
 
-This guide covers the development environment, the two-Python setup, vendored runtime dependencies, and the two frontend workspaces.
+This guide covers the development environment, the two-Python setup, vendored runtime dependencies, the two frontend workspaces, and the separate hosted backend workspace.
 ## dev.py
 
 scripts/dev.py defines useful scripts. Prefer running these scripts to running custom commands
@@ -8,7 +8,7 @@ scripts/dev.py defines useful scripts. Prefer running these scripts to running c
 ## Prerequisites
 
 - Anki 25.09 installed and launched at least once
-- Node.js and npm if you plan to modify `settings_ui/` or `story_ui/`
+- Node.js and npm if you plan to modify `settings_ui/`, `story_ui/`, or `backend/`
 - system `python3` to run `scripts/dev.py`
 
 Quick environment check:
@@ -49,6 +49,13 @@ python3 scripts/dev.py setup
 - creates the `addons21/1000000001` symlink when supported
 - runs `npm install --legacy-peer-deps` in both UI projects
 
+The managed backend in `backend/` is intentionally separate. Install and run it from its own workspace:
+
+```bash
+cd backend
+npm install
+```
+
 ## Vendored runtime dependencies
 
 Runtime Python packages cannot be assumed to exist inside Anki, so they must be vendored under `addon/anki_short_story/vendor/`.
@@ -83,14 +90,15 @@ Typical workflow when adding a Python dev tool:
 3. run `python3 scripts/dev.py setup`
 4. verify with `python3 scripts/dev.py info` or the relevant command
 
-## Frontend workspaces
+## Node workspaces
 
-There are two separate Node workspaces:
+There are three separate Node workspaces:
 
 - `settings_ui/`
 - `story_ui/`
+- `backend/`
 
-Both currently use:
+`settings_ui/` and `story_ui/` currently use:
 
 - Svelte 5
 - Vite
@@ -114,6 +122,26 @@ Bundle outputs live in:
 - `addon/anki_short_story/templates/settings/`
 - `addon/anki_short_story/templates/story_svelte/`
 
+`backend/` is a standalone Next.js + TypeScript app for hosted auth, billing, and managed LLM forwarding. Its commands live in `backend/package.json`.
+
+Useful backend commands:
+
+```bash
+cd backend
+npm install
+npm run dev
+npm run test
+npm run lint
+npm run typecheck
+npm run check
+npm run build
+npm run db:generate
+npm run db:push
+```
+
+`npm run build` evaluates server code during the Next.js build, so local build
+verification also needs a real `DATABASE_URL` in `backend/.env.local`.
+
 ## Common mistakes
 
 | Mistake | Why it is wrong | Correct approach |
@@ -123,15 +151,25 @@ Bundle outputs live in:
 | `pip install <tool>` in system Python | does not help the Anki runtime | use `python3 scripts/dev.py setup` |
 | adding a runtime dependency to `pyproject.toml` only | Anki will not see it at runtime | vendor it under `addon/anki_short_story/vendor/` |
 | forgetting to rebuild bundles | Anki still loads the old committed JS/CSS | run `python3 scripts/dev.py build` |
+| assuming `python3 scripts/dev.py setup` installs backend deps | `setup` only prepares the add-on and Svelte UI workspaces | run `cd backend && npm install` separately |
+| assuming backend `npm run build` does not need env | Next.js build reaches database-configured code paths | set `DATABASE_URL` in `backend/.env.local` first |
 
 ## Recommended workflow
 
-Backend-only change:
+Add-on change:
 
 ```bash
 python3 scripts/dev.py test
 python3 scripts/dev.py check
 python3 scripts/dev.py test-e2e
+```
+
+Hosted backend change:
+
+```bash
+cd backend
+npm run check
+npm run build
 ```
 
 Frontend change:

@@ -2,6 +2,8 @@
 
 An Anki add-on that turns your recently missed or fragile cards into short stories, annotated reading passages, or copy-paste prompts for external LLMs.
 
+This repository now also contains a separate hosted backend workspace in `backend/` for managed authentication, billing, and server-side LLM forwarding.
+
 ## Overview
 
 The add-on collects cards from the current deck using review-history or FSRS-based strategies, extracts the mapped word/definition/sentence fields, and opens a Svelte-powered story dialog. From there you can:
@@ -15,6 +17,7 @@ The add-on collects cards from the current deck using review-history or FSRS-bas
 ## Features
 
 - Multiple LLM providers: `openai`, `anthropic`, `gemini`, `grok`, `deepseek`, `qwen`, `gigachat`, and `local`
+- Managed-backend workspace for hosted auth, billing, and curated OpenAI/Gemini forwarding
 - Multiple entry points: overview button, auto-open on review completion, reviewer More menu, deck browser context menu, and Tools menu
 - Configurable card selection: `most_fails`, `most_fails_hards`, `hardest`, `fragile`, `forgotten`
 - Field mapping per note type, including automatic field-mapping suggestions
@@ -46,6 +49,13 @@ python3 scripts/dev.py setup
 ```
 
 `setup` installs Python dev tools into Anki's bundled Python, installs npm dependencies for both UI bundles, and creates the `addons21/1000000001` symlink when possible.
+
+If you want to work on the hosted backend too:
+
+```bash
+cd backend
+npm install
+```
 
 ## Usage
 
@@ -80,7 +90,13 @@ Important behavior:
 
 ## Development
 
-Python code has no build step, but both Svelte UIs do. After editing frontend files, rebuild the bundles:
+The repository currently has three development surfaces:
+
+- the Anki add-on in `addon/anki_short_story/`
+- the settings UI in `settings_ui/` and story UI in `story_ui/`
+- the hosted managed-backend app in `backend/`
+
+The Python add-on itself has no build step, but both Svelte UIs do. After editing frontend files, rebuild the bundles:
 
 ```bash
 python3 scripts/dev.py build
@@ -95,6 +111,15 @@ python3 scripts/dev.py test-svelte
 python3 scripts/dev.py test-story-svelte
 python3 scripts/dev.py check
 python3 scripts/dev.py info
+```
+
+Backend workspace commands:
+
+```bash
+cd backend
+npm run dev
+npm run check
+npm run build
 ```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md), [TESTING.md](TESTING.md), [CONFIG_SCHEMA.md](CONFIG_SCHEMA.md), [WEBVIEW_AND_TEMPLATES.md](WEBVIEW_AND_TEMPLATES.md), and [DEBUGGING.md](DEBUGGING.md).

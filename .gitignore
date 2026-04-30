@@ -22,3 +22,4 @@ dist/
 /.scannerwork/
 node_modules
 .gitnexus
+/mutants/

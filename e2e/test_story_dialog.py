@@ -11,6 +11,7 @@ import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QPushButton
+from e2e.helpers import wait_for_js_condition
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -204,6 +205,67 @@ class TestStoryDialogBridgeCommands:
         cmd = json.dumps({"id": "test-ref", "op": "refresh_cards", "payload": {}})
         dialog.dispatch_bridge_command(f"async_cmd:{cmd}")
         QApplication.processEvents()
+
+        dialog.close()
+        QApplication.processEvents()
+
+    def test_days_back_input_refreshes_visible_cards_immediately(
+        self, anki_mw, collection_with_cards, qtbot
+    ) -> None:
+        """Typing in Days back should refresh the story-window card list."""
+        from anki_short_story.story_dialog import StoryWebDialog
+
+        StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
+        dialog = StoryWebDialog.current()
+        assert dialog is not None
+        qtbot.addWidget(dialog)
+
+        wait_for_js_condition(
+            dialog,
+            "document.querySelector('[data-testid=\"card-tags\"]') !== null",
+            timeout=3.0,
+        )
+
+        with patch(
+            "anki_short_story.story_service.get_cards_for_story_with_strategy",
+            return_value=(
+                [
+                    {
+                        "card_id": 777,
+                        "word": "Katze",
+                        "definition": "cat",
+                        "sentence": "Die Katze schlaeft.",
+                        "again_count": 2,
+                    }
+                ],
+                [],
+            ),
+        ) as mock_refresh:
+            dialog.run_js(
+                """
+                const label = Array.from(document.querySelectorAll('label'))
+                  .find((el) => el.textContent?.includes('Days back'));
+                const input = label?.querySelector('input');
+                if (input) {
+                  input.value = '7';
+                  input.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                """
+            )
+
+            qtbot.waitUntil(lambda: mock_refresh.called, timeout=2000)
+
+        words = wait_for_js_condition(
+            dialog,
+            """
+            Array.from(
+              document.querySelectorAll('[data-testid="card-tags"] > span > button:first-child')
+            ).map((btn) => btn.textContent?.trim()).join(',')
+            """,
+            predicate=lambda value: value == "Katze",
+            timeout=3.0,
+        )
+        assert words == "Katze"
 
         dialog.close()
         QApplication.processEvents()

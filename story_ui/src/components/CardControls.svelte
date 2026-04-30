@@ -63,7 +63,7 @@
       min="0"
       value={config.days_back}
       class="w-16 rounded border border-gray-300 bg-white px-2 py-1 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-      onchange={(e) => onControlChanged({ days_back: parseInt((e.target as HTMLInputElement).value) || 0 })}
+      oninput={(e) => onControlChanged({ days_back: parseInt((e.target as HTMLInputElement).value) || 0 })}
     />
   </label>
 

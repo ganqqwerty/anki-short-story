@@ -49,7 +49,7 @@ testpaths = ["tests", "e2e"]
 # ---------------------------------------------------------------------------
 [tool.ruff]
 src = ["addon", "tests"]
-exclude = ["addon/anki_short_story/vendor", "vulture_whitelist.py"]
+exclude = ["addon/anki_short_story/vendor", "mutants", "vulture_whitelist.py"]
 
 [tool.ruff.lint]
 select = ["F", "E9", "B", "C90", "I"]
@@ -364,7 +364,7 @@ skips = [
 # deptry — unused / missing / transitive dependency detection
 # ---------------------------------------------------------------------------
 [tool.deptry]
-extend_exclude = ["addon/anki_short_story/vendor", "settings_ui", "scripts"]
+extend_exclude = ["addon/anki_short_story/vendor", "mutants", "settings_ui", "scripts"]
 ignore_notebooks = true
 
 [tool.deptry.per_rule_ignores]
@@ -381,6 +381,14 @@ DEP004 = ["jinja2"]
 # mutmut — mutation testing (opt-in, not in check gate)
 # ---------------------------------------------------------------------------
 [tool.mutmut]
-paths_to_mutate = "addon/anki_short_story/"
-tests_dir = "tests/"
-runner = "python -m pytest tests/ -x -q"
+also_copy = ["e2e/"]
+do_not_mutate = [
+    "addon/anki_short_story/__init__.py",
+    "addon/anki_short_story/congrats_page.py",
+    "addon/anki_short_story/reviewer_menu.py",
+    "addon/anki_short_story/deck_browser_menu.py",
+    "addon/anki_short_story/vendor/**",
+]
+paths_to_mutate = ["addon/anki_short_story/"]
+pytest_add_cli_args = ["--ignore=tests/test_architecture"]
+tests_dir = ["tests/"]

@@ -31,6 +31,10 @@ fi
 
 cd "${REPO_ROOT}" || exit 0
 
+GITNEXUS_NPM_CACHE="${REPO_ROOT}/.gitnexus/npm-cache"
+GITNEXUS_NPX_CACHE="${GITNEXUS_NPM_CACHE}/_npx"
+mkdir -p "${GITNEXUS_NPM_CACHE}" || exit 0
+
 CHANGED_FILES=''
 case "${HOOK_NAME}" in
   post-commit)
@@ -70,11 +74,27 @@ if [ -f .gitnexus/meta.json ] && grep -Eq '"embeddings"[[:space:]]*:[[:space:]]*
   set -- -y gitnexus@latest analyze --embeddings
 fi
 
+run_gitnexus() {
+  npm_config_cache="${GITNEXUS_NPM_CACHE}" npx "$@"
+}
+
 echo "[gitnexus] ${HOOK_NAME}: refreshing index from ${REPO_ROOT}"
-if npx "$@"; then
+if run_gitnexus "$@"; then
   echo "[gitnexus] ${HOOK_NAME}: index refresh complete"
 else
   status=$?
+  echo "[gitnexus] ${HOOK_NAME}: initial index refresh failed with exit code ${status}" >&2
+
+  if [ -d "${GITNEXUS_NPX_CACHE}" ]; then
+    echo "[gitnexus] ${HOOK_NAME}: clearing repo-local npx cache and retrying"
+    rm -rf "${GITNEXUS_NPX_CACHE}"
+    if run_gitnexus "$@"; then
+      echo "[gitnexus] ${HOOK_NAME}: index refresh complete after cache reset"
+      exit 0
+    fi
+    status=$?
+  fi
+
   echo "[gitnexus] ${HOOK_NAME}: index refresh failed with exit code ${status}" >&2
 fi
 

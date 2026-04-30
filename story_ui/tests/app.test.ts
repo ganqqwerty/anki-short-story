@@ -103,7 +103,7 @@ describe("App", () => {
 
     const daysBackInput = screen.getByLabelText("Days back") as HTMLInputElement;
     daysBackInput.value = "7";
-    daysBackInput.dispatchEvent(new Event("change", { bubbles: true }));
+    daysBackInput.dispatchEvent(new Event("input", { bubbles: true }));
 
     const asyncCall = pycmdMock.mock.calls
       .map(([command]) => command)
@@ -128,6 +128,47 @@ describe("App", () => {
     });
     expect(screen.queryByText("No cards match the current filters for this deck. Try increasing Days back or changing the filters.")).not.toBeInTheDocument();
     expect(screen.getByText("Generate Story")).not.toBeDisabled();
+  });
+
+  it("refreshes cards as soon as days back input changes", async () => {
+    window.__INITIAL_STATE__ = makeInitialState();
+    render(App);
+
+    const daysBackInput = screen.getByLabelText("Days back") as HTMLInputElement;
+    daysBackInput.value = "7";
+    daysBackInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    await waitFor(() => {
+      const asyncCall = pycmdMock.mock.calls
+        .map(([command]) => command)
+        .find((command): command is string => command.startsWith("async_cmd:"));
+
+      expect(asyncCall).toBeDefined();
+    });
+
+    const asyncCall = pycmdMock.mock.calls
+      .map(([command]) => command)
+      .find((command): command is string => command.startsWith("async_cmd:"));
+    const payload = JSON.parse(asyncCall!.slice("async_cmd:".length));
+
+    expect(payload.op).toBe("refresh_cards");
+    expect(payload.payload.days_back).toBe(7);
+
+    window.onAsyncDone?.({
+      id: payload.id,
+      ok: true,
+      result: {
+        cards: [
+          { card_id: 7, word: "Katze", definition: "cat", sentence: "Die Katze schläft.", again_count: 2 },
+        ],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Katze")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Haus")).not.toBeInTheDocument();
+    expect(screen.queryByText("Baum")).not.toBeInTheDocument();
   });
 
   it("renders settings gear button in header", () => {
