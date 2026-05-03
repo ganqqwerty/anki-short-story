@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import type { StoryConfig, Tweak } from "$lib/types.js";
 import type { Card } from "$lib/types.js";
+import { EXPECTED_TIME_TO_PRODUCE_ANNOTATED_STORY } from "$lib/annotated-mode-timer.js";
 
 const { startAsyncOpMock } = vi.hoisted(() => ({
   startAsyncOpMock: vi.fn(),
@@ -36,9 +37,19 @@ const sampleConfig: StoryConfig = {
   },
 };
 
+const annotatedStoryResult = {
+  story: "Annotated story",
+  story_text: "Annotated story",
+  story_data: { paragraphs: [] },
+  annotated: true,
+  conversation: [],
+  truncated: false,
+};
+
 describe("NormalMode", () => {
   beforeEach(() => {
     startAsyncOpMock.mockReset();
+    vi.useRealTimers();
   });
 
   it("renders generate button", () => {
@@ -194,5 +205,163 @@ describe("NormalMode", () => {
 
     expect(screen.getByDisplayValue("{\"raw\":true}")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Hide Raw LLM Answer" })).toBeInTheDocument();
+  });
+
+  it("shows a fake countdown while annotated story generation is running", async () => {
+    vi.useFakeTimers();
+    let resolveGeneration: ((value: unknown) => void) | undefined;
+    startAsyncOpMock.mockImplementation(() => new Promise((resolve) => {
+      resolveGeneration = resolve;
+    }));
+
+    render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: { ...sampleConfig, annotated_mode: true },
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Generate Story" }));
+
+    expect(screen.getByText("Expected time left: 1:00")).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByText("Expected time left: 0:59")).toBeInTheDocument();
+
+    resolveGeneration?.(annotatedStoryResult);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Expected time left:/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows overdue annotated timer copy after the expected time elapses", async () => {
+    vi.useFakeTimers();
+    startAsyncOpMock.mockImplementation(() => new Promise(() => {}));
+
+    render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: { ...sampleConfig, annotated_mode: true },
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Generate Story" }));
+    await vi.advanceTimersByTimeAsync(EXPECTED_TIME_TO_PRODUCE_ANNOTATED_STORY + 3_000);
+
+    expect(screen.getByText("oh, I took longer than expected by 3 seconds")).toBeInTheDocument();
+  });
+
+  it("does not show the annotated countdown in plain mode", async () => {
+    vi.useFakeTimers();
+    startAsyncOpMock.mockImplementation(() => new Promise(() => {}));
+
+    render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: sampleConfig,
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Generate Story" }));
+
+    expect(screen.queryByText(/Expected time left:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/oh, I took longer than expected/)).not.toBeInTheDocument();
+  });
+
+  it("shows a fake countdown while annotated tweak is running", async () => {
+    vi.useFakeTimers();
+    let resolveTweak: ((value: unknown) => void) | undefined;
+    startAsyncOpMock
+      .mockResolvedValueOnce(annotatedStoryResult)
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveTweak = resolve;
+      }));
+
+    render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: { ...sampleConfig, annotated_mode: true },
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Generate Story" }));
+    await screen.findByRole("button", { name: "Shorter" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Shorter" }));
+
+    expect(screen.getByText("Expected time left: 1:00")).toBeInTheDocument();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(screen.getByText("Expected time left: 0:59")).toBeInTheDocument();
+
+    resolveTweak?.({
+      ...annotatedStoryResult,
+      conversation: [{ role: "assistant", content: "Refined" }],
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Expected time left:/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows overdue copy while annotated tweak exceeds the expected time", async () => {
+    vi.useFakeTimers();
+    startAsyncOpMock
+      .mockResolvedValueOnce(annotatedStoryResult)
+      .mockImplementationOnce(() => new Promise(() => {}));
+
+    render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: { ...sampleConfig, annotated_mode: true },
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Generate Story" }));
+    await screen.findByRole("button", { name: "Shorter" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Shorter" }));
+    await vi.advanceTimersByTimeAsync(EXPECTED_TIME_TO_PRODUCE_ANNOTATED_STORY + 2_000);
+
+    expect(screen.getByText("oh, I took longer than expected by 2 seconds")).toBeInTheDocument();
+  });
+
+  it("does not show the countdown while plain-mode tweak is running", async () => {
+    vi.useFakeTimers();
+    startAsyncOpMock
+      .mockResolvedValueOnce({
+        story: "Plain story",
+        conversation: [{ role: "assistant", content: "Story" }],
+        truncated: false,
+      })
+      .mockImplementationOnce(() => new Promise(() => {}));
+
+    render(NormalMode, {
+      props: {
+        cards: sampleCards,
+        tweaks: sampleTweaks,
+        config: sampleConfig,
+        getVisibleCardIds: () => [1],
+      },
+    });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Generate Story" }));
+    await screen.findByRole("button", { name: "Shorter" });
+
+    await fireEvent.click(screen.getByRole("button", { name: "Shorter" }));
+
+    expect(screen.queryByText(/Expected time left:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/oh, I took longer than expected/)).not.toBeInTheDocument();
   });
 });

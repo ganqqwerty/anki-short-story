@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
+  import { getAnnotatedTimerMessage } from "$lib/annotated-mode-timer.js";
   import type { AnnotatedStory, Card, CardMap, HoboPromptResult, Message, StoryConfig, StoryGenerateResult, TtsReadyResult, Tweak } from "$lib/types.js";
   import { startAsyncOp } from "$lib/async-jobs.js";
   import { ttsDownload } from "$lib/bridge.js";
@@ -34,6 +36,10 @@
   let showPrompt = $state(false);
   let rawLlmAnswer = $state("");
   let showRawAnswer = $state(false);
+  let annotatedTimerMessage = $state("");
+
+  let annotatedTimerHandle: ReturnType<typeof setInterval> | null = null;
+  let annotatedTimerStartedAt = 0;
 
   let hasStory = $derived(storyHtml.length > 0 || storyData != null);
   let hasVisibleCards = $derived(getVisibleCardIds().length > 0);
@@ -47,6 +53,29 @@
     rawLlmAnswer = "";
     showRawAnswer = false;
   });
+
+  onDestroy(() => {
+    stopAnnotatedTimer();
+  });
+
+  function updateAnnotatedTimer(): void {
+    annotatedTimerMessage = getAnnotatedTimerMessage(Date.now() - annotatedTimerStartedAt);
+  }
+
+  function startAnnotatedTimer(): void {
+    stopAnnotatedTimer();
+    annotatedTimerStartedAt = Date.now();
+    updateAnnotatedTimer();
+    annotatedTimerHandle = setInterval(updateAnnotatedTimer, 1_000);
+  }
+
+  function stopAnnotatedTimer(): void {
+    if (annotatedTimerHandle !== null) {
+      clearInterval(annotatedTimerHandle);
+      annotatedTimerHandle = null;
+    }
+    annotatedTimerMessage = "";
+  }
 
   async function handleGenerate(): Promise<void> {
     const cardIds = getVisibleCardIds();
@@ -62,6 +91,9 @@
     rawLlmAnswer = "";
     showRawAnswer = false;
     ttsInvalidate();
+    if (config.annotated_mode) {
+      startAnnotatedTimer();
+    }
 
     try {
       const result = await startAsyncOp(
@@ -87,6 +119,7 @@
       logger.error("Generate story failed", e);
     } finally {
       isGenerating = false;
+      stopAnnotatedTimer();
     }
   }
 
@@ -97,6 +130,9 @@
     isTweaking = true;
     statusMessage = "Refining...";
     ttsInvalidate();
+    if (config.annotated_mode) {
+      startAnnotatedTimer();
+    }
 
     try {
       const result = await startAsyncOp(
@@ -122,6 +158,7 @@
       logger.error("Tweak story failed", e);
     } finally {
       isTweaking = false;
+      stopAnnotatedTimer();
     }
   }
 
@@ -189,6 +226,7 @@
   <GenerateButton
     {isGenerating}
     {statusMessage}
+    timerMessage={config.annotated_mode ? annotatedTimerMessage : ""}
     disabled={isTweaking || !hasVisibleCards}
     ongenerate={handleGenerate}
   />

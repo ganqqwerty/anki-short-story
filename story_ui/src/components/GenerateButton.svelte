@@ -2,11 +2,12 @@
   interface Props {
     isGenerating: boolean;
     statusMessage: string;
+    timerMessage?: string;
     disabled: boolean;
     ongenerate: () => void;
   }
 
-  let { isGenerating, statusMessage, disabled, ongenerate }: Props = $props();
+  let { isGenerating, statusMessage, timerMessage = "", disabled, ongenerate }: Props = $props();
 </script>
 
 <div class="flex items-center gap-3">
@@ -23,7 +24,14 @@
       Generate Story
     {/if}
   </button>
-  {#if statusMessage}
-    <span class="text-sm text-gray-500 dark:text-gray-400">{statusMessage}</span>
+  {#if statusMessage || timerMessage}
+    <div class="flex flex-col">
+      {#if statusMessage}
+        <span class="text-sm text-gray-500 dark:text-gray-400">{statusMessage}</span>
+      {/if}
+      {#if timerMessage}
+        <span data-annotated-timer class="text-sm text-gray-500 dark:text-gray-400">{timerMessage}</span>
+      {/if}
+    </div>
   {/if}
 </div>

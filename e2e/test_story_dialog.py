@@ -11,6 +11,7 @@ import pytest
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QPushButton
+
 from e2e.helpers import wait_for_js_condition
 
 # ---------------------------------------------------------------------------

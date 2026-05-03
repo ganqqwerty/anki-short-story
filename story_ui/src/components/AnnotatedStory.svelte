@@ -170,10 +170,6 @@
     padding: 0;
     border-radius: 2px;
     transition: background-color 0.1s;
-    text-decoration: underline;
-    text-decoration-style: dotted;
-    text-decoration-color: rgba(107, 114, 128, 0.7);
-    text-underline-offset: 3px;
   }
 
   .token-clickable:hover {

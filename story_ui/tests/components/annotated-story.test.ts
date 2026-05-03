@@ -108,6 +108,13 @@ describe("AnnotatedStory", () => {
     expect(screen.getByRole("button", { name: "Inspect steht" })).toBeInTheDocument();
   });
 
+  it("does not underline every annotated token by default", () => {
+    render(AnnotatedStory, { props: { storyData: makeFixture() } });
+
+    expect(document.head.textContent).not.toMatch(/token-clickable[\s\S]*text-decoration:\s*underline/);
+    expect(document.head.textContent).not.toMatch(/token-clickable[\s\S]*text-decoration-style:\s*dotted/);
+  });
+
   it("does not expose punctuation as interactive controls", () => {
     render(AnnotatedStory, { props: { storyData: makeFixture() } });
 
