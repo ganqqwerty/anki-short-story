@@ -9,6 +9,8 @@ from types import SimpleNamespace
 from typing import Union
 from unittest.mock import MagicMock
 
+import pytest
+
 from anki_short_story.card_strategies import (
     ALL_STRATEGIES,
     FSRS_STRATEGIES,
@@ -112,9 +114,26 @@ class _SqliteDb:
         cur = self.conn.execute(sql, params)
         return cur.fetchall()
 
+    def close(self) -> None:
+        if self.conn is None:
+            return
+        self.conn.close()
+        self.conn = None
+
+
+_OPEN_SQLITE_DBS: list["_SqliteDb"] = []
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_sqlite_dbs():
+    yield
+    while _OPEN_SQLITE_DBS:
+        _OPEN_SQLITE_DBS.pop().close()
+
 
 def _sqlite_col(*, day_cutoff: int = 1_000_000):
     db = _SqliteDb()
+    _OPEN_SQLITE_DBS.append(db)
     col = SimpleNamespace()
     col.sched = SimpleNamespace(day_cutoff=day_cutoff)
     col.db = db

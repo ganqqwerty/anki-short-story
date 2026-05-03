@@ -107,6 +107,7 @@ omit = ["addon/anki_short_story/vendor/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+fail_under = 84
 exclude_lines = [
     "if __name__",
     "pass",

@@ -94,7 +94,13 @@ def _start_anki_runtime() -> None:
         patch.object(ProfileManager, "setDefaultLang", _skip_lang_dialog),
         patch.object(sys, "argv", startup_argv.copy()),
     ):
-        aqt._run(exec=False, argv=startup_argv)
+        try:
+            aqt._run(exec=False, argv=startup_argv)
+        except Exception as exc:
+            raise RuntimeError(
+                "E2E startup could not create a fresh Anki runtime. "
+                "Close any standalone Anki app and rerun `python3 scripts/dev.py test-e2e`."
+            ) from exc
 
 
 @pytest.fixture(scope="session")
@@ -129,6 +135,11 @@ def qapp(anki_base):
 
     with patch.object(aqt.AnkiApp, "event", _event_without_file_open):
         app = QApplication.instance()
+        if app is not None and not isinstance(app, aqt.AnkiApp):
+            raise RuntimeError(
+                "E2E tests require a fresh real aqt.AnkiApp. "
+                f"An existing {type(app).__name__} is already attached to this process."
+            )
         if app is None:
             _start_anki_runtime()
             app = QApplication.instance()
@@ -136,7 +147,8 @@ def qapp(anki_base):
         if app is None or not isinstance(app, aqt.AnkiApp):
             raise RuntimeError(
                 "E2E tests require a real aqt.AnkiApp; "
-                f"got {type(app).__name__ if app is not None else 'None'} instead."
+                f"got {type(app).__name__ if app is not None else 'None'} instead. "
+                "A standalone Anki app may already be running; close it and rerun the E2E suite."
             )
 
         yield app

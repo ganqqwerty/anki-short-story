@@ -17,7 +17,7 @@ python3 scripts/dev.py test-e2e
 - `deps`
 - `arch`
 - Python tests in `tests/`
-- Svelte tests in both UI projects
+- UI coverage runs in both Svelte projects
 - `sonar`
 
 It does **not** run e2e. A feature is not done until `python3 scripts/dev.py test-e2e` passes too.
@@ -37,6 +37,8 @@ python3 scripts/dev.py test              # Python unit + architecture + integrat
 python3 scripts/dev.py test-e2e          # real Anki runtime tests
 python3 scripts/dev.py test-svelte       # settings UI Vitest suite
 python3 scripts/dev.py test-story-svelte # story UI Vitest suite
+python3 scripts/dev.py test-svelte-coverage       # settings UI Vitest + coverage thresholds
+python3 scripts/dev.py test-story-svelte-coverage # story UI Vitest + coverage thresholds
 python3 scripts/dev.py lint
 python3 scripts/dev.py typecheck
 python3 scripts/dev.py arch
@@ -102,7 +104,10 @@ python3 scripts/dev.py test-e2e
 ```
 
 Outside Anki's Python they skip automatically.
-**Important gotcha**: sometimes anki is already opened. In this case the e2e test fails to start. Feel free to kill the anki instance. 
+`scripts/dev.py test-e2e` now does a preflight check for a standalone Anki app
+and fails early with a targeted message if one is already running. Close Anki
+first, or set `ANKI_E2E_ALLOW_RUNNING_INSTANCE=1` to bypass the guard
+intentionally.
 
 ## Svelte UI tests
 
@@ -220,6 +225,11 @@ python3 scripts/dev.py coverage
 python3 scripts/dev.py muttest
 ```
 
+Python coverage has an enforced floor of **84% statements** for the `tests/`
+suite. The UI workspaces enforce their own Vitest coverage thresholds through
+`python3 scripts/dev.py test-svelte-coverage` and
+`python3 scripts/dev.py test-story-svelte-coverage`, and `check` now runs both.
+
 `muttest` is opt-in and not part of the normal gate.
 
 Operational notes:
@@ -289,3 +299,10 @@ When adding or changing behavior:
 6. finish with the relevant gates:
    `python3 scripts/dev.py check` and `python3 scripts/dev.py test-e2e` for add-on changes
    `cd backend && npm run check` and `cd backend && npm run build` for backend changes
+
+Quality bar:
+
+- interaction bugs need interaction tests, not just callback smoke tests
+- coverage is necessary but insufficient on its own
+- mutation testing is a targeted blind-spot detector, not a routine default gate
+- the e2e suite must be runnable before calling a feature complete

@@ -536,6 +536,85 @@ def _run_pytest(target: str, *, label: str) -> int:
     )
 
 
+def _find_running_anki_processes() -> list[str]:
+    """Return human-readable rows for standalone Anki processes already running."""
+    if platform.system() == "Windows":
+        return []
+
+    try:
+        result = subprocess.run(
+            ["ps", "-axo", "pid=,comm=,args="],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+
+    if result.returncode != 0:
+        return []
+
+    matches: list[str] = []
+    current_pid = os.getpid()
+    for raw_line in result.stdout.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        parts = line.split(None, 2)
+        if len(parts) < 2:
+            continue
+        try:
+            pid = int(parts[0])
+        except ValueError:
+            continue
+        if pid == current_pid:
+            continue
+
+        command = Path(parts[1]).name.lower()
+        args = parts[2].lower() if len(parts) > 2 else ""
+        first_arg = Path(parts[2].split(None, 1)[0]).name.lower() if len(parts) > 2 and parts[2] else ""
+        if command == "anki" or first_arg == "anki" or "/anki.app/contents/macos/anki" in args:
+            matches.append(line)
+    return matches
+
+
+def _ensure_no_running_anki_for_e2e() -> int:
+    """Fail early when a standalone Anki app would interfere with E2E startup."""
+    if os.environ.get("ANKI_E2E_ALLOW_RUNNING_INSTANCE") == "1":
+        print("[dev] skipping Anki-process preflight because ANKI_E2E_ALLOW_RUNNING_INSTANCE=1")
+        return 0
+
+    running = _find_running_anki_processes()
+    if not running:
+        return 0
+
+    print(
+        "ERROR: Standalone Anki appears to already be running.\n"
+        "E2E needs a fresh runtime and can otherwise fail with 'Already running; reusing existing instance' "
+        "or a missing real aqt.AnkiApp.\n"
+        "Close Anki and rerun `python3 scripts/dev.py test-e2e`.\n"
+        "If you intentionally want to bypass this guard, set ANKI_E2E_ALLOW_RUNNING_INSTANCE=1.",
+        file=sys.stderr,
+    )
+    for row in running:
+        print(f"  {row}", file=sys.stderr)
+    return 1
+
+
+def _run_ui_script(ui_dir: Path, *, script: str, label: str, missing_label: str) -> int:
+    """Run a package.json script for one of the Svelte UI workspaces."""
+    if not ui_dir.is_dir():
+        print(f"{ui_dir.name}/ not found — skipping {missing_label}.")
+        return 0
+    node_modules = ui_dir / "node_modules"
+    if not node_modules.is_dir():
+        print(f"{ui_dir.name}/node_modules not found — skipping {missing_label}.")
+        print("  Run: python3 scripts/dev.py setup")
+        return 0
+    return _run(["npm", "run", script], cwd=ui_dir, label=label)
+
+
 
 # ---------------------------------------------------------------------------
 # Commands
@@ -611,6 +690,9 @@ def cmd_test() -> int:
 
 
 def cmd_test_e2e() -> int:
+    preflight_rc = _ensure_no_running_anki_for_e2e()
+    if preflight_rc != 0:
+        return preflight_rc
     return _run_pytest("e2e/", label="python e2e tests")
 
 
@@ -719,7 +801,7 @@ def cmd_sonar() -> int:
 
 
 def cmd_check() -> int:
-    """Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte + sonar.
+    """Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + UI coverage + sonar.
 
     All steps run regardless of failures. The final exit code is non-zero if
     any step failed.
@@ -733,8 +815,8 @@ def cmd_check() -> int:
         ("deps", cmd_deps),
         ("arch", cmd_arch),
         ("test", cmd_test),
-        ("test-svelte", cmd_test_svelte),
-        ("test-story-svelte", cmd_test_story_svelte),
+        ("test-svelte-coverage", cmd_test_svelte_coverage),
+        ("test-story-svelte-coverage", cmd_test_story_svelte_coverage),
         ("sonar", cmd_sonar),
     ]
     failed: list[str] = []
@@ -788,27 +870,39 @@ def cmd_build() -> int:
 
 
 def cmd_test_svelte() -> int:
-    if not SETTINGS_UI_DIR.is_dir():
-        print("settings_ui/ not found — skipping Svelte tests.")
-        return 0
-    node_modules = SETTINGS_UI_DIR / "node_modules"
-    if not node_modules.is_dir():
-        print("settings_ui/node_modules not found — skipping Svelte tests.")
-        print("  Run: python3 scripts/dev.py setup")
-        return 0
-    return _run(["npm", "test"], cwd=SETTINGS_UI_DIR, label="settings UI tests")
+    return _run_ui_script(
+        SETTINGS_UI_DIR,
+        script="test",
+        label="settings UI tests",
+        missing_label="settings UI tests",
+    )
 
 
 def cmd_test_story_svelte() -> int:
-    if not STORY_UI_DIR.is_dir():
-        print("story_ui/ not found — skipping story Svelte tests.")
-        return 0
-    node_modules = STORY_UI_DIR / "node_modules"
-    if not node_modules.is_dir():
-        print("story_ui/node_modules not found — skipping story Svelte tests.")
-        print("  Run: python3 scripts/dev.py setup")
-        return 0
-    return _run(["npm", "test"], cwd=STORY_UI_DIR, label="story UI tests")
+    return _run_ui_script(
+        STORY_UI_DIR,
+        script="test",
+        label="story UI tests",
+        missing_label="story UI tests",
+    )
+
+
+def cmd_test_svelte_coverage() -> int:
+    return _run_ui_script(
+        SETTINGS_UI_DIR,
+        script="test:coverage",
+        label="settings UI coverage",
+        missing_label="settings UI coverage",
+    )
+
+
+def cmd_test_story_svelte_coverage() -> int:
+    return _run_ui_script(
+        STORY_UI_DIR,
+        script="test:coverage",
+        label="story UI coverage",
+        missing_label="story UI coverage",
+    )
 
 
 def cmd_info() -> int:
@@ -853,7 +947,7 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "deadcode":    (cmd_deadcode,    "Find dead code (vulture)"),
     "security":    (cmd_security,    "Run bandit security linter"),
     "deps":        (cmd_deps,        "Check dependencies (deptry)"),
-    "check":       (cmd_check,       "Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + svelte + sonar"),
+    "check":       (cmd_check,       "Full QC: config-schema + lint + typecheck + security + deadcode + deps + arch + test + UI coverage + sonar"),
     "coverage":    (cmd_coverage,    "Run tests with coverage report"),
     "sonar":       (cmd_sonar,       "SonarQube analysis (needs SONAR_TOKEN)"),
     "muttest":     (cmd_muttest,     "Mutation testing (slow, opt-in)"),
@@ -861,7 +955,9 @@ COMMANDS: dict[str, tuple[Callable[[], int], str]] = {
     "build-ui":    (cmd_build_ui,    "Build Svelte settings bundle"),
     "build-story": (cmd_build_story, "Build Svelte story bundle"),
     "test-svelte": (cmd_test_svelte, "Run settings Svelte UI tests"),
+    "test-svelte-coverage": (cmd_test_svelte_coverage, "Run settings Svelte UI tests with coverage"),
     "test-story-svelte": (cmd_test_story_svelte, "Run story Svelte UI tests"),
+    "test-story-svelte-coverage": (cmd_test_story_svelte_coverage, "Run story Svelte UI tests with coverage"),
     "config-schema": (cmd_config_schema, "Validate config.json against JSON Schema"),
     "info":        (cmd_info,        "Print discovered paths and versions"),
 }

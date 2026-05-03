@@ -108,7 +108,11 @@ Use `python3 scripts/dev.py check` for the full QC suite, `/test` in Claude Code
 | Type checker | `python3 scripts/dev.py typecheck` |
 | Config schema | `python3 scripts/dev.py config-schema` |
 
-**A feature is NOT complete until `python3 scripts/dev.py test-e2e` passes.** `dev.py check` runs unit tests, lint, typecheck, architecture, and Svelte tests, but it does **not** run e2e tests. Run `python3 scripts/dev.py test-e2e` separately and confirm it passes before considering any feature done.
+`python3 scripts/dev.py check` now includes UI coverage runs for both Svelte
+projects. `python3 scripts/dev.py test-e2e` fails early if a standalone Anki
+app is already running, because the e2e suite needs a fresh runtime.
+
+**A feature is NOT complete until `python3 scripts/dev.py test-e2e` passes.** `dev.py check` runs unit tests, lint, typecheck, architecture, Python coverage, and UI coverage, but it does **not** run e2e tests. Run `python3 scripts/dev.py test-e2e` separately and confirm it passes before considering any feature done.
 
 For hosted backend changes, also run:
 
@@ -159,7 +163,7 @@ Use the unified logging function. Add debug logs to make debugging easier. Use i
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **anki-short-story** (4710 symbols, 8684 relationships, 276 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **anki-short-story** (4724 symbols, 8701 relationships, 276 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
