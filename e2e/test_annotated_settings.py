@@ -12,55 +12,21 @@ Run with Anki's uv:
 from __future__ import annotations
 
 import json
-import uuid
 
 from PyQt6.QtWidgets import QApplication
 
 from e2e.fixtures.annotated_story import make_annotated_fixture_json
 from e2e.helpers import parse_async_done_payload, wait_for_js_condition
+from e2e.ui_helpers import (
+    async_cmd,
+    capture_story_eval,
+    click_settings_tab,
+    open_settings_dialog,
+    open_story_dialog,
+    wait_for_settings_tabs,
+)
 
 ADDON_NUMERIC_ID = "1000000001"
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _wait_for_tabs(dialog, n_expected: int = 7, timeout_s: float = 2.0) -> None:
-    """Wait until the settings tabs are mounted."""
-    try:
-        wait_for_js_condition(
-            dialog,
-            "document.querySelectorAll('[role=\"tab\"]').length",
-            predicate=lambda n: n >= n_expected,
-            timeout=timeout_s,
-        )
-    except TimeoutError as exc:
-        raise TimeoutError(f"Expected {n_expected} tabs, got fewer") from exc
-
-
-def _click_tab_by_label(dialog, label: str) -> None:
-    """Click a tab button by its label text."""
-    dialog.run_js(
-        f"""
-        Array.from(document.querySelectorAll('[role="tab"]'))
-            .find(b => b.textContent.trim() === '{label}')
-            ?.click()
-        """
-    )
-    QApplication.processEvents()
-
-
-def _open_settings_dialog(anki_mw, qtbot):
-    """Open the real SettingsDialog and return it."""
-    from anki_short_story.settings import SettingsDialog
-
-    dialog = SettingsDialog(anki_mw)
-    qtbot.addWidget(dialog)
-    dialog.show()
-    QApplication.processEvents()
-    return dialog
 
 
 def _set_config(anki_mw, overrides: dict) -> None:
@@ -73,36 +39,6 @@ def _set_config(anki_mw, overrides: dict) -> None:
 def _get_config(anki_mw) -> dict:
     """Read current addon config."""
     return anki_mw.addonManager.getConfig(ADDON_NUMERIC_ID) or {}
-
-
-def _open_story_dialog(anki_mw, collection_with_cards, qtbot):
-    """Open StoryWebDialog for the test collection's deck."""
-    from anki_short_story.story_dialog import StoryWebDialog
-
-    StoryWebDialog.open_if_cards(anki_mw, collection_with_cards["deck_id"])
-    dialog = StoryWebDialog.current()
-    assert dialog is not None, "StoryWebDialog did not open"
-    qtbot.addWidget(dialog)
-    return dialog
-
-
-def _capture_story_eval(dialog) -> list[str]:
-    """Replace dialog.webview.eval with a capturing stub."""
-    calls: list[str] = []
-    dialog.webview.eval = lambda js: calls.append(js)
-    return calls
-
-
-def _async_cmd(op: str, payload: dict) -> str:
-    """Build an async_cmd pycmd string."""
-    return "async_cmd:" + json.dumps(
-        {"id": str(uuid.uuid4()), "op": op, "payload": payload}
-    )
-
-
-def _extract_async_done_result(calls: list[str]) -> dict | None:
-    """Find the first onAsyncDone call and parse its result."""
-    return parse_async_done_payload(calls)
 
 
 def _js_query_bool(dialog, js_expr: str, timeout_ms: int = 2000) -> bool:
@@ -137,11 +73,11 @@ class TestAnnotatedSettingsTab:
         self, anki_mw, collection_with_cards, qtbot
     ) -> None:
         """Settings dialog has 7 tabs, including one for annotated mode."""
-        dialog = _open_settings_dialog(anki_mw, qtbot)
-        _wait_for_tabs(dialog, n_expected=7)
+        dialog = open_settings_dialog(anki_mw, qtbot)
+        wait_for_settings_tabs(dialog, n_expected=7)
 
         # Click the annotated tab
-        _click_tab_by_label(dialog, "Annotated mode")
+        click_settings_tab(dialog, "Annotated mode")
 
         # Verify it became active — wait for the specific label, not just any
         # selected tab (default "AI services" is already selected before click).
@@ -175,11 +111,11 @@ class TestAnnotatedModeSaveRoundtrip:
         # Ensure local provider (supports structured output)
         _set_config(anki_mw, {"llm": {**_get_config(anki_mw).get("llm", {}), "provider": "local"}})
 
-        dialog = _open_settings_dialog(anki_mw, qtbot)
-        _wait_for_tabs(dialog, n_expected=7)
+        dialog = open_settings_dialog(anki_mw, qtbot)
+        wait_for_settings_tabs(dialog, n_expected=7)
 
         # Navigate to annotated tab and enable
-        _click_tab_by_label(dialog, "Annotated mode")
+        click_settings_tab(dialog, "Annotated mode")
 
         # Enable annotated mode toggle
         dialog.run_js(
@@ -190,7 +126,7 @@ class TestAnnotatedModeSaveRoundtrip:
         )
 
         # Set target_language in Prompt tab (bubbles=true so Svelte 5 delegated listener fires)
-        _click_tab_by_label(dialog, "Prompt")
+        click_settings_tab(dialog, "Prompt")
         dialog.run_js(
             """
             const tl = document.querySelector('[data-target-language]');
@@ -235,9 +171,9 @@ class TestProviderGating:
             "llm": {**_get_config(anki_mw).get("llm", {}), "provider": "anthropic"},
         })
 
-        dialog = _open_settings_dialog(anki_mw, qtbot)
-        _wait_for_tabs(dialog, n_expected=7)
-        _click_tab_by_label(dialog, "Annotated mode")
+        dialog = open_settings_dialog(anki_mw, qtbot)
+        wait_for_settings_tabs(dialog, n_expected=7)
+        click_settings_tab(dialog, "Annotated mode")
 
         # Checkbox should be disabled
         is_disabled = _js_query_bool(
@@ -267,11 +203,11 @@ class TestProviderGating:
             "llm": {**_get_config(anki_mw).get("llm", {}), "provider": "anthropic"},
         })
 
-        dialog = _open_settings_dialog(anki_mw, qtbot)
-        _wait_for_tabs(dialog, n_expected=7)
+        dialog = open_settings_dialog(anki_mw, qtbot)
+        wait_for_settings_tabs(dialog, n_expected=7)
 
         # Switch provider to openai in AI tab (bubbles=true for Svelte 5 delegated listeners)
-        _click_tab_by_label(dialog, "AI services")
+        click_settings_tab(dialog, "AI services")
         dialog.run_js(
             """
             const sel = document.querySelector('[data-provider-select]') ||
@@ -281,7 +217,7 @@ class TestProviderGating:
         )
 
         # Navigate to annotated tab
-        _click_tab_by_label(dialog, "Annotated mode")
+        click_settings_tab(dialog, "Annotated mode")
 
         # Checkbox should be enabled but unchecked
         is_enabled = _js_query_bool(
@@ -319,18 +255,18 @@ class TestLanguageValidation:
         })
         local_llm_config.set_response(make_annotated_fixture_json())
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
-        calls = _capture_story_eval(dialog)
+        dialog = open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        calls = capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        payload = _extract_async_done_result(calls)
+        payload = parse_async_done_payload(calls)
         assert payload is not None
         assert payload["ok"] is False, f"Expected generation to fail, got: {payload}"
         assert "target_language" in payload.get("error", "").lower()
@@ -350,18 +286,18 @@ class TestLanguageValidation:
         })
         local_llm_config.set_response(make_annotated_fixture_json())
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
-        calls = _capture_story_eval(dialog)
+        dialog = open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        calls = capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        payload = _extract_async_done_result(calls)
+        payload = parse_async_done_payload(calls)
         assert payload is not None
         assert payload["ok"] is False
         assert "translation_language" in payload.get("error", "").lower()
@@ -384,7 +320,7 @@ class TestSettingsRerender:
     ) -> None:
         """Open story, change annotated settings, verify story reloads."""
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        dialog = open_story_dialog(anki_mw, collection_with_cards, qtbot)
 
         # Capture setHtml calls to detect reload
         reload_calls: list[str] = []
@@ -448,18 +384,18 @@ class TestAnnotatedPromptLanguage:
         })
         local_llm_config.set_response(make_annotated_fixture_json())
 
-        dialog = _open_story_dialog(anki_mw, collection_with_cards, qtbot)
-        calls = _capture_story_eval(dialog)
+        dialog = open_story_dialog(anki_mw, collection_with_cards, qtbot)
+        calls = capture_story_eval(dialog)
 
         card_ids = collection_with_cards["card_ids"][:3]
-        dialog.dispatch_bridge_command(_async_cmd("generate_story", {"card_ids": card_ids}))
+        dialog.dispatch_bridge_command(async_cmd("generate_story", {"card_ids": card_ids}))
 
         qtbot.waitUntil(
             lambda: any("onAsyncDone" in c for c in calls),
             timeout=10000,
         )
 
-        payload = _extract_async_done_result(calls)
+        payload = parse_async_done_payload(calls)
         assert payload is not None
         assert payload["ok"] is True, (
             f"Expected ok:true (target_language should work without Language variable), "
