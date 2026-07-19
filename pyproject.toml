@@ -1,6 +1,6 @@
 [project]
 name = "anki-short-story"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.13"
 dependencies = [
     "pytest>=9.0.2",

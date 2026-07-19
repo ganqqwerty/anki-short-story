@@ -13,6 +13,7 @@ whose root contains the add-on files (no enclosing folder).
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -22,6 +23,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ADDON_DIR = ROOT / "addon" / "anki_short_story"
 DIST_DIR = ROOT / "dist"
+ADDON_PACKAGE = "1000000001"
+ADDON_DISPLAY_NAME = "Anki Short Story"
+ADDON_HOMEPAGE = "https://github.com/ganqqwerty/anki-short-story"
+MANIFEST_NAME = "manifest.json"
 
 # File extensions to include (outside vendor/)
 INCLUDE_EXTENSIONS = {".py", ".html", ".json", ".pyi", ".typed", ".js", ".css"}
@@ -125,6 +130,16 @@ def _should_include(path: Path) -> bool:
     return path.suffix in INCLUDE_EXTENSIONS
 
 
+def _build_manifest(version: str) -> dict[str, str]:
+    """Build the install manifest required by Anki's add-on installer."""
+    return {
+        "package": ADDON_PACKAGE,
+        "name": ADDON_DISPLAY_NAME,
+        "human_version": version,
+        "homepage": ADDON_HOMEPAGE,
+    }
+
+
 def _build_archive(version: str) -> Path:
     """Build the .ankiaddon ZIP archive."""
     DIST_DIR.mkdir(exist_ok=True)
@@ -132,12 +147,18 @@ def _build_archive(version: str) -> Path:
 
     files_added = 0
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as zf:
+        manifest_json = json.dumps(_build_manifest(version), indent=2, sort_keys=True)
+        zf.writestr(MANIFEST_NAME, f"{manifest_json}\n")
+        files_added += 1
+
         for path in sorted(ADDON_DIR.rglob("*")):
             if not path.is_file():
                 continue
             if not _should_include(path):
                 continue
             arcname = str(path.relative_to(ADDON_DIR))
+            if arcname == MANIFEST_NAME:
+                continue
             zf.write(path, arcname)
             files_added += 1
 
@@ -150,18 +171,27 @@ def _validate_archive(archive: Path) -> None:
     """Validate the built archive."""
     with zipfile.ZipFile(archive, "r") as zf:
         names = zf.namelist()
+        manifest_data = _read_archive_manifest(zf, names)
 
     errors = []
+
+    if len(names) != len(set(names)):
+        errors.append("Duplicate file paths found in archive")
 
     # meta.json must not be in the archive
     if "meta.json" in names:
         errors.append("meta.json found in archive (contains user secrets)")
 
     # Required files must be present
-    required = ["__init__.py", "config.json"]
+    required = [MANIFEST_NAME, "__init__.py", "config.json"]
     for req in required:
         if req not in names:
             errors.append(f"Required file missing: {req}")
+
+    if manifest_data is None:
+        errors.append("manifest.json is missing or invalid JSON")
+    else:
+        _validate_manifest_data(manifest_data, errors)
 
     # No cache/binary files
     for name in names:
@@ -173,6 +203,31 @@ def _validate_archive(archive: Path) -> None:
             print(f"VALIDATION ERROR: {e}")
         sys.exit(1)
     print("  Validation passed.")
+
+
+def _read_archive_manifest(
+    zf: zipfile.ZipFile, names: list[str]
+) -> dict[str, object] | None:
+    if MANIFEST_NAME not in names:
+        return None
+    try:
+        data = json.loads(zf.read(MANIFEST_NAME).decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, KeyError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def _validate_manifest_data(manifest: dict[str, object], errors: list[str]) -> None:
+    package = manifest.get("package")
+    name = manifest.get("name")
+    if not isinstance(package, str) or not package:
+        errors.append("manifest.json must include a non-empty package string")
+    if package != ADDON_PACKAGE:
+        errors.append(f"manifest.json package must be {ADDON_PACKAGE!r}")
+    if not isinstance(name, str) or not name:
+        errors.append("manifest.json must include a non-empty name string")
 
 
 _BUNDLE_CHECKS = [
