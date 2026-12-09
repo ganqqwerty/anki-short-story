@@ -19,14 +19,11 @@
   let testResult = $state("");
   let testError = $state("");
 
-  const knownDefaults = $derived(new Set(providers.map((p) => p.default_model)));
   const currentProvider = $derived(providers.find((p) => p.key === llm.provider));
 
   function handleProviderChange(newKey: string): void {
     const meta = providers.find((p) => p.key === newKey);
-    const swapModel = !!meta && (llm.model === "" || knownDefaults.has(llm.model));
-    const newModel = swapModel ? (meta?.default_model ?? llm.model) : llm.model;
-    onchange({ ...llm, provider: newKey, model: newModel });
+    if (meta) onchange({ ...llm, provider: newKey, model: meta.default_model, api_key: "" });
   }
 
   function handleApiKeyInput(e: Event): void {

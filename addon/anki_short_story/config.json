@@ -11,7 +11,7 @@
     "llm": {
         "provider": "openai",
         "api_key": "",
-        "model": "gpt-4o-mini",
+        "model": "gpt-6-luna",
         "prompt_template": "Write a natural, engaging short {{ Genre }} in {{ target_language }} that helps a language learner that knows {{ translation_language }} remember the selected words.\nUse the selected words naturally in context instead of forcing them into a list.\nKeep the wording clear, the plot coherent, and the language approachable for learners.\n\nAdditional constraints:\n- Prefer short to medium sentences unless the user instructions say otherwise.\n- Make difficult words understandable from context.\n- Focus on a memorable situation instead of explaining the word list.",
         "prompt_card_fields": [
             "word",

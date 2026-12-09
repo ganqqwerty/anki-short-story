@@ -93,6 +93,24 @@ Current provider enum:
 
 `prompt_card_fields` controls which fields appear in the backend-generated XML card block.
 
+Direct story-generation defaults, checked against provider docs on 2026-12-09:
+
+| Provider | Suggested model | API |
+|---|---|---|
+| [OpenAI](https://developers.openai.com/api/docs/models/gpt-6-luna) | `gpt-6-luna` | Chat Completions |
+| [Gemini](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) | `gemini-3.5-flash-lite` | generateContent |
+| [Anthropic](https://platform.claude.com/docs/en/models/overview) | `claude-sonnet-5-5` | Messages |
+| [Grok](https://docs.grok.com/developers/grok-4-7) | `grok-4.7` | Responses |
+| [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) | `deepseek-flash` | Chat Completions |
+| [Qwen](https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions) | `qwen3.7-plus` | Chat Completions, Singapore endpoint |
+| [GigaChat](https://developers.sber.ru/docs/ru/gigachat/guides/selecting-a-model) | `GigaChat-2` | Chat Completions, personal OAuth scope |
+| Local | `local` | OpenAI-compatible Chat Completions |
+
+Choosing a different provider in **AI services** fills in its default model and
+clears the API key. You can then enter a different model ID for that provider.
+For GigaChat, paste the ready-made **Authorization key** from the console, not
+the client secret or a short-lived access token.
+
 ### `tts`
 
 Current keys:

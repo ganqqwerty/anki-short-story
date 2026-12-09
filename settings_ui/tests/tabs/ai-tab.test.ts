@@ -80,21 +80,7 @@ describe("AiTab", () => {
     expect(input.getAttribute("type")).toBe("password");
   });
 
-  it("model auto-swaps when provider changes to gemini from known default", async () => {
-    const onchange = vi.fn();
-    render(AiTab, {
-      llm: { ...DEFAULT_LLM, model: "gpt-4o-mini" },
-      providers: PROVIDERS,
-      onchange,
-    });
-    const select = screen.getByRole("combobox");
-    await fireEvent.change(select, { target: { value: "gemini" } });
-    expect(onchange).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gemini-2.0-flash" }),
-    );
-  });
-
-  it("model NOT swapped when it is a custom model", async () => {
+  it("switching providers selects the new default and clears the previous key", async () => {
     const onchange = vi.fn();
     render(AiTab, {
       llm: { ...DEFAULT_LLM, model: "my-custom-model" },
@@ -104,8 +90,19 @@ describe("AiTab", () => {
     const select = screen.getByRole("combobox");
     await fireEvent.change(select, { target: { value: "gemini" } });
     expect(onchange).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "my-custom-model" }),
+      expect.objectContaining({ model: "gemini-2.0-flash", api_key: "" }),
     );
+  });
+
+  it("allows a custom model for the selected provider", async () => {
+    const onchange = vi.fn();
+    render(AiTab, {
+      llm: DEFAULT_LLM,
+      providers: PROVIDERS,
+      onchange,
+    });
+    await fireEvent.input(screen.getByLabelText("Model:"), { target: { value: "my-custom-model" } });
+    expect(onchange).toHaveBeenCalledWith({ ...DEFAULT_LLM, model: "my-custom-model" });
   });
 
   it("Test API button fires async_cmd with op=test_api", async () => {

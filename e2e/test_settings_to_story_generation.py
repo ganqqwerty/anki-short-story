@@ -252,7 +252,8 @@ class TestSettingsToStoryGeneration:
 
         click_settings_tab(settings, "AI services")
         set_select_value(settings, "select", "local")
-        set_text_input_value(settings, "#model-input", "local")
+        assert query_js(settings, "document.querySelector('#api-key-input').value === ''")
+        set_text_input_value(settings, "#api-key-input", "local-test")
         click_settings_tab(settings, "Annotated mode")
         annotated_enabled = query_js(
             settings,

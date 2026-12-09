@@ -8,6 +8,8 @@ import json
 import urllib.error
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from anki_short_story.errors import ErrorCategory
 from anki_short_story.llm import (
     _call_anthropic,
@@ -157,7 +159,7 @@ class TestCallGemini:
         ]
 
     @patch("urllib.request.urlopen")
-    def test_api_key_in_url(self, mock_urlopen):
+    def test_api_key_in_header_only(self, mock_urlopen):
         mock_urlopen.return_value = _mock_response({
             "candidates": [{"content": {"parts": [{"text": "ok"}]}}]
         })
@@ -165,7 +167,8 @@ class TestCallGemini:
         _call_gemini("hi", config)
 
         req = mock_urlopen.call_args[0][0]
-        assert "key=my-secret-key" in req.full_url
+        assert "my-secret-key" not in req.full_url
+        assert req.get_header("X-goog-api-key") == "my-secret-key"
 
     @patch("urllib.request.urlopen")
     def test_returns_none_on_network_error(self, mock_urlopen):
@@ -377,13 +380,16 @@ class TestCallGrok:
     def test_uses_correct_endpoint(self, mock_urlopen):
         """Verify Grok uses xAI endpoint."""
         mock_urlopen.return_value = _mock_response({
-            "choices": [{"message": {"content": "grok response"}}]
+            "output": [{"type": "reasoning"}, {"type": "message", "content": [
+                {"type": "output_text", "text": "grok response"}]}],
+            "incomplete_details": {"reason": "max_output_tokens"},
         })
         config = {"api_key": "xai-key", "model": "grok-4-1-fast", "max_tokens": 500}
         content, error, truncated = _call_grok("hello", config)
 
         req = mock_urlopen.call_args[0][0]
-        assert req.full_url == "https://api.x.ai/v1/chat/completions"
+        assert req.full_url == "https://api.x.ai/v1/responses"
+        assert truncated
         assert content == "grok response"
         assert error is None
 
@@ -391,16 +397,16 @@ class TestCallGrok:
     def test_request_format(self, mock_urlopen):
         """Verify Grok sends OpenAI-compatible request format."""
         mock_urlopen.return_value = _mock_response({
-            "choices": [{"message": {"content": "ok"}}]
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "ok"}]}]
         })
-        config = {"api_key": "xai-key", "model": "grok-4-1-fast", "max_tokens": 200}
-        _call_grok("test prompt", config)
+        config = {"api_key": "xai-key", "max_tokens": 200}
+        messages = [{"role": "user", "content": "test prompt"}]
+        assert _call_grok(messages, config) == ("ok", None, False)
 
         req = mock_urlopen.call_args[0][0]
         body = json.loads(req.data.decode("utf-8"))
-        assert body["model"] == "grok-4-1-fast"
-        assert body["max_tokens"] == 200
-        assert body["messages"] == [{"role": "user", "content": "test prompt"}]
+        assert body == {"model": "grok-4.7", "max_output_tokens": 200, "input": messages,
+                        "store": False, "reasoning": {"effort": "low"}}
         assert req.get_header("Authorization") == "Bearer xai-key"
 
 
@@ -504,12 +510,12 @@ class TestCallGigachat:
         # Verify OAuth request
         oauth_req = mock_urlopen.call_args_list[0][0][0]
         assert "ngw.devices.sberbank.ru:9443/api/v2/oauth" in oauth_req.full_url
-        assert "Basic" in oauth_req.get_header("Authorization")
+        assert oauth_req.get_header("Authorization") == "Basic client-secret"
         assert oauth_req.get_header("Content-type") == "application/x-www-form-urlencoded"
 
         # Verify chat request
         chat_req = mock_urlopen.call_args_list[1][0][0]
-        assert chat_req.full_url == "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+        assert chat_req.full_url == "https://api.giga.chat/v1/chat/completions"
         assert chat_req.get_header("Authorization") == "Bearer test-token-123"
 
     @patch("urllib.request.urlopen")
@@ -606,6 +612,38 @@ class TestCallGigachat:
 
 
 class TestCallLlmV2:
+
+    @pytest.mark.parametrize(("provider", "model", "option", "value"), [
+        ("openai", "gpt-6-luna", "max_completion_tokens", 123),
+        ("local", "local", "max_tokens", 123),
+        ("deepseek", "deepseek-flash", "thinking", {"type": "disabled"}),
+        ("qwen", "qwen3.7-plus", "enable_thinking", False),
+    ])
+    def test_missing_model_uses_provider_default(self, provider, model, option, value):
+        from anki_short_story.llm import call_llm_v2
+
+        with patch("urllib.request.urlopen", return_value=_mock_response({
+            "choices": [{"message": {"content": "story"}}],
+        })) as send:
+            result = call_llm_v2("hello", {"provider": provider, "max_tokens": 123})
+        assert result.content == "story"
+        body = json.loads(send.call_args.args[0].data)
+        assert body["model"] == model
+        assert body[option] == value
+        if provider == "local":
+            assert "reasoning_effort" not in body
+
+    @pytest.mark.parametrize(("provider", "payload"), [
+        ("anthropic", {"content": [{"type": "thinking", "thinking": "private"},
+                                   {"type": "text", "text": "a"}, {"type": "text", "text": "b"}]}),
+        ("gemini", {"candidates": [{"content": {"parts": [{"thought": True, "text": "private"},
+                                                          {"text": "a"}, {"text": "b"}]}}]}),
+    ])
+    def test_only_visible_text_is_returned(self, provider, payload):
+        from anki_short_story.llm import call_llm_v2
+
+        with patch("urllib.request.urlopen", return_value=_mock_response(payload)):
+            assert call_llm_v2("hello", {"provider": provider}).content == "ab"
 
     def test_unsupported_provider_returns_config_error(self):
         from anki_short_story.llm import call_llm_v2

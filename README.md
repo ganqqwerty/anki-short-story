@@ -17,6 +17,7 @@ The add-on collects cards from the current deck using review-history or FSRS-bas
 ## Features
 
 - Multiple LLM providers: `openai`, `anthropic`, `gemini`, `grok`, `deepseek`, `qwen`, `gigachat`, and `local`
+- See [story models and provider APIs](CONFIG_SCHEMA.md#llm) for each provider's default model.
 - Managed-backend workspace for hosted auth, billing, and curated OpenAI/Gemini forwarding
 - Multiple entry points: overview button, auto-open on review completion, reviewer More menu, deck browser context menu, and Tools menu
 - Configurable card selection: `most_fails`, `most_fails_hards`, `hardest`, `fragile`, `forgotten`
@@ -34,7 +35,7 @@ The add-on collects cards from the current deck using review-history or FSRS-bas
 - At least one mapped note type with `target_word`, `definition`, and `target_sentence`
 - An API key for in-app generation, unless you plan to use Hobo Mode only
 
-Version 0.2.1 passed the install check and all 75 end-to-end tests on macOS
+Version 0.3.0 passed the install check and all 75 end-to-end tests on macOS
 with Anki 26.09.5. This release was not tested on Windows or Linux.
 
 ## Installation

@@ -25,6 +25,9 @@ class TestPureModulesNoAnkiImports:
     def test_llm(self) -> None:
         self._check("llm")
 
+    def test_model_defaults(self) -> None:
+        self._check("model_defaults")
+
     def test_prompt(self) -> None:
         self._check("prompt")
 

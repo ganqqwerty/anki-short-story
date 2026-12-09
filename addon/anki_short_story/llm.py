@@ -5,7 +5,6 @@ Uses urllib (stdlib) for HTTP calls. No external dependencies beyond stdlib.
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 import urllib.error
@@ -21,6 +20,7 @@ from .errors import (
     parse_error,
     provider_error,
 )
+from .model_defaults import DEFAULT_MODELS
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ def _openai_completion_limit_field(model: str, base_url: str) -> str:
     """Return the token-limit field expected by the target OpenAI endpoint/model."""
     normalized_base = base_url.rstrip("/")
     normalized_model = model.strip().lower()
-    if normalized_base == _OPENAI_BASE_URL and normalized_model.startswith("gpt-5"):
+    if normalized_base == _OPENAI_BASE_URL and normalized_model.startswith(("gpt-5", "gpt-6")):
         return "max_completion_tokens"
     return "max_tokens"
 
@@ -271,10 +271,24 @@ def call_llm_v2(
     return LLMResult(content=content, error=error, truncated=truncated)
 
 
+def _default_chat_options(provider: str, model: str, base_url: str) -> dict[str, object]:
+    if model != DEFAULT_MODELS[provider]:
+        return {}
+    if provider == "openai" and base_url == _OPENAI_BASE_URL:
+        return {"reasoning_effort": "none"}
+    if provider == "deepseek":
+        return {"thinking": {"type": "disabled"}}
+    if provider == "qwen":
+        return {"enable_thinking": False}
+    return {}
+
+
 def _call_openai(
     prompt: str | list[dict[str, str]],
     config: dict,
-    base_url: str = "https://api.openai.com/v1"
+    base_url: str = _OPENAI_BASE_URL,
+    *,
+    provider: str = "openai",
 ) -> tuple[str | None, ErrorInfo | None, bool]:
     """Call OpenAI Chat Completions API (or compatible endpoints).
 
@@ -287,7 +301,9 @@ def _call_openai(
         (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
-    model = config.get("model", "gpt-4o-mini")
+    if config.get("provider") == "local":
+        provider = "local"
+    model = config.get("model") or DEFAULT_MODELS[provider]
     max_tokens = config.get("max_tokens", 4096)
 
     # Convert string prompt to messages format (enables multi-turn conversations)
@@ -300,10 +316,11 @@ def _call_openai(
         "Content-Type": _CONTENT_TYPE_JSON,
     }
     limit_field = _openai_completion_limit_field(model, base_url)
-    body = {
+    body: dict = {
         "model": model,
         "messages": messages,
         limit_field: max_tokens,
+        **_default_chat_options(provider, model, base_url),
     }
 
     structured = config.get("structured_output")
@@ -389,7 +406,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
         (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
-    model = config.get("model", "gemini-2.0-flash")
+    model = config.get("model") or DEFAULT_MODELS["gemini"]
     max_tokens = config.get("max_tokens", 4096)
 
     # Convert to Gemini contents format
@@ -403,10 +420,10 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
-        f":generateContent?key={api_key}"
+        ":generateContent"
     )
     logger.debug("_call_gemini: model=%s", model)
-    headers = {"Content-Type": _CONTENT_TYPE_JSON}
+    headers = {"Content-Type": _CONTENT_TYPE_JSON, "x-goog-api-key": api_key}
     generation_config: dict[str, object] = {"maxOutputTokens": max_tokens}
     body: dict[str, object] = {
         "contents": contents,
@@ -416,7 +433,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
     structured = config.get("structured_output")
     if structured and "schema" in structured:
         generation_config["responseMimeType"] = _CONTENT_TYPE_JSON
-        generation_config["responseSchema"] = structured["schema"]
+        generation_config["responseJsonSchema"] = structured["schema"]
 
     try:
         req = urllib.request.Request(
@@ -427,7 +444,12 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
         with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             candidate = data["candidates"][0]
-            content = str(candidate["content"]["parts"][0]["text"])
+            content = "".join(
+                p["text"] for p in candidate["content"]["parts"]
+                if not p.get("thought") and isinstance(p.get("text"), str)
+            )
+            if not content:
+                raise ValueError("Gemini returned no visible text")
             truncated = candidate.get("finishReason") == "MAX_TOKENS"
             logger.debug("_call_gemini: response length=%d, truncated=%s", len(content), truncated)
             return content, None, truncated
@@ -435,7 +457,7 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
         return _err("_call_gemini", _categorize_http_error("gemini", e))
     except urllib.error.URLError as e:
         return _err("_call_gemini", network_error("gemini", e))
-    except (KeyError, IndexError, json.JSONDecodeError) as e:
+    except (KeyError, IndexError, ValueError) as e:
         return _err("_call_gemini", parse_error("gemini", e))
     except TimeoutError as e:
         return _err("_call_gemini", network_error("gemini", e, _TIMEOUT_MSG))
@@ -452,7 +474,7 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[s
         (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
-    model = config.get("model", "claude-sonnet-4-5-20250929")
+    model = config.get("model") or DEFAULT_MODELS["anthropic"]
     max_tokens = config.get("max_tokens", 4096)
 
     messages = prompt if isinstance(prompt, list) else [{"role": "user", "content": prompt}]
@@ -478,7 +500,12 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[s
         )
         with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            content = str(data["content"][0]["text"])
+            content = "".join(
+                b["text"] for b in data["content"]
+                if b.get("type") == "text" and isinstance(b.get("text"), str)
+            )
+            if not content:
+                raise ValueError("Claude returned no visible text")
             truncated = data.get("stop_reason") == "max_tokens"
             logger.debug("_call_anthropic: response length=%d, truncated=%s", len(content), truncated)
             return content, None, truncated
@@ -486,14 +513,14 @@ def _call_anthropic(prompt: str | list[dict[str, str]], config: dict) -> tuple[s
         return _err("_call_anthropic", _categorize_http_error("anthropic", e))
     except urllib.error.URLError as e:
         return _err("_call_anthropic", network_error("anthropic", e))
-    except (KeyError, IndexError, json.JSONDecodeError) as e:
+    except (KeyError, IndexError, ValueError) as e:
         return _err("_call_anthropic", parse_error("anthropic", e))
     except TimeoutError as e:
         return _err("_call_anthropic", network_error("anthropic", e, _TIMEOUT_MSG))
 
 
 def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None, bool]:
-    """Call Grok API (xAI) — OpenAI-compatible endpoint.
+    """Call the xAI Responses API without storing the conversation.
 
     Args:
         prompt: Either a string or a messages list
@@ -502,7 +529,37 @@ def _call_grok(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | 
     Returns:
         (content, error): content on success, error on failure (one is always None).
     """
-    return _call_openai(prompt, config, base_url="https://api.x.ai/v1")
+    model = config.get("model") or DEFAULT_MODELS["grok"]
+    body = {
+        "model": model,
+        "input": prompt,
+        "max_output_tokens": config.get("max_tokens", 4096),
+        "store": False,
+    }
+    if model == DEFAULT_MODELS["grok"]:
+        body["reasoning"] = {"effort": "low"}
+    req = urllib.request.Request(
+        "https://api.x.ai/v1/responses",
+        data=json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {config.get('api_key', '')}", "Content-Type": _CONTENT_TYPE_JSON},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT_SECONDS) as resp:
+            data = json.load(resp)
+        text = "".join(
+            part["text"] for item in data["output"] if item.get("type") == "message"
+            for part in item["content"] if part.get("type") == "output_text"
+        )
+        truncated = (data.get("incomplete_details") or {}).get("reason") == "max_output_tokens"
+        if not text:
+            raise ValueError("Grok returned no visible text")
+        return text, None, truncated
+    except urllib.error.HTTPError as e:
+        return _err("_call_grok", _categorize_http_error("grok", e))
+    except (urllib.error.URLError, TimeoutError) as e:
+        return _err("_call_grok", network_error("grok", e))
+    except (KeyError, TypeError, ValueError) as e:
+        return _err("_call_grok", parse_error("grok", e))
 
 
 def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None, bool]:
@@ -515,7 +572,7 @@ def _call_deepseek(prompt: str | list[dict[str, str]], config: dict) -> tuple[st
     Returns:
         (content, error): content on success, error on failure (one is always None).
     """
-    return _call_openai(prompt, config, base_url="https://api.deepseek.com/v1")
+    return _call_openai(prompt, config, base_url="https://api.deepseek.com/v1", provider="deepseek")
 
 
 def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None, bool]:
@@ -528,14 +585,14 @@ def _call_qwen(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | 
     Returns:
         (content, error): content on success, error on failure (one is always None).
     """
-    return _call_openai(prompt, config, base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
+    return _call_openai(prompt, config, base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1", provider="qwen")
 
 
 def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
     """Exchange client credentials for GigaChat OAuth access token.
 
     Args:
-        api_key: Client Secret from GigaChat console
+        api_key: Pre-encoded authorization key from the GigaChat console
 
     Returns:
         (token, error): token on success, error on failure (one is always None).
@@ -547,8 +604,7 @@ def _get_gigachat_token(api_key: str) -> tuple[str | None, ErrorInfo | None]:
         "RqUID": str(uuid.uuid4()),  # Unique request ID
     }
     # Use client credentials grant with scope
-    auth_str = base64.b64encode(f"{api_key}:".encode()).decode()
-    headers["Authorization"] = f"Basic {auth_str}"
+    headers["Authorization"] = f"Basic {api_key.strip()}"
 
     body = "scope=GIGACHAT_API_PERS"  # Personal API scope
 
@@ -592,7 +648,7 @@ def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[st
         (content, error): content on success, error on failure (one is always None).
     """
     api_key = config.get("api_key", "")
-    model = config.get("model", "GigaChat")
+    model = config.get("model") or DEFAULT_MODELS["gigachat"]
     max_tokens = config.get("max_tokens", 4096)
 
     # Get OAuth token (fetches a new token for each request)
@@ -602,7 +658,7 @@ def _call_gigachat(prompt: str | list[dict[str, str]], config: dict) -> tuple[st
 
     messages = prompt if isinstance(prompt, list) else [{"role": "user", "content": prompt}]
 
-    url = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+    url = "https://api.giga.chat/v1/chat/completions"
     logger.debug("_call_gigachat: model=%s, url=%s", model, url)
     headers = {
         "Authorization": f"Bearer {token}",

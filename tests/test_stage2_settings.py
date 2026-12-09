@@ -201,7 +201,8 @@ class TestGeminiStructuredOutput:
 
         gen_config = body.get("generationConfig", {})
         assert gen_config.get("responseMimeType") == "application/json"
-        assert "responseSchema" in gen_config
+        assert gen_config["responseJsonSchema"] == schema
+        assert "responseSchema" not in gen_config
 
     @patch("urllib.request.urlopen")
     def test_call_gemini_without_structured_output(
@@ -226,4 +227,5 @@ class TestGeminiStructuredOutput:
 
         gen_config = body.get("generationConfig", {})
         assert "responseMimeType" not in gen_config
+        assert "responseJsonSchema" not in gen_config
         assert "responseSchema" not in gen_config

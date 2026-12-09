@@ -10,7 +10,7 @@ ADDON_DIR = Path(__file__).parent.parent.parent / "addon" / "anki_short_story"
 # Layer definitions — every .py file must appear in exactly one set
 # ---------------------------------------------------------------------------
 PURE_MODULES = {
-    "llm", "prompt", "story_service",
+    "llm", "model_defaults", "prompt", "story_service",
     "problematic_cards", "settings.auto_mapping",
     "prompt_validator", "prompt_enhancer", "tts",
     "card_strategies", "db_helpers",

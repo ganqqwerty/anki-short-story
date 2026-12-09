@@ -63,7 +63,7 @@
                 "model": {
                     "type": "string",
                     "description": "Model identifier to use with the selected provider.",
-                    "examples": ["gpt-4o-mini", "claude-sonnet-4-20250514", "gemini-2.0-flash"]
+                    "examples": ["gpt-6-luna", "claude-sonnet-5-5", "gemini-3.5-flash-lite"]
                 },
                 "prompt_template": {
                     "type": "string",

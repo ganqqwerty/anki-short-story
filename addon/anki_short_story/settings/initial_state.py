@@ -14,6 +14,8 @@ import logging
 import os
 from typing import Any
 
+from ..model_defaults import DEFAULT_MODELS
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -23,7 +25,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {
         "label": "OpenAI",
         "api_key_label": "OpenAI API Key:",
-        "default_model": "gpt-4o-mini",
+        "default_model": DEFAULT_MODELS["openai"],
         "api_key_url": "https://platform.openai.com/api-keys",
         "pricing_url": "https://openai.com/api/pricing/",
         "supports_structured_output": True,
@@ -31,7 +33,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "gemini": {
         "label": "Gemini",
         "api_key_label": "Gemini API Key:",
-        "default_model": "gemini-2.0-flash",
+        "default_model": DEFAULT_MODELS["gemini"],
         "api_key_url": "https://aistudio.google.com/apikey",
         "pricing_url": "https://ai.google.dev/pricing",
         "supports_structured_output": True,
@@ -39,7 +41,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "anthropic": {
         "label": "Anthropic",
         "api_key_label": "Anthropic API Key:",
-        "default_model": "claude-sonnet-4-5-20250929",
+        "default_model": DEFAULT_MODELS["anthropic"],
         "api_key_url": "https://console.anthropic.com/settings/keys",
         "pricing_url": "https://www.anthropic.com/pricing",
         "supports_structured_output": False,
@@ -47,7 +49,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "grok": {
         "label": "Grok (xAI)",
         "api_key_label": "Grok API Key:",
-        "default_model": "grok-4-1-fast",
+        "default_model": DEFAULT_MODELS["grok"],
         "api_key_url": "https://console.x.ai/",
         "pricing_url": "https://x.ai/api",
         "supports_structured_output": False,
@@ -55,7 +57,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "deepseek": {
         "label": "DeepSeek",
         "api_key_label": "DeepSeek API Key:",
-        "default_model": "deepseek-chat",
+        "default_model": DEFAULT_MODELS["deepseek"],
         "api_key_url": "https://platform.deepseek.com/",
         "pricing_url": "https://api-docs.deepseek.com/quick_start/pricing",
         "supports_structured_output": False,
@@ -63,15 +65,15 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "qwen": {
         "label": "Qwen (Alibaba Cloud)",
         "api_key_label": "Qwen API Key:",
-        "default_model": "qwen-max",
+        "default_model": DEFAULT_MODELS["qwen"],
         "api_key_url": "https://bailian.console.aliyun.com/?apiKey=1",
         "pricing_url": "https://www.alibabacloud.com/help/en/model-studio/developer-reference/qwen-vl-plus-api-pricing-details",
         "supports_structured_output": False,
     },
     "gigachat": {
         "label": "GigaChat (Sber)",
-        "api_key_label": "GigaChat Client Secret:",
-        "default_model": "GigaChat",
+        "api_key_label": "GigaChat Authorization Key:",
+        "default_model": DEFAULT_MODELS["gigachat"],
         "api_key_url": "https://developers.sber.ru/studio/workspaces",
         "pricing_url": "https://developers.sber.ru/portal/products/gigachat-api",
         "supports_structured_output": False,
@@ -79,7 +81,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "local": {
         "label": "Local (test server)",
         "api_key_label": "API Key (any value):",
-        "default_model": "local",
+        "default_model": DEFAULT_MODELS["local"],
         "api_key_url": "",
         "pricing_url": "",
         "supports_structured_output": True,
