@@ -30,9 +30,12 @@ The add-on collects cards from the current deck using review-history or FSRS-bas
 ## Requirements
 
 - Anki 25.09 or later
-- Python 3.13.5 via Anki's bundled runtime
+- Use Anki's bundled Python; no separate Python installation is needed
 - At least one mapped note type with `target_word`, `definition`, and `target_sentence`
 - An API key for in-app generation, unless you plan to use Hobo Mode only
+
+Version 0.2.1 passed the install check and all 75 end-to-end tests on macOS
+with Anki 26.09.5. This release was not tested on Windows or Linux.
 
 ## Installation
 
