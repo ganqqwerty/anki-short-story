@@ -1,190 +1,168 @@
 # Anki Short Story
 
-An Anki add-on that generates AI-powered stories from the words you struggled with during your review sessions.
+An Anki add-on that turns your recently missed or fragile cards into short stories, annotated reading passages, or copy-paste prompts for external LLMs.
+
+[Download Anki Short Story 0.4.0](https://github.com/ganqqwerty/anki-short-story/releases/download/v0.4.0/anki-short-story-0.4.0.ankiaddon) · [Release notes](https://github.com/ganqqwerty/anki-short-story/releases/tag/v0.4.0)
+
+![The story generator uses three German cards in a short story. Blue words link back to the cards.](docs/images/story.png)
+
+## What's new in 0.4.0
+
+- Pick a suggested model in **AI services** or type your own model ID. Choosing a model keeps your API key.
+- Use Gemini 3.8 Flash or Flash-Lite for speech. ElevenLabs now uses the model you select.
+- Gemini keeps system instructions separate from the conversation. The hosted backend also uses updated OpenAI and Gemini request formats.
+
+**Upgrading?** The add-on keeps your saved model IDs. If you use a Gemini 2.5 preview voice model, open **Text-to-Speech** and choose `gemini-3.8-flash-tts`. [OpenAI plans to retire its Speech API models on January 6, 2027](https://developers.openai.com/api/docs/guides/text-to-speech). For continued audio playback, use Gemini or ElevenLabs.
 
 ## Overview
 
-Automatically detects cards you pressed "Again" on during reviews and generates AI-powered stories incorporating those words. Reinforces vocabulary through contextual narrative learning.
+The add-on collects cards from the current deck using review-history or FSRS-based strategies, extracts the mapped word/definition/sentence fields, and opens a Svelte-powered story dialog. From there you can:
+
+- generate a normal story with an in-app LLM provider
+- generate an annotated story with sentence and token translations
+- tweak an existing story
+- play or download TTS audio
+- fall back to Hobo Mode when you want to paste the prompt into an external chat UI instead of calling an API directly
 
 ## Features
 
-- **Automatic problematic card detection** - Tracks cards you press "Again" on during review sessions
-- **AI story generation** - Uses OpenAI to generate contextual stories with your problematic words
-- **Configurable note type mappings** - Map your note types' fields to Word, Definition, and Sentence roles
-- **Flexible card selection** - Control how many words to include and how far back to look
-- **Customizable prompts** - Edit the Jinja2 template used to generate story prompts
-- **Deck-specific** - Only shows problematic cards from the deck you just reviewed
-- **Template-based UI** - Clean, maintainable HTML generation using Jinja2
+- Multiple LLM providers: `openai`, `anthropic`, `gemini`, `grok`, `deepseek`, `qwen`, `gigachat`, and `local`
+- See [story models and provider APIs](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/CONFIG_SCHEMA.md#llm) for each provider's default model.
+- Managed-backend workspace for hosted auth, billing, and curated OpenAI/Gemini forwarding
+- Multiple entry points: overview button, auto-open on review completion, reviewer More menu, deck browser context menu, and Tools menu
+- Configurable card selection: `most_fails`, `most_fails_hards`, `hardest`, `fragile`, `forgotten`
+- Field mapping per note type, including automatic field-mapping suggestions
+- Prompt-template editing with validation, preview, prompt variables, and selectable XML card fields
+- Annotated mode with structured-output validation, word tooltips, and card-link recovery
+- TTS support for OpenAI, ElevenLabs, and Gemini
+- Hobo Mode for external provider links when no API key is configured or when forced in settings
+- Svelte 5 UIs for both settings and the story dialog, bundled into the add-on so users do not need Node.js
 
 ## Requirements
 
-- Anki 25.09 or later (uses Python 3.13.5)
-- OpenAI API key (Anthropic support planned)
-- Note types with at least three fields mappable to: Word, Definition, and Sentence
+- Anki 25.09 or later
+- Use Anki's bundled Python; no separate Python installation is needed
+- At least one mapped note type with `target_word`, `definition`, and `target_sentence`
+- An API key for in-app generation, unless you plan to use Hobo Mode only
+
+We tested version 0.4.0 on macOS with Anki 25.09.4. We have not tested this release on Windows or Linux.
 
 ## Installation
 
-### For Users
+### Users
 
-1. Download the add-on from AnkiWeb (coming soon)
-2. Install via Anki: Tools → Add-ons → Get Add-ons
-3. Restart Anki
+1. In Anki, open **Tools → Add-ons → Install from file**.
+2. Select `anki-short-story-0.4.0.ankiaddon` and restart Anki.
+3. Open **Tools → Anki Short Story → Short Story Settings**. Map your fields and choose a provider.
 
-### For Developers
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/ganqqwerty/anki-short-story.git
-   cd anki-short-story
-   ```
-
-2. Create symlink to Anki add-ons directory:
-   ```bash
-   ln -sf "$(pwd)/addon/anki_short_story" \
-          "$HOME/Library/Application Support/Anki2/addons21/1000000001"
-   ```
-
-3. Restart Anki
-
-Changes to code are reflected immediately via symlink (restart Anki to reload).
-
-## Configuration
-
-Access settings via **Tools → Anki Short Story → Short Story Settings**.
-
-### Tab 1: Fields for the Stories
-
-Map your note types' fields to the three roles used by the add-on:
-
-- **Target Word** - The word you're learning
-- **Definition** - Translation or explanation
-- **Sentence** - Example sentence with the word
-
-**Example mapping for "Basic" note type:**
-- Target Word: → Front
-- Definition: → Back
-- Sentence: → Example
-
-**Important**: A note type only appears on the congrats page if all three fields are mapped. Unmapped or partially mapped note types are skipped.
-
-### Tab 2: AI Services
-
-Configure your LLM provider:
-
-- **OpenAI API Key** - Your API key (sk-...)
-- **Model** - Which model to use (default: gpt-4o-mini)
-- **Prompt Template** - Jinja2 template for story generation (see `settings_ai_tab.py` for default template)
-
-Customize the template to change story style, language, or format. Template has access to a `cards` variable with word, definition, sentence, and again_count fields.
-
-### Tab 3: Story Generation Params
-
-Control card selection:
-
-- **Number of words to include** - 5, 10, or 15 (default: 10)
-- **Days back** - How many days to look back for problematic cards
-  - 0 = today only (default)
-  - 1 = today + yesterday
-  - 2 = today + yesterday + day before, etc.
-
-## Usage
-
-1. **Review cards** in Anki as normal
-2. **Press "Again"** on cards you're struggling with
-3. **Finish your review session**
-4. On the **congrats page**, you'll see:
-   - List of problematic cards from this session
-   - **"Generate Story" button**
-5. **Click "Generate Story"**
-   - Story appears below the button (generated in background)
-   - May take a few seconds depending on API response time
-
-### If you see "not configured yet" message
-
-This means you have problematic cards, but their note types aren't mapped yet:
-
-1. Go to **Tools → Add-ons → Anki Short Story → Config**
-2. Find your note type in the **"Fields for the stories"** tab
-3. Map all three fields: Word, Definition, and Sentence
-4. Click **OK** and finish another review session
-
-## How It Works
-
-Queries Anki's review log for cards you pressed "Again" on today, filters to current deck, extracts configured fields, and displays on congrats page. Story generation happens in background thread via OpenAI API. See ARCHITECTURE.md for technical details.
-
-## Development
-
-**Prerequisites:**
-- [Anki 25.x](https://apps.ankiweb.net/) installed and launched once
-- [Node.js 18+](https://nodejs.org/) (for settings UI; optional for backend-only work)
-
-**First-time setup:**
+### Developers
 
 ```bash
-git clone https://github.com/ganqqwerty/anki-short-story.git
+git clone --branch v0.4.0 https://github.com/ganqqwerty/anki-short-story.git
 cd anki-short-story
 python3 scripts/dev.py setup
 ```
 
-This auto-detects Anki's Python, installs dev tools (ruff, mypy, radon, pytest-cov,
-import-linter), creates the add-on symlink, and installs npm dependencies. If Anki
-isn't found, it tells you how to set the path via a `.env` file (see `.env.example`).
+`setup` installs Python dev tools into Anki's bundled Python, installs npm dependencies for both UI bundles, and creates the `addons21/1000000001` symlink when possible.
 
-**Day-to-day:**
+If you want to work on the hosted backend too:
 
 ```bash
-python3 scripts/dev.py test     # unit + architecture tests
-python3 scripts/dev.py lint     # ruff linter
-python3 scripts/dev.py check    # full QC suite
-python3 scripts/dev.py help     # show all commands
+cd backend
+npm install
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), [TESTING.md](TESTING.md), [DEBUGGING.md](DEBUGGING.md).
+## Usage
+
+Open settings from `Tools → Anki Short Story → Short Story Settings`, map your note types, configure an LLM provider, then generate stories from any of these entry points:
+
+- the overview bottom-bar button: `Generate Short Story`
+- automatic popup when a review session finishes, if `show_story_on_congrats` is enabled
+- reviewer context menu: `Generate Short Story`
+- deck browser context menu: `Generate Short Story`
+- Tools submenu: `Anki Short Story → Generate Story → <deck>`
+
+The story dialog lets you change card filters, remove individual cards from the current run, toggle compact vs detailed card display, open card browser searches, generate or tweak a story, and use TTS when configured.
+
+## Settings Overview
+
+![AI services settings with suggested OpenAI models, an empty API key field and token limits](docs/images/settings.png)
+
+Use the buttons below **Model** to try another model from the same provider. Switching providers clears the API key and fills in the new default.
+
+The settings dialog has seven tabs.
+
+- `AI services`: provider, model, token limits, API testing
+- `Prompt`: instruction template, languages, prompt-card fields, variables, validation, preview
+- `Fields for the stories`: note-type mappings and auto-mapping
+- `Text-to-Speech`: provider, voice, model, and test playback
+- `Story generation params`: card-selection defaults, view mode, Hobo Mode, logging
+- `Tweak buttons`: buttons that ask LLM to change the story
+- `Annotated mode`: click a word to see its translation or use the button at the end of a sentence to translate the whole sentence.
+
+Important behavior:
+
+- only fully mapped note types are eligible for story extraction
+- annotated mode requires `target_language` and `translation_language`
+- annotated mode is only supported by `openai`, `gemini`, and `local`
+- when no API key is present, the story dialog opens in Hobo Mode automatically
+
+## Development
+
+The [0.4.0 source tree](https://github.com/ganqqwerty/anki-short-story/tree/v0.4.0) includes three parts.
+
+- the Anki add-on in `addon/anki_short_story/`
+- the settings UI in `settings_ui/` and story UI in `story_ui/`
+- the hosted managed-backend app in `backend/`
+
+The Python add-on itself has no build step, but both Svelte UIs do. After editing frontend files, rebuild the bundles:
+
+```bash
+python3 scripts/dev.py build
+```
+
+Common commands:
+
+```bash
+python3 scripts/dev.py test
+python3 scripts/dev.py test-e2e
+python3 scripts/dev.py test-svelte
+python3 scripts/dev.py test-story-svelte
+python3 scripts/dev.py check
+python3 scripts/dev.py info
+```
+
+Backend workspace commands:
+
+```bash
+cd backend
+npm run dev
+npm run check
+npm run build
+```
+
+See [ARCHITECTURE.md](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/ARCHITECTURE.md), [TESTING.md](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/TESTING.md), [CONFIG_SCHEMA.md](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/CONFIG_SCHEMA.md), [WEBVIEW_AND_TEMPLATES.md](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/WEBVIEW_AND_TEMPLATES.md), and [DEBUGGING.md](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/DEBUGGING.md).
 
 ## Troubleshooting
 
-### Story generation fails with API error
+If no cards appear:
 
-- Check your API key is correct in settings
-- Verify you have OpenAI credits remaining
-- Check your internet connection
+- confirm you pressed `Again` or selected a strategy that matches your recent history
+- confirm the note type is fully mapped
+- increase `Days back` or change the strategy in the story dialog
 
-### No problematic cards showing
+If generation fails:
 
-- Verify you pressed "Again" on at least one card
-- Check that the card's note type is mapped in settings
-- Ensure all three fields (Word, Definition, Sentence) are mapped
+- verify the API key, provider, and model in settings
+- check the log file shown in the settings dialog
+- try Hobo Mode to confirm the prompt itself is sane
 
-### "Generate Story" button doesn't appear
+If annotated mode is unavailable:
 
-- Check browser console for JavaScript errors (View → Developer → Console in Anki)
-- Try restarting Anki
-- Verify the add-on is enabled (Tools → Add-ons)
-
-### Settings changes not taking effect
-
-- Click "OK" (not just close the dialog)
-- Finish a new review session to see changes
-
-## Contributing
-
-Contributions welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch
-3. Add tests for new functionality
-4. Ensure `pytest` and `ruff check` pass
-5. Submit a pull request
-
-## License
-
-[Add license information here]
-
-## Credits
-
-Developed by [ganqqwerty](https://github.com/ganqqwerty)
+- switch to `openai`, `gemini`, or `local`
+- fill in both prompt-language fields in the Prompt tab
 
 ## Support
 
-- Report issues: https://github.com/ganqqwerty/anki-short-story/issues
-- Questions: [Add support channel if applicable]
+- Issues: https://github.com/ganqqwerty/anki-short-story/issues
+- Repository docs: start with [AGENTS.md](https://github.com/ganqqwerty/anki-short-story/blob/v0.4.0/AGENTS.md)
