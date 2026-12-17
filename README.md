@@ -80,15 +80,33 @@ Open settings from `Tools → Anki Short Story → Short Story Settings`, map yo
 - deck browser context menu: `Generate Short Story`
 - Tools submenu: `Anki Short Story → Generate Story → <deck>`
 
-The story dialog lets you change card filters, remove individual cards from the current run, toggle compact vs detailed card display, open card browser searches, generate or tweak a story, and use TTS when configured.
+### Review the card table
+
+Click **Detailed view** to see each word, its meaning, an example sentence, and how often you missed it. Click a word to open it in Anki’s browser. Use **×** to leave a card out of this story.
+
+![Detailed view with three German words, English definitions, example sentences, and failure counts](docs/images/card-table.png)
 
 ## Settings Overview
+
+### Choose which cards to include
+
+Open **Story generation params** to set the number of words, how many days to look back, and whether the story dialog starts in compact or detailed view.
+
+![Story generation params with 10 words, reviews from today, and compact view selected](docs/images/story-parameters.png)
+
+### Choose the language and genre
+
+Open **Prompt** to set the story and translation languages. Select **Genre** to edit the list of possible story types. You can also set the tone under **Vibe** and choose a **Main Subject**.
+
+![Prompt settings for a German story with English translations and the list of genre choices open](docs/images/prompt.png)
+
+### Choose a provider and model
 
 ![AI services settings with suggested OpenAI models, an empty API key field and token limits](docs/images/settings.png)
 
 Use the buttons below **Model** to try another model from the same provider. Switching providers clears the API key and fills in the new default.
 
-The settings dialog has seven tabs.
+### All settings tabs
 
 - `AI services`: provider, model, token limits, API testing
 - `Prompt`: instruction template, languages, prompt-card fields, variables, validation, preview
