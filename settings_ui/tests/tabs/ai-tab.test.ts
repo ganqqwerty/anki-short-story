@@ -59,6 +59,14 @@ afterEach(() => {
 });
 
 describe("AiTab", () => {
+  it("changes the model without clearing the key", async () => {
+    const onchange = vi.fn();
+    const providers = PROVIDERS.map(p => ({ ...p, models: [p.default_model, "custom"] }));
+    render(AiTab, { llm: DEFAULT_LLM, providers, onchange });
+    await fireEvent.click(screen.getByRole("button", { name: "custom" }));
+    expect(onchange).toHaveBeenCalledWith({ ...DEFAULT_LLM, model: "custom" });
+  });
+
   it("all provider labels appear as <option> elements", () => {
     render(AiTab, {
       llm: DEFAULT_LLM,
@@ -87,7 +95,7 @@ describe("AiTab", () => {
       providers: PROVIDERS,
       onchange,
     });
-    const select = screen.getByRole("combobox");
+    const select = screen.getByRole("combobox", { name: "Provider:" });
     await fireEvent.change(select, { target: { value: "gemini" } });
     expect(onchange).toHaveBeenCalledWith(
       expect.objectContaining({ model: "gemini-2.0-flash", api_key: "" }),
@@ -191,7 +199,7 @@ describe("AiTab", () => {
       providers: PROVIDERS,
       onchange,
     });
-    const select = screen.getByRole("combobox");
+    const select = screen.getByRole("combobox", { name: "Provider:" });
     await fireEvent.change(select, { target: { value: "anthropic" } });
     expect(onchange).toHaveBeenCalledWith(
       expect.objectContaining({ provider: "anthropic" }),

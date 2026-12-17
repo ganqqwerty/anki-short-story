@@ -99,6 +99,7 @@ export interface ProviderMetadata {
   default_model: string;
   api_key_url: string;
   pricing_url: string;
+  models?: string[];
   supports_structured_output?: boolean;
 }
 

@@ -251,7 +251,7 @@ def _call_elevenlabs_tts(
         "xi-api-key": api_key,
         "Content-Type": _CONTENT_TYPE_JSON,
     }
-    body = {"text": text}
+    body = {"text": text, "model_id": provider_config.get("model") or "eleven_multilingual_v2"}
 
     logger.debug("_call_elevenlabs_tts: voice_id=%s", voice_id)
 
@@ -278,6 +278,21 @@ def _call_elevenlabs_tts(
         return None, f"ElevenLabs TTS network error: {e}"
 
 
+def _decode_gemini_audio(data: dict) -> bytes:
+    if "steps" in data:
+        clips = [
+            part["data"] for step in data["steps"] if step["type"] == "model_output"
+            for part in step["content"] if part["type"] == "audio"
+        ]
+        encoded = clips[-1]
+    else:
+        encoded = data["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
+    audio = base64.b64decode(encoded, validate=True)
+    if not audio:
+        raise ValueError("Gemini returned empty audio")
+    return audio if audio.startswith(b"RIFF") else _pcm_to_wav(audio)
+
+
 def _call_gemini_tts(
     text: str, provider_config: dict,
 ) -> tuple[bytes | None, str | None]:
@@ -287,27 +302,28 @@ def _call_gemini_tts(
     We convert it to WAV by prepending a RIFF header.
     """
     api_key = provider_config.get("api_key", "")
-    model = provider_config.get("model", "gemini-2.5-flash-preview-tts")
+    model = provider_config.get("model") or "gemini-3.8-flash-tts"
     voice = provider_config.get("voice", "Kore")
 
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
-        f":generateContent?key={api_key}"
-    )
-    headers = {"Content-Type": _CONTENT_TYPE_JSON}
-    body = {
-        "contents": [
-            {"role": "user", "parts": [{"text": text}]},
-        ],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice},
-                },
+    headers = {"Content-Type": _CONTENT_TYPE_JSON, "x-goog-api-key": api_key}
+    if model.startswith("gemini-3.8-"):
+        url = "https://generativelanguage.googleapis.com/v1beta/interactions"
+        body: dict = {
+            "model": model,
+            "input": text,
+            "store": False,
+            "response_format": {"type": "audio"},
+            "generation_config": {"speech_config": [{"voice": voice}]},
+        }
+    else:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        body = {
+            "contents": [{"role": "user", "parts": [{"text": text}]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
             },
-        },
-    }
+        }
 
     logger.debug("_call_gemini_tts: model=%s, voice=%s", model, voice)
 
@@ -319,15 +335,7 @@ def _call_gemini_tts(
         )
         with urllib.request.urlopen(req, timeout=60) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-            inline_data = data["candidates"][0]["content"]["parts"][0]["inlineData"]
-            audio_b64 = inline_data["data"]
-            pcm_bytes = base64.b64decode(audio_b64)
-            wav_bytes = _pcm_to_wav(pcm_bytes)
-            logger.debug(
-                "_call_gemini_tts: PCM %d bytes -> WAV %d bytes",
-                len(pcm_bytes), len(wav_bytes),
-            )
-            return wav_bytes, None
+            return _decode_gemini_audio(data), None
     except urllib.error.HTTPError as e:
         body_text = ""
         try:
@@ -338,7 +346,7 @@ def _call_gemini_tts(
         return None, f"Gemini TTS error (HTTP {e.code})"
     except (
         urllib.error.URLError, KeyError, IndexError,
-        json.JSONDecodeError, TimeoutError,
+        ValueError, TypeError, TimeoutError,
     ) as e:
         logger.warning("_call_gemini_tts: error %s: %s", type(e).__name__, e)
         return None, f"Gemini TTS error: {e}"

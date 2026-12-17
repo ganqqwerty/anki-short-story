@@ -31,12 +31,13 @@
         "elevenlabs": {
             "api_key": "",
             "voice_id": "",
-            "voice_name": ""
+            "voice_name": "",
+            "model": "eleven_multilingual_v2"
         },
         "gemini": {
             "api_key": "",
             "voice": "Kore",
-            "model": "gemini-2.5-flash-preview-tts"
+            "model": "gemini-3.8-flash-tts"
         }
     },
     "prompt_variables": [

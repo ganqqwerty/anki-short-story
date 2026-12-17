@@ -93,17 +93,17 @@ Current provider enum:
 
 `prompt_card_fields` controls which fields appear in the backend-generated XML card block.
 
-Direct story-generation defaults, checked against provider docs on 2026-12-09:
+The first model in each row is the default. The list reflects provider docs on 2026-12-17.
 
-| Provider | Suggested model | API |
+| Provider | Suggested models | API |
 |---|---|---|
-| [OpenAI](https://developers.openai.com/api/docs/models/gpt-6-luna) | `gpt-6-luna` | Chat Completions |
-| [Gemini](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) | `gemini-3.5-flash-lite` | generateContent |
-| [Anthropic](https://platform.claude.com/docs/en/models/overview) | `claude-sonnet-5-5` | Messages |
+| [OpenAI](https://developers.openai.com/api/docs/models/gpt-6-luna) | `gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.3-astra` | Chat Completions |
+| [Gemini](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite) | `gemini-3.5-flash-lite`, `gemini-3.8-flash` | generateContent |
+| [Anthropic](https://platform.claude.com/docs/en/models/overview) | `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2` | Messages |
 | [Grok](https://docs.grok.com/developers/grok-4-7) | `grok-4.7` | Responses |
-| [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) | `deepseek-flash` | Chat Completions |
-| [Qwen](https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions) | `qwen3.7-plus` | Chat Completions, Singapore endpoint |
-| [GigaChat](https://developers.sber.ru/docs/ru/gigachat/guides/selecting-a-model) | `GigaChat-2` | Chat Completions, personal OAuth scope |
+| [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) | `deepseek-flash`, `deepseek-v4-pro` | Chat Completions |
+| [Qwen](https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions) | `qwen3.7-plus`, `qwen3.8-flash` | Chat Completions, Singapore endpoint |
+| [GigaChat](https://developers.sber.ru/docs/ru/gigachat/guides/selecting-a-model) | `GigaChat-2`, `GigaChat-2-Pro`, `GigaChat-2-Max` | Chat Completions, personal OAuth scope |
 | Local | `local` | OpenAI-compatible Chat Completions |
 
 Choosing a different provider in **AI services** fills in its default model and
@@ -120,6 +120,14 @@ Current keys:
 - `openai`
 - `elevenlabs`
 - `gemini`
+
+Each service stores its own API key, voice and model. Older ElevenLabs settings can omit `model`. The add-on then sends `eleven_multilingual_v2`.
+
+| Service | Models | Audio |
+|---|---|---|
+| [Gemini](https://ai.google.dev/gemini-api/docs/speech-generation) | `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts` | WAV via Interactions. Older IDs use generateContent. |
+| [ElevenLabs](https://elevenlabs.io/docs/models) | `eleven_multilingual_v2`, `eleven_v3`, `eleven_v4`, `eleven_v4_turbo` | MP3 |
+| [OpenAI](https://developers.openai.com/api/docs/guides/text-to-speech) | `gpt-4o-mini-tts`, `tts-1`, `tts-1-hd` | MP3 until January 6, 2027 |
 
 ### `prompt_variables`
 

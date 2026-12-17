@@ -652,3 +652,18 @@ class TestCallLlmV2:
         assert result.content is None
         assert result.error is not None
         assert result.error.category == ErrorCategory.CONFIG
+
+
+@patch("urllib.request.urlopen")
+def test_gemini_keeps_system_instructions_out_of_user_turns(mock_urlopen):
+    mock_urlopen.return_value = _mock_response({
+        "candidates": [{"content": {"parts": [{"text": "Hallo"}]}}],
+    })
+    messages = [
+        {"role": "system", "content": "Use German"},
+        {"role": "user", "content": "Say hello"},
+    ]
+    _call_gemini(messages, {"model": "gemini-3.8-flash"})
+    body = json.loads(mock_urlopen.call_args.args[0].data)
+    assert body["systemInstruction"] == {"parts": [{"text": "Use German"}]}
+    assert body["contents"] == [{"role": "user", "parts": [{"text": "Say hello"}]}]

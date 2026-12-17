@@ -10,3 +10,12 @@ DEFAULT_MODELS = {
     "gigachat": "GigaChat-2",
     "local": "local",
 }
+
+ALTERNATIVE_MODELS = {
+    "openai": ["gpt-6.2-sol", "gpt-6.3-astra"],
+    "gemini": ["gemini-3.8-flash"],
+    "anthropic": ["claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"],
+    "deepseek": ["deepseek-v4-pro"],
+    "qwen": ["qwen3.8-flash"],
+    "gigachat": ["GigaChat-2-Pro", "GigaChat-2-Max"],
+}

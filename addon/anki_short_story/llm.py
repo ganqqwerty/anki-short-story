@@ -395,6 +395,23 @@ def _call_openai(
         return _err("_call_openai", network_error("openai", e, _TIMEOUT_MSG))
 
 
+def _gemini_messages(prompt: str | list[dict[str, str]]) -> dict[str, object]:
+    messages = prompt if isinstance(prompt, list) else [{"role": "user", "content": prompt}]
+    contents = []
+    system_parts = []
+    for message in messages:
+        part = {"text": message["content"]}
+        if message["role"] == "system":
+            system_parts.append(part)
+        else:
+            role = "model" if message["role"] == "assistant" else "user"
+            contents.append({"role": role, "parts": [part]})
+    body: dict[str, object] = {"contents": contents}
+    if system_parts:
+        body["systemInstruction"] = {"parts": system_parts}
+    return body
+
+
 def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str | None, ErrorInfo | None, bool]:
     """Call Google Gemini generateContent API.
 
@@ -409,15 +426,6 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
     model = config.get("model") or DEFAULT_MODELS["gemini"]
     max_tokens = config.get("max_tokens", 4096)
 
-    # Convert to Gemini contents format
-    if isinstance(prompt, list):
-        contents = []
-        for msg in prompt:
-            role = "model" if msg["role"] == "assistant" else "user"
-            contents.append({"role": role, "parts": [{"text": msg["content"]}]})
-    else:
-        contents = [{"role": "user", "parts": [{"text": prompt}]}]
-
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}"
         ":generateContent"
@@ -425,10 +433,8 @@ def _call_gemini(prompt: str | list[dict[str, str]], config: dict) -> tuple[str 
     logger.debug("_call_gemini: model=%s", model)
     headers = {"Content-Type": _CONTENT_TYPE_JSON, "x-goog-api-key": api_key}
     generation_config: dict[str, object] = {"maxOutputTokens": max_tokens}
-    body: dict[str, object] = {
-        "contents": contents,
-        "generationConfig": generation_config,
-    }
+    body = _gemini_messages(prompt)
+    body["generationConfig"] = generation_config
 
     structured = config.get("structured_output")
     if structured and "schema" in structured:

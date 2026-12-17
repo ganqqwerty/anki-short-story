@@ -24,7 +24,7 @@ export interface ProviderCallResult {
 }
 
 function completionLimitField(model: string): "max_completion_tokens" | "max_tokens" {
-  return model.toLowerCase().startsWith("gpt-5")
+  return /^gpt-[56]/i.test(model)
     ? "max_completion_tokens"
     : "max_tokens";
 }

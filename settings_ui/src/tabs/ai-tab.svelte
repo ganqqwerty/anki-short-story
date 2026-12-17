@@ -121,6 +121,17 @@
       value={llm.model}
       oninput={handleModelInput}
     />
+    {#if currentProvider?.models?.length && llm.provider !== "local"}
+      <div class="models" aria-label="Suggested models" role="group">
+        {#each currentProvider.models as model}
+          <button
+            type="button"
+            aria-pressed={llm.model === model}
+            onclick={() => onchange({ ...llm, model })}
+          >{model}</button>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   <div class="field">
@@ -184,6 +195,29 @@
     outline: none;
     border-color: #0066cc;
     box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.2);
+  }
+
+  .models {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+  }
+
+  .models button {
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 12px;
+    color: #333;
+    cursor: pointer;
+    font-size: 12px;
+    padding: 3px 9px;
+  }
+
+  .models button:hover, .models button[aria-pressed="true"] {
+    background: #eaf3ff;
+    border-color: #0066cc;
+    color: #0053a6;
   }
 
   .test-row {

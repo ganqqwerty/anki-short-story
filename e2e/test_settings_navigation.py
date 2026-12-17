@@ -204,3 +204,26 @@ class TestSettingsNavigation:
 
         dialog.close()
         QApplication.processEvents()
+
+
+def test_story_model_choices(anki_mw, qtbot) -> None:
+    """Check suggestions from Python in the real settings webview."""
+    from anki_short_story.settings import SettingsDialog
+
+    dialog = SettingsDialog(anki_mw)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    _wait_for_tabs(dialog)
+    dialog.run_js("""
+        const provider = document.querySelector('#provider-select');
+        provider.value = 'gemini';
+        provider.dispatchEvent(new Event('change', {bubbles: true}));
+    """)
+    wait_for_js_condition(
+        dialog,
+        "Array.from(document.querySelectorAll('.models button'), b => b.textContent.trim())",
+        predicate=lambda ids: ids == ["gemini-3.5-flash-lite", "gemini-3.8-flash"],
+    )
+    dialog.run_js("document.querySelectorAll('.models button')[1].click()")
+    wait_for_js_condition(dialog, "document.querySelector('#model-input').value === 'gemini-3.8-flash'")
+    dialog.close()

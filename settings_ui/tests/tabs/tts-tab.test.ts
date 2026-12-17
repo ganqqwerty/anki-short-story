@@ -47,7 +47,7 @@ const TTS_PROVIDERS: TtsProviderMetadata[] = [
     key: "gemini",
     label: "Gemini",
     api_key_label: "Gemini API Key:",
-    default_model: "gemini-2.5-flash-preview-tts",
+    default_model: "gemini-3.8-flash-tts",
     api_key_url: "https://aistudio.google.com/apikey",
     pricing_url: "https://ai.google.dev/pricing",
   },
@@ -66,7 +66,7 @@ const DEFAULT_TTS: TtsConfig = {
   gemini: {
     api_key: "",
     voice: "",
-    model: "gemini-2.5-flash-preview-tts",
+    model: "gemini-3.8-flash-tts",
   },
 };
 
@@ -297,4 +297,13 @@ describe("TtsTab", () => {
       expect.objectContaining({ provider: "openai" }),
     );
   });
+});
+
+it("saves the selected ElevenLabs model", async () => {
+  const onchange = vi.fn();
+  render(TtsTab, { tts: ELEVENLABS_TTS, ttsProviders: TTS_PROVIDERS, onchange });
+  const model = screen.getByLabelText("Model:");
+  expect(model).toBeEnabled();
+  await fireEvent.input(model, { target: { value: "eleven_v3" } });
+  expect(onchange.mock.lastCall?.[0].elevenlabs.model).toBe("eleven_v3");
 });

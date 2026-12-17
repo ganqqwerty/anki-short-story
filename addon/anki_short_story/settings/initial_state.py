@@ -14,7 +14,7 @@ import logging
 import os
 from typing import Any
 
-from ..model_defaults import DEFAULT_MODELS
+from ..model_defaults import ALTERNATIVE_MODELS, DEFAULT_MODELS
 
 logger = logging.getLogger(__name__)
 
@@ -117,7 +117,7 @@ TTS_PROVIDERS: dict[str, dict[str, str]] = {
     "gemini": {
         "label": "Gemini",
         "api_key_label": "Gemini API Key:",
-        "default_model": "gemini-2.5-flash-preview-tts",
+        "default_model": "gemini-3.8-flash-tts",
         "api_key_url": "https://aistudio.google.com/apikey",
         "pricing_url": "https://ai.google.dev/pricing",
     },
@@ -179,7 +179,10 @@ def _build_note_types(mw: Any) -> list[dict[str, Any]]:
 
 def _build_providers_list() -> list[dict[str, Any]]:
     """Return list of LLM provider dicts with 'key' field added."""
-    return [{"key": k, **v} for k, v in PROVIDERS.items()]
+    return [
+        {"key": key, **meta, "models": [meta["default_model"], *ALTERNATIVE_MODELS.get(key, [])]}
+        for key, meta in PROVIDERS.items()
+    ]
 
 
 def _build_tts_providers_list() -> list[dict[str, str]]:

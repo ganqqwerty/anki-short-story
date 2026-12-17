@@ -10,7 +10,7 @@
   let { providers, value, onchange }: Props = $props();
 </script>
 
-<select {value} onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value)}>
+<select id="provider-select" {value} onchange={(e) => onchange((e.currentTarget as HTMLSelectElement).value)}>
   {#each providers as provider (provider.key)}
     <option value={provider.key}>{provider.label}</option>
   {/each}

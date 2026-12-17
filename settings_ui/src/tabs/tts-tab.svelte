@@ -203,7 +203,7 @@
 
   // Model options per provider
   const OPENAI_MODELS = ["gpt-4o-mini-tts", "tts-1", "tts-1-hd"];
-  const GEMINI_MODELS = ["gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"];
+  const GEMINI_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
 
   const modelOptions = $derived(
     selectedProvider === "openai"
@@ -211,7 +211,7 @@
       : selectedProvider === "gemini"
         ? GEMINI_MODELS
         : selectedProvider === "elevenlabs"
-          ? ["eleven_multilingual_v2"]
+          ? ["eleven_multilingual_v2", "eleven_v3", "eleven_v4", "eleven_v4_turbo"]
           : [],
   );
 
@@ -271,26 +271,20 @@
 
     <div class="field">
       <label for="tts-model">Model:</label>
-      {#if selectedProvider === "elevenlabs"}
-        <input
-          id="tts-model"
-          type="text"
-          value={currentModel}
-          disabled
-        />
-      {:else}
-        <input
-          id="tts-model"
-          type="text"
-          list="tts-model-list"
-          value={currentModel}
-          oninput={handleModelChange}
-        />
-        <datalist id="tts-model-list">
-          {#each modelOptions as m (m)}
-            <option value={m}>{m}</option>
-          {/each}
-        </datalist>
+      <input
+        id="tts-model"
+        type="text"
+        list="tts-model-list"
+        value={currentModel}
+        oninput={handleModelChange}
+      />
+      <datalist id="tts-model-list">
+        {#each modelOptions as m (m)}
+          <option value={m}>{m}</option>
+        {/each}
+      </datalist>
+      {#if selectedProvider === "openai"}
+        <small>OpenAI plans to end support for these speech models on January 6, 2027.</small>
       {/if}
     </div>
 

@@ -70,7 +70,7 @@ Main entry points for story generator:
 - `problematic_cards.py`: extracts mapped fields from notes/cards
 - `db_helpers.py`: all `col.*` access wrappers
 - `llm.py`: provider transport layer using stdlib HTTP
-- `model_defaults.py`: direct provider model IDs shared by transports and the settings dialog
+- `model_defaults.py`: direct provider defaults shared by transports and settings, plus alternative models for the settings dialog
 - `tts.py`: TTS providers and temp-file handling
 - `hobo_mode.py`: external-provider link generation and Hobo Mode detection
 

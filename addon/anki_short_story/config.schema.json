@@ -181,6 +181,11 @@
                             "description": "ElevenLabs API key.",
                             "examples": [""]
                         },
+                        "model": {
+                            "type": "string",
+                            "description": "ElevenLabs speech model ID.",
+                            "examples": ["eleven_multilingual_v2", "eleven_v3", "eleven_v4"]
+                        },
                         "voice_id": {
                             "type": "string",
                             "description": "ElevenLabs voice ID.",
@@ -212,7 +217,7 @@
                         "model": {
                             "type": "string",
                             "description": "Gemini TTS model identifier.",
-                            "examples": ["gemini-2.5-flash-preview-tts"]
+                            "examples": ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
                         }
                     },
                     "required": ["api_key", "voice", "model"],

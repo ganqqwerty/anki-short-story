@@ -41,7 +41,7 @@ function buildGeminiBody(input: {
     generationConfig: {
       maxOutputTokens: input.maxCompletionTokens,
       responseMimeType: input.structuredOutput ? "application/json" : undefined,
-      responseSchema: input.structuredOutput?.schema,
+      responseJsonSchema: input.structuredOutput?.schema,
     },
     systemInstruction:
       systemParts.length > 0
@@ -66,10 +66,10 @@ function extractGeminiText(payload: Record<string, unknown>): string | null {
   }
 
   const parts = Array.isArray((content as { parts?: unknown[] }).parts)
-    ? (content as { parts: Array<{ text?: string }> }).parts
+    ? (content as { parts: Array<{ text?: string; thought?: boolean }> }).parts
     : [];
 
-  const text = parts.map((part) => part.text ?? "").join("");
+  const text = parts.filter((part) => !part.thought).map((part) => part.text ?? "").join("");
   return text || null;
 }
 
@@ -90,11 +90,12 @@ export async function callGeminiProvider(input: {
   let response: Response;
   try {
     response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${input.model.upstreamModelId}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${input.model.upstreamModelId}:generateContent`,
       {
         body: JSON.stringify(buildGeminiBody(input)),
         headers: {
           "Content-Type": "application/json",
+          "x-goog-api-key": env.GEMINI_API_KEY,
         },
         method: "POST",
       },

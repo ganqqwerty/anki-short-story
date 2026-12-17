@@ -2,7 +2,15 @@
 
 An Anki add-on that turns your recently missed or fragile cards into short stories, annotated reading passages, or copy-paste prompts for external LLMs.
 
-This repository now also contains a separate hosted backend workspace in `backend/` for managed authentication, billing, and server-side LLM forwarding.
+![The story generator uses three German cards in a short story. Blue words link back to the cards.](docs/images/story.png)
+
+## What's new in 0.4.0
+
+- Pick a suggested model in **AI services** or type your own model ID. Choosing a model keeps your API key.
+- Use Gemini 3.8 Flash or Flash-Lite for speech. ElevenLabs now uses the model you select.
+- Gemini keeps system instructions separate from the conversation. The hosted backend also uses updated OpenAI and Gemini request formats.
+
+**Upgrading?** The add-on keeps your saved model IDs. If you use a Gemini 2.5 preview voice model, open **Text-to-Speech** and choose `gemini-3.8-flash-tts`. [OpenAI plans to retire its Speech API models on January 6, 2027](https://developers.openai.com/api/docs/guides/text-to-speech). For continued audio playback, use Gemini or ElevenLabs.
 
 ## Overview
 
@@ -35,14 +43,15 @@ The add-on collects cards from the current deck using review-history or FSRS-bas
 - At least one mapped note type with `target_word`, `definition`, and `target_sentence`
 - An API key for in-app generation, unless you plan to use Hobo Mode only
 
-Version 0.3.0 passed the install check and all 75 end-to-end tests on macOS
-with Anki 26.09.5. This release was not tested on Windows or Linux.
+We tested version 0.4.0 on macOS with Anki 25.09.4. We have not tested this release on Windows or Linux.
 
 ## Installation
 
 ### Users
 
-Install the packaged add-on, then restart Anki.
+1. In Anki, open **Tools → Add-ons → Install from file**.
+2. Select `anki-short-story-0.4.0.ankiaddon` and restart Anki.
+3. Open **Tools → Anki Short Story → Short Story Settings**. Map your fields and choose a provider.
 
 ### Developers
 
@@ -75,7 +84,11 @@ The story dialog lets you change card filters, remove individual cards from the 
 
 ## Settings Overview
 
-The settings dialog has seven Svelte tabs:
+![AI services settings with suggested OpenAI models, an empty API key field and token limits](docs/images/settings.png)
+
+Use the buttons below **Model** to try another model from the same provider. Switching providers clears the API key and fills in the new default.
+
+The settings dialog has seven tabs.
 
 - `AI services`: provider, model, token limits, API testing
 - `Prompt`: instruction template, languages, prompt-card fields, variables, validation, preview
@@ -83,7 +96,7 @@ The settings dialog has seven Svelte tabs:
 - `Text-to-Speech`: provider, voice, model, and test playback
 - `Story generation params`: card-selection defaults, view mode, Hobo Mode, logging
 - `Tweak buttons`: buttons that ask LLM to change the story
-- `Annotated mode`: structured-output mode. Upon clicking any word, the popup with translation appears. Every sentence ends with a button to translate it. 
+- `Annotated mode`: click a word to see its translation or use the button at the end of a sentence to translate the whole sentence.
 
 Important behavior:
 

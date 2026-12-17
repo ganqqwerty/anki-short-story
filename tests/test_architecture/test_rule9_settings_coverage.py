@@ -59,6 +59,7 @@ IGNORED_CONFIG_LEAVES = {
     "tts.openai.model",
     "tts.elevenlabs.api_key",
     "tts.elevenlabs.voice_id",
+    "tts.elevenlabs.model",
     "tts.elevenlabs.voice_name",
     "tts.gemini.api_key",
     "tts.gemini.voice",

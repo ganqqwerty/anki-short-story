@@ -438,3 +438,44 @@ class TestPcmToWav:
         wav = _pcm_to_wav(b"")
         assert len(wav) == 44
         assert wav[:4] == b"RIFF"
+
+
+@patch("urllib.request.urlopen")
+def test_elevenlabs_sends_selected_model(mock_urlopen):
+    mock_urlopen.return_value = _mock_response(b"mp3")
+    generate_speech("Hallo", {
+        "provider": "elevenlabs",
+        "elevenlabs": {"api_key": "test", "voice_id": "abc", "model": "eleven_v3"},
+    })
+    assert json.loads(mock_urlopen.call_args.args[0].data)["model_id"] == "eleven_v3"
+
+
+@patch("urllib.request.urlopen")
+def test_gemini_speech_interaction(mock_urlopen):
+    import base64
+
+    wav = _pcm_to_wav(b"abcd")
+    mock_urlopen.return_value = _mock_json_response({
+        "steps": [{"type": "model_output", "content": [
+            {"type": "audio", "data": base64.b64encode(wav).decode()},
+        ]}],
+    })
+    config = {"provider": "gemini", "gemini": {"api_key": "test", "voice": "Puck"}}
+    assert generate_speech("Hallo", config) == (wav, None)
+    request = mock_urlopen.call_args.args[0]
+    assert request.full_url.endswith("/v1beta/interactions")
+    assert request.get_header("X-goog-api-key") == "test"
+    body = json.loads(request.data)
+    assert body["model"] == "gemini-3.8-flash-tts"
+    assert body["generation_config"]["speech_config"] == [{"voice": "Puck"}]
+    assert body["store"] is False
+
+
+@patch("urllib.request.urlopen")
+def test_gemini_rejects_empty_audio(mock_urlopen):
+    mock_urlopen.return_value = _mock_json_response({
+        "steps": [{"type": "model_output", "content": [{"type": "audio", "data": ""}]}],
+    })
+    audio, error = generate_speech("Hallo", {"provider": "gemini", "gemini": {"api_key": "key"}})
+    assert audio is None
+    assert error and "empty audio" in error
